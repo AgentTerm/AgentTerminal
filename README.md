@@ -78,7 +78,9 @@ npm run test:electron
 npm run package
 ```
 
-See the [architecture and test notes (Chinese)](Docs/Delivery.md) and [contribution guide](CONTRIBUTING.md). This preview supports file-level staging. Hunk staging, automated checkpoints and a unified approval inbox are still planned.
+For setup, troubleshooting and manual checks, see the [developer handoff (Chinese)](Docs/HANDOFF.md). The [architecture and test notes (Chinese)](Docs/Delivery.md) and [contribution guide](CONTRIBUTING.md) cover implementation details and contributions.
+
+This preview supports file-level staging. Hunk staging, automated checkpoints and a unified approval inbox are still planned.
 
 The original [Swift preview](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152) is available for comparison. Its build scripts are separate from the Electron workflow.
 

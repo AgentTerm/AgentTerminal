@@ -78,7 +78,9 @@ npm run test:electron
 npm run package
 ```
 
-详见[架构和测试记录](Docs/Delivery.md)与[贡献指南](CONTRIBUTING.md)。当前预览版支持按文件暂存。按差异块暂存、自动检查点和统一审批收件箱仍在规划中。
+接手开发时，先看[开发交接文档](Docs/HANDOFF.md)中的环境搭建、故障排查和手动验收步骤。实现细节和协作流程见[架构和测试记录](Docs/Delivery.md)与[贡献指南](CONTRIBUTING.md)。
+
+当前预览版支持按文件暂存。按差异块暂存、自动检查点和统一审批收件箱仍在规划中。
 
 [Swift 预览版](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152)保留用于对照，原有 Swift 脚本与 Electron 构建流程相互独立。
 
