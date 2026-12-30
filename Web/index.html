@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>AgentTerm</title>
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <link rel="stylesheet" href="app.css">
+  <script defer src="vendor/xterm.js"></script>
+  <script defer src="vendor/addon-search.js"></script>
+  <script defer src="bridge.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header id="toolbar" class="row"></header>
+  <main>
+    <aside id="sidebar" class="col">
+      <nav class="col" id="nav"></nav>
+      <div id="projects" class="grow scroll"></div>
+      <div id="navEnd" class="row"></div>
+      <div class="grip" data-edge="left"></div>
+    </aside>
+    <section id="deck" class="grow">
+      <div id="welcome" class="scroll"></div>
+    </section>
+    <aside id="inspector" class="col" hidden>
+      <div class="grip" data-edge="right"></div>
+      <nav id="tabs" class="row"></nav>
+      <div id="panel" class="grow col"></div>
+    </aside>
+  </main>
+  <footer id="status" class="row"></footer>
+  <dialog id="dialog"></dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>

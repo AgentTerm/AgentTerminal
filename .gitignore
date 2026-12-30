@@ -1,0 +1,27 @@
+.DS_Store
+.build/
+dist/
+*.xcuserstate
+xcuserdata/
+node_modules/
+
+# Local settings, signing identities and runtime data
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+*.log
+.codex/
+.agents/
+.aws/
+.vscode/
+.idea/
+.swiftpm/
+DerivedData/
+
+# Local planning notes and non-functional design mockup
+/方案.md
+/AgentTerm.html
