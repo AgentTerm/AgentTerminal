@@ -24,7 +24,8 @@ declare global {
 function Welcome() {
   const [existing,setExisting] = useState(false);
   window.agentTermWelcome = setExisting;
-  const agents = ['Claude Code', 'Codex', 'Gemini CLI', 'Shell'];
+  // [index in the shared agent list, label]. Shell stays at index 3.
+  const agents: [number,string][] = [[0,'Claude Code'], [1,'Codex'], [4,'Grok Build'], [2,'Gemini CLI'], [3,'Shell']];
   return <div className="start">
     <svg className="mark" viewBox="0 0 84 84" aria-hidden="true">
       <defs><linearGradient id="mint" x2="0.8" y2="1"><stop stopColor="#b5ffe2"/><stop offset="1" stopColor="#57d4b4"/></linearGradient></defs>
@@ -40,13 +41,14 @@ function Welcome() {
       {existing?'新建会话':'打开本地项目'}
     </button>
     <div className="caption row">快速启动<span className="grow divider"/></div>
-    <div className="cards">{agents.map((name,i)=>
+    <div className="cards">{agents.map(([i,name])=>
       <button key={name} data-act={'quick:'+i} className="card">
         <svg className={'agent tool-'+i} viewBox="0 0 24 24" aria-hidden="true">
           {i===0 && Array.from({length:12},(_,n)=><path key={n} transform={'rotate('+n*30+' 12 12)'} d="M10.8 12L10.4 1.2h2.9L13 12Z"/>)}
           {i===1 && Array.from({length:6},(_,n)=><path key={n} transform={'rotate('+n*60+' 12 12)'} fill="none" stroke="#d6d9e4" strokeWidth="1.6" d="M11.9 15.8 6.2 12.5V6.7a5.55 5.55 0 0 1 10.2-2.8"/>)}
           {i===2 && <path fill="#91a6ff" d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0"/>}
           {i===3 && <path fill="none" stroke="#acb4c5" strokeWidth="2" d="M4 5l7 7-7 7m9 0h7"/>}
+          {i===4 && <path fill="none" stroke="#e8eaf2" strokeLinecap="round" strokeWidth="2.2" d="M5 19 19 5M8.5 8.5a6.5 6.5 0 0 0 7 7"/>}
         </svg>
         <span>{name}</span><svg className="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
       </button>)}

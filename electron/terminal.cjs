@@ -74,20 +74,24 @@ function reporting(agent,file,options) {
   return [];
 }
 
+// Executable names per assistant, in order of preference. Grok Build was the Cursor CLI,
+// and installs from before the rename only provide `cursor-agent`.
+const commands = {claude:['claude'], codex:['codex'], gemini:['gemini'], grok:['grok','cursor-agent']};
+
 function launch({agent, project, cols, rows}, link) {
-  if (!['shell','claude','codex','gemini'].includes(agent)) throw Error('不支持的终端类型。');
+  if (agent !== 'shell' && !Object.hasOwn(commands, agent)) throw Error('不支持的终端类型。');
   const env = environment(link);
   const shell = windows ? 'powershell.exe' : process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash';
   let file = shell, args = windows ? ['-NoLogo'] : ['-l','-i'];
   if (agent !== 'shell') {
     if (windows) {
-      args = ['-NoLogo','-NoProfile','-Command',agent];
+      args = ['-NoLogo','-NoProfile','-Command',commands[agent][0]];
     } else {
-      file = env.PATH.split(':').map(p=>path.join(p,agent)).find(candidate=>{
+      file = commands[agent].flatMap(name=>env.PATH.split(':').map(p=>path.join(p,name))).find(candidate=>{
         try { fs.accessSync(candidate,fs.constants.X_OK); return fs.statSync(candidate).isFile(); }
         catch { return false; }
       });
-      if (!file) throw Error('未找到 ' + agent + ' CLI，请先安装并配置 PATH。');
+      if (!file) throw Error('未找到 ' + commands[agent].join(' 或 ') + ' CLI，请先安装并配置 PATH。');
       args = link ? reporting(agent,file,{cwd:project,env}) : [];
     }
   }
@@ -133,4 +137,4 @@ function stop(terminal,done) {
     done();
   },450);
 }
-module.exports = { launch, reporting, size, stop };
+module.exports = { commands, launch, reporting, size, stop };

@@ -34,18 +34,21 @@ monitor:'M3 4h18v13H3zM12 17v4m-5 0h10'
 function ic(n){return '<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path '+(n==='more'?'stroke-width="3" ':'')+'d="'+paths[n]+'"/></svg>'}
 const ib=(a,i,t,c='')=>'<button class="icon '+c+'" data-act="'+a+'" title="'+t+'" aria-label="'+t+'">'+ic(i)+'</button>';
 const btn=(a,t,i='',c='')=>'<button class="'+c+'" data-act="'+a+'">'+(i?ic(i):'')+t+'</button>';
-const agentNames=['Claude Code','Codex','Gemini CLI','Shell'];
+const agentNames=['Claude Code','Codex','Gemini CLI','Shell','Grok Build'];
+// Display order. Indexes stay stable because Shell is the default choice at 3.
+const agentOrder=[0,1,4,2,3];
 function logo(n){
 let content=[
 Array.from({length:12},(_,j)=>'<path transform="rotate('+j*30+' 12 12)" d="M10.8 12L10.4 '+(j%3?1.3:0)+'h2.9L13 12Z"/>').join(''),
 Array.from({length:6},(_,j)=>'<path transform="rotate('+j*60+' 12 12)" fill="none" stroke="#d6d9e4" stroke-linejoin="round" stroke-width="1.6" d="M11.9 15.8 6.2 12.5V6.7a5.55 5.55 0 0 1 10.2-2.8"/>').join(''),
 '<path fill="#91a6ff" d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0"/>',
-'<path fill="none" stroke="#acb4c5" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5l7 7-7 7m9 0h7"/>'][n];
+'<path fill="none" stroke="#acb4c5" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5l7 7-7 7m9 0h7"/>',
+'<path fill="none" stroke="#e8eaf2" stroke-linecap="round" stroke-width="2.2" d="M5 19 19 5M8.5 8.5a6.5 6.5 0 0 0 7 7"/>'][n];
 return '<svg class="agent" viewBox="0 0 24 24" fill="#ed956f">'+content+'</svg>'}
 
 const api=window.api;
 const ask=(title,value)=>window.agentTermPrompt ? window.agentTermPrompt(title,value) : prompt(title,value);
-const agents=['claude','codex','gemini','shell'];
+const agents=['claude','codex','gemini','shell','grok'];
 const basename=path=>path.split('/').pop();
 const message=error=>error?.message||String(error);
 const root=$('deck'), dialog=$('dialog');
@@ -175,7 +178,7 @@ function welcome(){
     <p>${existing?'选择左侧会话继续工作，或创建一个新会话。':'把终端、编码助手和代码审阅放在同一个工作区。'}</p>
     ${btn(existing?'new':'open',existing?'新建会话':'打开本地项目',existing?'plus':'folderPlus','primary')}
     <div class="caption row">快速启动<span class="grow" style="height:1px;background:var(--line)"></span></div>
-    <div class="cards">${agentNames.map((name,i)=>btn('quick:'+i,logo(i)+'<span>'+name+'</span>'+ic('right'),'','card')).join('')}</div>
+    <div class="cards">${agentOrder.map(i=>btn('quick:'+i,logo(i)+'<span>'+agentNames[i]+'</span>'+ic('right'),'','card')).join('')}</div>
     <div class="hint">使用本机安装的命令行工具和各自的登录状态。</div>
     </div>`;
 }
@@ -264,7 +267,7 @@ function newSession(base,index=3,tree=''){
   form={base,agent:index,mode:0,tree};
   show('新建会话',`<h4>项目</h4>
     <select id="project" aria-label="项目" ${tree?'disabled':''}>${projects.map((p,i)=>`<option value="${i}" ${p===base?'selected':''}>${esc(p)}</option>`).join('')}</select>
-    <h4>终端类型</h4><div class="options">${agentNames.map((name,i)=>btn('agent:'+i,logo(i)+name,'',i===index?'active':'')).join('')}</div>
+    <h4>终端类型</h4><div class="options">${agentOrder.map(i=>btn('agent:'+i,logo(i)+agentNames[i],'',i===index?'active':'')).join('')}</div>
     <h4>运行位置</h4>${tree?`<p class="tiny dim selectable">已有工作树 ${esc(tree)}</p>`:
     `<div class="options">${btn('mode:0','当前目录','folder','active')}${btn('mode:1','新 Worktree','box')}</div>
     <p class="tiny dim" id="modeHelp">同一项目下的普通会话共享工作目录。</p>

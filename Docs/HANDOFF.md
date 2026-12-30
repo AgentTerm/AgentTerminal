@@ -151,7 +151,7 @@ Codex 会话在一轮结束或请求审批时应显示「需要关注」并弹�
 以下为建议优先级，尚未排期。
 
 1. **确认 CI 与人工验收。** 推送后确认 GitHub Actions 上 `npm ci`、Electron 下载步骤和 `test:packaged` 通过。手动打开一次打包后的应用。执行上文的真实助手验收和中文输入法验收，记录系统、架构、输入法和 CLI 版本。
-2. **助手状态补全。** 在官方更新日志核实 Claude Code 各 hook 事件的版本门槛。Codex 目前只有「需要关注」，其 hooks 需要用户先在 `/hooks` 中信任，可评估引导用户信任后接入。实验开关 `AGENTTERM_CODEX_HOOKS=1` 未经验证。
+2. **助手状态补全。** 在官方更新日志核实 Claude Code 各 hook 事件的版本门槛。Codex 目前只有「需要关注」，其 hooks 需要用户先在 `/hooks` 中信任，可评估引导用户信任后接入。Grok Build（命令 `grok`，改名前的安装只有 `cursor-agent`）已可启动，没有注入任何参数，状态只走终端通知兜底，且未用真实会话验证它是否发出通知序列。实验开关 `AGENTTERM_CODEX_HOOKS=1` 未经验证。
 3. **审阅与回退。** 按块丢弃、检查点，以及查看助手上一轮改动的差异范围。
 4. **终端。** 真实助手长会话下若出现掉帧，再评估仅对聚焦终端启用 WebGL 渲染。等 xterm 6.1.0 正式版后统一升级。
 5. **扩展平台与发行。** Linux、Windows 需要独立验证 PTY、路径、重连和打包，新增的可靠性测试在 Windows 上全部跳过。macOS 公开分发前准备 Developer ID 签名与公证，并评估 asar 与 `ELECTRON_RUN_AS_NODE` 的取舍。Monaco、Dockview、ACP 和自动更新均未交付。

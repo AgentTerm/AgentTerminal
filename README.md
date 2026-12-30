@@ -40,6 +40,7 @@ To stop a session, right-click it and choose **停止并移除会话**. Closing 
 | Shell | `/bin/zsh` | Included with macOS |
 | Claude Code | `claude` | [Claude Code](https://code.claude.com/docs/en/overview) |
 | Codex | `codex` | [Codex CLI](https://github.com/openai/codex) |
+| Grok Build (formerly Cursor CLI) | `grok`, or `cursor-agent` if absent | [Grok Build](https://docs.grok.com/build/overview) |
 | Gemini CLI | `gemini` | [Gemini CLI](https://github.com/google-gemini/gemini-cli) |
 
 Install and sign in to each CLI separately. AgentTerm launches the executable directly. If a CLI is missing, check its location with `command -v` in your shell. Finder may provide a different PATH. AgentTerm also checks common Homebrew, npm, pnpm, nvm, Volta and Bun locations.
@@ -47,7 +48,7 @@ Install and sign in to each CLI separately. AgentTerm launches the executable di
 - **Ask about a line.** In an agent session, use the comment button on a diff line. AgentTerm inserts the file path, line number and question into the terminal. Review the text before pressing Return.
 - **Separate parallel changes.** Select **新 Worktree** when creating a session in a repository with at least one commit. This checks out the current HEAD in a separate directory with a detached HEAD. You can name a branch in the same dialog. When you remove the session, AgentTerm shows uncommitted items and commits that no branch or tag refers to. It offers to delete the worktree only when nothing would be lost, and never forces a removal. **管理工作树** in the ⌘K palette lists worktrees left by earlier sessions.
 - **Stage part of a file.** Each hunk in the review panel has its own stage or unstage button.
-- **Know which session needs you.** For Claude Code, the sidebar shows working, waiting for input, waiting for approval and finished-unread, the toolbar counts waiting sessions, and a system notification appears when a session you aren't looking at needs you. AgentTerm passes its hooks on the command line for that session only and does not edit `~/.claude` or your project. Codex and Gemini CLI report a single "needs attention" state from terminal notifications. The CLI controls its own prompts, approvals, model choice, account and billing.
+- **Know which session needs you.** For Claude Code, the sidebar shows working, waiting for input, waiting for approval and finished-unread, the toolbar counts waiting sessions, and a system notification appears when a session you aren't looking at needs you. AgentTerm passes its hooks on the command line for that session only and does not edit `~/.claude` or your project. Codex, Grok Build and Gemini CLI report a single "needs attention" state from terminal notifications. The CLI controls its own prompts, approvals, model choice, account and billing.
 
 ## Keyboard shortcuts
 
