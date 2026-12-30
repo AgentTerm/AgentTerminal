@@ -12,9 +12,11 @@ The workspace UI is currently in Simplified Chinese. The steps below include the
 
 ## Build and launch
 
-Install Apple's command line tools for Xcode, including Swift, Clang and Git. From the repository root, run the following commands.
+Install Apple's command line tools for Xcode, including Swift, Clang and Git. Clone the repository and build the app. If you already have a checkout, start with the build step in its root directory.
 
 ```sh
+git clone https://github.com/yinghuiwang/AgentTerminal.git
+cd AgentTerminal
 ./Scripts/build.sh
 open dist/AgentTerm.app
 ```

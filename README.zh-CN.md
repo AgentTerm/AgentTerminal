@@ -12,9 +12,11 @@
 
 ## 构建与启动
 
-安装包含 Swift、Clang 和 Git 的 Xcode 命令行工具。在项目根目录运行以下命令。
+安装包含 Swift、Clang 和 Git 的 Xcode 命令行工具。克隆仓库后构建应用。如果已有源码，可在项目根目录从构建步骤开始。
 
 ```sh
+git clone https://github.com/yinghuiwang/AgentTerminal.git
+cd AgentTerminal
 ./Scripts/build.sh
 open dist/AgentTerm.app
 ```
