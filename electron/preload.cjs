@@ -1,6 +1,6 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
-const allowed = new Set(['openProject','load','store','list','read','save','status','diff','stage',
+const allowed = new Set(['openProject','load','store','list','read','save','files','status','diff','stage',
   'unstage','commit','worktree','start','input','resize','terminate','view',
   'hunk','trees','treeStatus','treeBranch','treeRemove','reveal','discard','checkpoint','checkpoints',
   'checkpointFiles','checkpointDiff','checkpointPlan','checkpointRestore','checkpointClear']);

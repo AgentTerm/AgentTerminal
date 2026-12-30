@@ -18,6 +18,7 @@ declare global {
     };
     agentTermReceive: (token:string, packet:unknown)=>Promise<void>;
     agentTermStatus?: (id:string, status:unknown)=>void;
+    agentTermEditorLoading?: Promise<void>;
   }
 }
 
@@ -103,7 +104,17 @@ function Workbench() {
 
 flushSync(()=>createRoot(document.getElementById('root')!).render(<Workbench/>));
 window.desktop.onMenu(action=>{
-  if (!document.querySelector('dialog[open]')) window.dispatchEvent(new CustomEvent('menu',{detail:action}));
+  if (document.querySelector('dialog[open]')) return;
+  // ⌘F belongs to whichever surface has the keyboard: the editor or a terminal.
+  if (action==='find' && window.agentTermEditor?.hasFocus()) return window.agentTermEditor.run('find');
+  // Ready for menu items that send these as actions instead of native roles:
+  // the editor keeps its own undo history, other fields use the native one.
+  if (action==='undo' || action==='redo' || action==='selectAll') {
+    if (window.agentTermEditor?.hasFocus()) window.agentTermEditor.run(action);
+    else document.execCommand(action);
+    return;
+  }
+  window.dispatchEvent(new CustomEvent('menu',{detail:action}));
 });
 window.desktop.onStatus((id,status)=>window.agentTermStatus?.(id,status));
 window.desktop.onPacket(async (token,event)=>{ await window.agentTermReceive(token,event); });
@@ -119,4 +130,9 @@ async function boot() {
     });
   }
 }
-boot().catch(error=>{document.getElementById('welcome')!.textContent=error.message});
+// Monaco is a separate chunk loaded after the workbench is interactive. Until
+// it arrives, and if it ever fails, app.js keeps its plain textarea editor.
+boot().then(()=>{
+  window.agentTermEditorLoading=import('./editor').then(()=>{},error=>console.error(error))
+    .then(()=>{window.agentTermEditorLoading=undefined});
+},error=>{document.getElementById('welcome')!.textContent=error.message});

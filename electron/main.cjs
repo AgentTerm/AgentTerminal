@@ -104,7 +104,7 @@ function installIPC() {
         return sessions.call(op,args,(token,packet)=>{
           if (valid(event)) event.sender.send('packet',args.id,token,packet);
         });
-      case 'list': case 'read': case 'save': case 'status': case 'stage':
+      case 'list': case 'read': case 'save': case 'files': case 'status': case 'stage':
       case 'unstage': case 'diff': case 'commit': case 'worktree': case 'hunk':
       case 'trees': case 'treeStatus': case 'treeBranch': case 'treeRemove':
       case 'discard': case 'checkpoints': case 'checkpointFiles': case 'checkpointDiff':

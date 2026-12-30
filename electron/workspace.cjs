@@ -189,6 +189,26 @@ function parsePatch(text) {
   return { head: lines.slice(0, first), hunks };
 }
 
+// Quick-open index: tracked plus untracked, non-ignored files below the
+// project directory. Bounded in bytes and entries; a larger tree is truncated.
+function listFiles(root) {
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' };
+  for (const k of ['GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_COMMON_DIR','GIT_OBJECT_DIRECTORY','GIT_PREFIX','ELECTRON_RUN_AS_NODE']) delete env[k];
+  return new Promise((resolve, reject) => {
+    const child = execFile('git', ['--no-pager', '-c', 'core.quotePath=false', 'ls-files', '-z',
+      '--cached', '--others', '--exclude-standard'], { cwd: root, env, encoding: 'buffer',
+      maxBuffer: LIMIT, timeout: 30000, windowsHide: true }, (error, out, err) => {
+        const full = error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+        if (error && !full) return reject(Error(err.toString().trim().slice(0,8192) || error.message));
+        const names = out.toString().split('\0');
+        names.pop();
+        const list = [...new Set(names)].filter(name => name && !/[\\\n\r]/.test(name));
+        resolve({ files: list.slice(0, 20000), truncated: full || list.length > 20000 });
+      });
+    child.stdin.end();
+  });
+}
+
 async function workspace(root, trees, op, args, store) {
   const rel = args.path;
   if (op === 'list') {
@@ -200,6 +220,7 @@ async function workspace(root, trees, op, args, store) {
   }
   if (op === 'read') return read(root, rel);
   if (op === 'save') return save(root, args);
+  if (op === 'files') return listFiles(root);
   if (await git(root, ['rev-parse','--show-prefix']) !== '\n') throw Error('请打开 Git 仓库根目录。');
   if (op === 'status') return status(root);
   if (op.startsWith('checkpoint')) return require('./checkpoints.cjs').run(root, op, args, store);

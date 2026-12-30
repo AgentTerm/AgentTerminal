@@ -428,14 +428,14 @@ async function drop(id){
   const s=session(id);
   if(!s)return;
   await api('terminate',{id});
-  if(!sessions.some(other=>other!==s&&other.project===s.project))views.delete(s.project);
+  if(!sessions.some(other=>other!==s&&other.project===s.project))forget(s.project);
   dispose(id);
   sessions=sessions.filter(entry=>entry.id!==id);
   if(current===id){current=pair||[...running.keys()][0]||'';pair=''}
   if(pair===id)pair='';
   zoom=false;store();display();
 }
-const lastDraft=s=>!sessions.some(other=>other!==s&&other.project===s.project)&&workspace(s)?.file?.dirty;
+const lastDraft=s=>!sessions.some(other=>other!==s&&other.project===s.project)&&drafts(workspace(s)).length>0;
 async function remove(id){
   const s=session(id);
   if(!s)return;
@@ -517,7 +517,7 @@ async function treeDelete(){
   }
   try{
     await api('treeRemove',{project:target.base,tree:target.tree});
-    views.delete(target.tree);
+    forget(target.tree);
     notify('已删除工作树 '+target.tree);
   }catch(error){
     notify('未删除工作树：'+message(error)+'\n工作树保留在 '+target.tree);
@@ -546,7 +546,16 @@ async function manageTrees(only){
     ${stray.length?`<div class="emptyLabel selectable">另有 ${stray.length} 个目录不属于列表中的任何项目，重新打开其所属项目后可在此管理：<br>${stray.map(esc).join('<br>')}</div>`:''}</div>
     <div class="row footer">${btn('dismiss','关闭')}</div>`);
 }
-window.agentTermHasDrafts=()=>[...views.values()].some(v=>v.file?.dirty);
+// Editor tabs live with the working directory: `files` is the open list and
+// `file` the current one. Contents and drafts stay in memory only.
+const opened=v=>v?v.files||(v.files=[]):[];
+const drafts=v=>opened(v).filter(f=>f.dirty);
+const textOf=f=>f.doc?f.doc.text():f.text;
+function forget(project){
+  for(const f of opened(views.get(project)))f.doc?.dispose();
+  views.delete(project);
+}
+window.agentTermHasDrafts=()=>[...views.values()].some(v=>drafts(v).length>0);
 
 
 // One inspector state per physical worktree. In-flight requests update the DOM
@@ -606,10 +615,10 @@ function renderTree(s,ticket){
     if(!children.length){rows.push(smallNotice('此目录为空'));return}
     for(const node of children){
       const {dir,name,path}=node,index=v.paths.push(node)-1;
-      const isOpen=v.dirs.has(path),chosen=v.file?.path===path;
+      const isOpen=v.dirs.has(path),chosen=v.file?.path===path,draft=!dir&&drafts(v).some(f=>f.path===path);
       rows.push(`<button class="file ${chosen?'selected':''}" style="padding-left:${7+indent*15+(dir?0:23)}px" data-act="path:${index}" title="${esc(path)}">
         ${dir?ic(isOpen?'down':'right')+'<span class="folderIcon">'+ic('folder')+'</span>':ic('file')}
-        <span class="clip grow">${esc(name)}</span>${chosen&&v.file.dirty?'<span class="dot on"></span>':''}</button>`);
+        <span class="clip grow">${esc(name)}</span>${draft?'<span class="dot on" title="未保存"></span>':''}</button>`);
       if(dir&&isOpen&&indent<60)visit(path,indent+1);
     }
   }
@@ -617,57 +626,308 @@ function renderTree(s,ticket){
   $('tree').innerHTML=rows.join('');
   $('tree').scrollTop=old;
 }
-async function readFile(s,path,force=false){
-  const v=workspace(s);
-  if(!force&&v.file?.path===path){changeTab('edit');return}
-  if(v.file?.dirty&&!confirm('放弃对 '+v.file.path+' 的未保存修改？'))return;
-  const previous=v.file,previousText=v.file?.text,ticket=renderID;
+const previewKind=path=>/\.(md|markdown|mdown|mkd)$/i.test(path)?'markdown':/\.svg$/i.test(path)?'svg':'';
+const shownFile=(v,f)=>workspace(active())===v&&v.tab==='edit'&&v.file===f&&layout.inspector;
+function endCompare(f){
+  f.compare=false;
+  if(f.zoomed){f.zoomed=false;zoom=false;sizes()}
+}
+function loadFile(f,result){
+  f.version=result.version;f.stale=null;f.gone='';f.checked=Date.now();
+  endCompare(f);
+  if(f.doc)f.doc.load(result.text);else f.base=f.text=result.text;
+  f.dirty=false;
+}
+async function readFile(s,path,force=false,line=0,quiet=false){
+  const v=workspace(s),files=opened(v);
+  let f=files.find(f=>f.path===path);
+  if(f&&!force){
+    v.file=f;f.focus=true;
+    if(line)f.line=line;
+    changeTab('edit');return;
+  }
+  if(f?.dirty&&!quiet&&!confirm('放弃对 '+path+' 的未保存修改，并从磁盘重新读取？'))return;
   const result=await request(s,'read',{path});
-  if(current!==s.id||ticket!==renderID||v.file!==previous||previous?.text!==previousText)return;
-  v.file={path,text:result.text,base:result.text,version:result.version,dirty:false};
-  status();changeTab('edit');
+  if(views.get(s.project)!==v)return;
+  f=files.find(f=>f.path===path);
+  if(f)loadFile(f,result);
+  else files.push(f={path,text:result.text,base:result.text,version:result.version,dirty:false,checked:Date.now()});
+  f.focus=true;
+  if(line)f.line=line;
+  if(workspace(active())!==v)return;
+  v.file=f;status();changeTab('edit');
+}
+function closeFile(s,index){
+  const v=workspace(s),files=opened(v),f=files[index];
+  if(!f||f.saving)return;
+  if(f.dirty&&!confirm('关闭 '+f.path+'？\n未保存的修改将丢失。'))return;
+  endCompare(f);
+  files.splice(index,1);
+  f.doc?.dispose();
+  if(v.file===f){
+    v.file=files[Math.min(index,files.length-1)]||null;
+    if(v.file)v.file.focus=true;
+  }
+  status();inspector();
+}
+function fileTabs(v){
+  const files=opened(v),names=files.map(f=>basename(f.path));
+  $('ftabs').innerHTML=files.map((f,i)=>{
+    const twin=names.indexOf(names[i])!==names.lastIndexOf(names[i]),parent=f.path.split('/').slice(-2,-1)[0];
+    return `<div class="ftab row ${f===v.file?'cur':''}" title="${esc(f.path)}">
+      <button class="clip" data-act="tab:${i}">${esc(names[i])}${twin&&parent?' <small>'+esc(parent)+'</small>':''}</button>
+      ${f.dirty?'<span class="dot on" title="未保存"></span>':''}${ib('closeTab:'+i,'close','关闭 '+esc(names[i]))}</div>`;
+  }).join('');
+  $('ftabs').querySelector('.cur')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+}
+function notice(f){
+  const bar=$('stale');
+  if(f.stale)bar.innerHTML=`${ic('alert')}<span class="grow">此文件已在磁盘上被修改，草稿未受影响。</span>
+    ${window.agentTermEditor?btn('compare',f.compare?'返回编辑':'对比','','linebtn'):''}
+    ${btn('discardDraft','重新读取（放弃草稿）','','linebtn')}${btn('keepDraft','保留草稿','','linebtn')}`;
+  else if(f.gone)bar.innerHTML=`${ic('alert')}<span class="grow">无法读取磁盘上的文件，标签页保留最后读到的内容。${esc(f.gone)}</span>`;
+  bar.hidden=!f.stale&&!f.gone;
+}
+function changed(v,f){
+  const was=f.dirty;
+  f.dirty=f.doc.dirty();
+  if(shownFile(v,f)){
+    if(f.preview&&previewKind(f.path))return inspector();
+    f.update?.();
+    if(was!==f.dirty)fileTabs(v);
+  }
+  if(was!==f.dirty)status();
 }
 function editor(s){
-  const f=workspace(s).file;
-  if(!f){$('panel').innerHTML=empty('选择文本文件以查看或编辑','edit',btn('file','浏览文件','folder','linebtn'));return}
-  $('panel').innerHTML=`<div class="tools row"><span class="clip grow" title="${esc(f.path)}">${esc(f.path)}</span>
+  const v=workspace(s),f=v.file,panel=$('panel'),monaco=window.agentTermEditor;
+  if(!monaco&&window.agentTermEditorLoading){
+    panel.innerHTML=empty('正在加载编辑器…','edit');
+    window.agentTermEditorLoading.then(()=>{if(workspace(active())===v&&v.tab==='edit'&&layout.inspector)inspector()});
+    return;
+  }
+  if(!f){
+    panel.innerHTML=empty('选择文本文件以查看或编辑','edit',btn('file','浏览文件','folder','linebtn')+' '+btn('quickOpen','快速打开 ⌘P','search','linebtn'));
+    return;
+  }
+  if(monaco&&!f.doc){
+    // One Monaco model per tab keeps its own undo history, cursor and scroll.
+    f.doc=monaco.create(f.path,f.text);
+    if(f.dirty)f.doc.touch();
+    f.doc.onchange=()=>changed(v,f);
+    f.text=f.base=undefined;
+  }
+  const kind=monaco?previewKind(f.path):'',preview=!!kind&&!!f.preview,compare=!!monaco&&!!f.compare&&!!f.stale;
+  panel.innerHTML=`<div class="ftabs row" id="ftabs"></div>
+    <div class="tools row"><span class="clip grow" title="${esc(f.path)}">${esc(f.path)}</span>
+    ${kind?btn('preview',preview?'编辑':'预览','','linebtn'):''}
     ${ib('reload','refresh','从磁盘重新读取')}${btn('save','保存','','linebtn')}</div>
-    <div class="grow editor"><div id="gutter"></div>
-    <textarea class="scroll" id="text" wrap="off" aria-label="文件内容" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea></div>
-    <div class="row bar dim tiny"><span id="editStatus"></span><span class="end">⌘ S 保存</span></div>`;
-  const field=$('text');
-  field.value=f.text;
-  const update=()=>{
-    const count=field.value.split('\n').length;
-    if(count!==f.count||!$('gutter').textContent){
-      f.count=count;
-      $('gutter').textContent=Array.from({length:count},(_,i)=>i+1).join('\n');
-    }
-    $('editStatus').textContent=f.saving?'正在保存…':f.dirty?'未保存':'UTF-8 · '+count+' 行';
-    document.querySelector('[data-act="save"]').disabled=f.saving||!f.dirty;
-  };
-  f.update=update;
-  field.oninput=()=>{
-    f.text=f.base.includes('\r\n')?field.value.replace(/\n/g,'\r\n'):field.value;
-    f.dirty=f.text!==f.base;update();status();
-  };
-  field.onscroll=()=>{f.scroll=field.scrollTop;$('gutter').scrollTop=field.scrollTop};
-  update();field.scrollTop=f.scroll||0;
+    <div class="notice row" id="stale" hidden></div>
+    <div class="grow editor" id="editorHost">${monaco?'':`<div id="gutter"></div>
+    <textarea class="scroll" id="text" wrap="off" aria-label="文件内容" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>`}</div>
+    <div class="row bar dim tiny"><span id="editStatus" class="clip"></span><span class="end">⌘ S 保存 · ⌘ P 打开</span></div>`;
+  fileTabs(v);notice(f);
+  if(monaco){
+    const host=$('editorHost');
+    if(preview)monaco.preview(host,kind,textOf(f));
+    else if(compare)monaco.compare(host,f.doc,f.stale.text);
+    else monaco.show(host,f.doc,f.line);
+    f.line=0;
+    f.update=()=>{
+      const info=f.doc.info();
+      $('editStatus').textContent=f.saving?'正在保存…':(f.dirty?'未保存 · ':'')+
+        `行 ${info.line}，列 ${info.column} · 共 ${info.lines} 行 · UTF-8 · ${info.eol} · ${info.language}`;
+      document.querySelector('[data-act="save"]').disabled=f.saving||!f.dirty;
+    };
+    monaco.oncursor=()=>{if(shownFile(v,f))f.update()};
+    f.update();
+    if(f.focus&&!preview)monaco.focus();
+  }else{
+    const field=$('text');
+    field.value=f.text;
+    const update=()=>{
+      const count=field.value.split('\n').length;
+      if(count!==f.count||!$('gutter').textContent){
+        f.count=count;
+        $('gutter').textContent=Array.from({length:count},(_,i)=>i+1).join('\n');
+      }
+      $('editStatus').textContent=f.saving?'正在保存…':f.dirty?'未保存':'UTF-8 · '+count+' 行';
+      document.querySelector('[data-act="save"]').disabled=f.saving||!f.dirty;
+    };
+    f.update=update;
+    field.oninput=()=>{
+      const was=f.dirty;
+      f.text=f.base.includes('\r\n')?field.value.replace(/\n/g,'\r\n'):field.value;
+      f.dirty=f.text!==f.base;update();status();
+      if(was!==f.dirty)fileTabs(v);
+    };
+    field.onscroll=()=>{f.scroll=field.scrollTop;$('gutter').scrollTop=field.scrollTop};
+    update();
+    if(f.line){f.scroll=Math.max(0,(f.line-4)*22);f.line=0}
+    field.scrollTop=f.scroll||0;
+  }
+  f.focus=false;
+  checkFile(s,f);
 }
 async function saveFile(s){
   const v=workspace(s),f=v?.file;
   if(!f?.dirty||f.saving)return;
-  const {text,path,version}=f;
+  const text=textOf(f),{path,version}=f,mark=f.doc?.mark();
+  let redraw=false;
   f.saving=true;
-  if($('text'))f.update();
+  if(shownFile(v,f))f.update();
   try{
     const result=await request(s,'save',{text,path,version});
-    f.version=result.version;f.base=text;f.dirty=f.text!==text;
+    f.version=result.version;f.checked=Date.now();
+    if(f.doc){f.doc.saved(mark);f.dirty=f.doc.dirty()}
+    else{f.base=text;f.dirty=f.text!==text}
+    redraw=!!f.stale||!!f.compare;
+    f.stale=null;endCompare(f);
     notify('已保存 '+path);status();refreshGit(s);
+  }catch(error){
+    // A rejected save is usually an external change: look now so the bar can offer the choices.
+    f.saving=false;checkFile(s,f,true);
+    throw error;
   }finally{
     f.saving=false;
-    if($('text')&&workspace(active())?.file===f)f.update();
+    if(shownFile(v,f)){
+      if(redraw){f.focus=true;inspector()}
+      else{f.update();fileTabs(v)}
+    }
   }
+}
+// External changes are found by re-reading and comparing the version digest
+// when the tab is shown, on window focus and on the refresh timer.
+async function checkFile(s,f,force=false){
+  const v=workspace(s);
+  if(!f||f.checking||f.saving||!force&&Date.now()-f.checked<1500)return;
+  const version=f.version;
+  let result,failure='';
+  f.checking=true;
+  try{result=await request(s,'read',{path:f.path})}
+  catch(error){failure=message(error)}
+  finally{f.checking=false;f.checked=Date.now()}
+  if(views.get(s.project)!==v||!opened(v).includes(f)||f.saving||f.version!==version)return;
+  const visible=shownFile(v,f);
+  if(failure){
+    if(f.gone!==failure){f.gone=failure;if(visible)notice(f)}
+    return;
+  }
+  const wasGone=f.gone;
+  f.gone='';
+  if(result.version===version||f.stale?.version===result.version&&!wasGone){
+    if(result.version===version&&f.stale){
+      f.stale=null;
+      if(f.compare){endCompare(f);if(visible)inspector()}
+    }
+    if(visible&&(wasGone||!f.stale))notice(f);
+    return;
+  }
+  if(!f.dirty){
+    // No draft: follow the disk silently and keep the cursor where it was.
+    const field=!f.doc&&visible?$('text'):null,range=field?[field.selectionStart,field.selectionEnd]:null;
+    loadFile(f,result);
+    if(field){inspector();$('text').setSelectionRange?.(...range)}
+    else if(visible){notice(f);f.update?.()}
+    return;
+  }
+  f.stale=result;
+  if(!visible)return;
+  notice(f);
+  if(f.compare&&f.doc)window.agentTermEditor.compare($('editorHost'),f.doc,result.text);
+}
+function compareDraft(v,f,on){
+  if(!on)endCompare(f);
+  else{
+    f.compare=true;f.preview=false;
+    // Side by side needs room: borrow the whole window until the comparison ends.
+    if(!zoom&&$('inspector').clientWidth<760){zoom=true;f.zoomed=true;sizes()}
+  }
+  f.focus=true;inspector();
+}
+function keepDraft(v,f){
+  if(!f.stale)return;
+  // The draft now builds on the newer disk version, so the next save may replace it.
+  f.version=f.stale.version;
+  if(f.doc){
+    if(f.doc.text()===f.stale.text)f.doc.saved();else f.doc.touch();
+    f.dirty=f.doc.dirty();
+  }else{f.base=f.stale.text;f.dirty=f.text!==f.base}
+  f.stale=null;endCompare(f);
+  f.focus=true;status();inspector();
+}
+// First changed line of the hunk at the top of the visible diff.
+function diffLine(v){
+  const panel=$('diff'),rows=[...(panel?.querySelectorAll?.('.line.hunk')||[])];
+  let index=0,hunk=-1,to=0;
+  if(rows.length){
+    const limit=panel.getBoundingClientRect().top+panel.clientHeight/3;
+    rows.forEach((row,n)=>{if(row.getBoundingClientRect().top<=limit)index=n});
+  }
+  for(const line of (v.lastDiff||'').split('\n')){
+    const match=line.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
+    if(match){
+      if(hunk===index)return to;
+      hunk++;to=Number(match[1]);
+    }else if(hunk>=0){
+      if(hunk===index&&(line[0]==='+'||line[0]==='-'))return Math.max(1,to);
+      if(line[0]==='+'||line[0]===' ')to++;
+    }
+  }
+  return hunk===index?Math.max(1,to):0;
+}
+function fuzzy(query,path){
+  const base=path.lastIndexOf('/')+1,inName=path.indexOf(query,base);
+  if(inName>=0)return 10000-(inName-base)*10-path.length/100;
+  const whole=path.indexOf(query);
+  if(whole>=0)return 5000-path.length/100;
+  let score=0,from=0,last=-2;
+  for(const ch of query){
+    const at=path.indexOf(ch,from);
+    if(at<0)return -1;
+    score+=(at===last+1?8:0)+(at>=base?3:0)+(at===0||'/._- '.includes(path[at-1])?5:0)-(at>from?1:0);
+    last=at;from=at+1;
+  }
+  return score-path.length/100;
+}
+function quickOpen(s){
+  const v=workspace(s);
+  const loaded=new Set(opened(v).map(f=>f.path));
+  for(const list of v.tree.values())if(Array.isArray(list))for(const node of list)if(!node.dir)loaded.add(node.path);
+  let all=v.index||[...loaded],note='',pick=0;
+  show('打开文件',`<div class="row field">${ic('search')}<input id="quickQuery" placeholder="输入文件名或路径，可加 :行号" autocomplete="off" spellcheck="false"></div>
+    <div id="results" class="scroll"></div><p class="tiny dim" id="quickNote"></p>`,'quickQuery');
+  const input=$('quickQuery');
+  const render=()=>{
+    const [,name,number]=input.value.trim().match(/^(.*?)(?::(\d+))?$/);
+    const query=name.toLowerCase().replace(/\s+/g,''),line=Number(number)||0,recent=new Set(opened(v).map(f=>f.path)),hits=[];
+    for(const path of all){
+      const score=query?fuzzy(query,path.toLowerCase()):recent.has(path)?1:0;
+      if(score>=0)hits.push([score,path]);
+    }
+    hits.sort((a,b)=>b[0]-a[0]||a[1].length-b[1].length||(a[1]<b[1]?-1:1));
+    v.quick=hits.slice(0,60).map(([,path])=>({path,line}));
+    pick=clamp(pick,0,Math.max(0,v.quick.length-1));
+    $('results').innerHTML=v.quick.map((hit,i)=>`<button class="item ${i===pick?'active':''}" data-act="openPath:${i}" title="${esc(hit.path)}">
+      ${ic('file')}<span class="clip grow">${esc(basename(hit.path))}<small class="clip">${esc(hit.path)}</small></span></button>`).join('')||smallNotice('无匹配文件');
+    $('quickNote').textContent=note;
+  };
+  input.oninput=()=>{pick=0;render()};
+  input.onkeydown=event=>{
+    if(event.isComposing||event.keyCode===229)return;
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+      event.preventDefault();
+      pick=(pick+(event.key==='ArrowDown'?1:-1)+v.quick.length)%Math.max(1,v.quick.length);
+      render();
+      $('results').querySelector('.active')?.scrollIntoView?.({block:'nearest'});
+    }
+    if(event.key==='Enter'){event.preventDefault();$('results').querySelectorAll('button')[pick]?.click()}
+  };
+  render();
+  request(s,'files').then(result=>{
+    v.index=all=result.files;
+    note=result.truncated?'文件较多，仅列出前 '+all.length+' 个。':'';
+  },()=>{note='只能在已展开的目录中查找：此目录不是 Git 仓库，或无法列出文件。'})
+    .then(()=>{if(dialog.open&&input.isConnected)render()});
 }
 async function refreshGit(s,force=false){
   const v=workspace(s);
@@ -1201,7 +1461,7 @@ function help(){
     <p class="dim">退出应用后，终端可在后台继续运行。再次点击已有会话可重连，若进程已结束则重新启动。</p>
     <p class="dim">管理会话和项目：右键点击侧栏里的会话或项目，或点它右侧的「⋯」。会话可以重命名、置顶、复制、分屏、停止进程、归档、移除；项目可以改显示名、置顶、排序、关闭全部会话、从列表移除。这些操作都不会删除磁盘上的文件。移除工作树会话时会显示未提交的更改和未保存到分支的提交，只有干净的工作树才能一并删除。</p>
     <p class="dim">底部状态栏的路径每一段都可以点击，在${finder}中打开对应的文件夹。</p>
-    ${[['⌘ O','打开项目'],['⌘ N','新建会话'],['⌘ K','搜索与命令'],['⌘ B / ⌘ J','项目侧栏 / 工作面板'],['⌘ D','分屏 / 退出分屏'],['⌘ F','终端内查找'],['⌘ S','保存当前文件']].map(([k,t])=>'<div class="row item">'+t+'<kbd class="end">'+k+'</kbd></div>').join('')}
+    ${[['⌘ O','打开项目'],['⌘ N','新建会话'],['⌘ K','搜索与命令'],['⌘ B / ⌘ J','项目侧栏 / 工作面板'],['⌘ D','分屏 / 退出分屏'],['⌘ F','终端或编辑器内查找'],['⌘ S','保存当前文件'],['⌘ P','快速打开文件']].map(([k,t])=>'<div class="row item">'+t+'<kbd class="end">'+k+'</kbd></div>').join('')}
     <p class="dim tiny">审阅面板可按文件或按差异块暂存与取消暂存，也可丢弃未暂存的差异块。范围可切换为「上一轮」或某个检查点以来的改动。检查点时间线可把文件恢复到某个检查点，恢复和丢弃前都会先自动保存一个检查点。在 Agent 终端中，可通过审阅面板的行号按钮添加评论。评论只会填入输入区，请检查后再回车。</p>
     ${legendRows()}`);
 }
@@ -1272,15 +1532,27 @@ async function dispatch(action,button){
       if(v.tab==='file'){v.tree=new Map();v.loading=new Set();renderTree(s,renderID)}
       else refreshGit(s,true);
       return;
-    case 'reload':return readFile(s,v.file.path,true);
+    case 'reload':if(v?.file)return readFile(s,v.file.path,true);return;
     case 'save':if(v?.tab==='edit')return saveFile(s);return;
+    case 'tab':if(opened(v)[i]){v.file=opened(v)[i];v.file.focus=true;inspector()}return;
+    case 'closeTab':return closeFile(s,i);
+    case 'quickOpen':if(!s)return notify('请先选择会话');return quickOpen(s);
+    case 'openPath':{
+      const hit=v?.quick?.[i];
+      if(hit)return readFile(s,hit.path,false,hit.line);
+      return;
+    }
+    case 'preview':if(v?.file){v.file.preview=!v.file.preview;v.file.focus=true;inspector()}return;
+    case 'compare':if(v?.file?.stale)return compareDraft(v,v.file,!v.file.compare);return;
+    case 'keepDraft':if(v?.file)return keepDraft(v,v.file);return;
+    case 'discardDraft':if(v?.file)return readFile(s,v.file.path,true,0,true);return;
     case 'diff':{
       v.pick=v.list[i];
       const y=document.querySelector('.files').scrollTop;
       review(s);
       document.querySelector('.files').scrollTop=y;return;
     }
-    case 'editDiff':return readFile(s,v.pick.path);
+    case 'editDiff':return readFile(s,v.pick.path,false,i||diffLine(v));
     case 'stage':case 'commit':return mutateGit(s,key);
     case 'hunk':case 'discard':return mutateGit(s,key,i);
     case 'scope':
@@ -1401,10 +1673,10 @@ document.addEventListener('keydown',event=>{
     return;
   }
   if(event.metaKey&&!event.altKey&&!event.shiftKey){
-    const op={n:'new',o:'open',k:'search',s:'save',b:'left',j:'right'}[event.key.toLowerCase()];
+    const op={n:'new',o:'open',k:'search',s:'save',b:'left',j:'right',p:'quickOpen'}[event.key.toLowerCase()];
     if(op){event.preventDefault();event.stopPropagation();run(op)}
   }
-  if(event.key==='Escape'&&zoom)run('zoom');
+  if(event.key==='Escape'&&zoom&&!event.target.closest?.('.monaco-editor'))run('zoom');
   if(event.key==='Tab'&&event.target.id==='text'&&!event.shiftKey){
     event.preventDefault();
     const f=event.target;f.setRangeText('  ',f.selectionStart,f.selectionEnd,'end');f.oninput();
@@ -1431,6 +1703,13 @@ function activeRefresh(){
 }
 window.addEventListener('focus',activeRefresh);
 setInterval(activeRefresh,4500);
+// Same cadence for the visible editor tab: compare the disk version, no watcher.
+function editorRefresh(){
+  const s=active(),v=workspace(s);
+  if(!document.hidden&&s&&v?.tab==='edit'&&v.file&&layout.inspector&&!dialog.open)checkFile(s,v.file);
+}
+window.addEventListener('focus',editorRefresh);
+setInterval(editorRefresh,4500);
 async function init(){
   const saved=await api('load');
   if(Array.isArray(saved.projects))projects=saved.projects.filter(p=>typeof p==='string'&&p.startsWith('/'));
