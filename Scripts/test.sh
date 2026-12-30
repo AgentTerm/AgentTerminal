@@ -15,5 +15,5 @@ swiftc "${flags[@]}" Sources/Workspace.swift Tests/WorkspaceTests.swift -o .buil
 swiftc "${flags[@]}" Sources/Workspace.swift Tests/WorkspaceSmoke.swift -o .build/WorkspaceSmoke
 .build/WorkspaceSmoke
 for script in Web/*.js Web/vendor/*.js; do node --check "$script"; done
-for test in Tests/*.cjs; do if [[ -f "$test" ]]; then node "$test"; fi; done
+for test in Tests/{Bridge,Web,Xterm}.cjs; do if [[ -f "$test" ]]; then node "$test"; fi; done
 echo 'PASS all checks'

@@ -44,6 +44,7 @@ Array.from({length:6},(_,j)=>'<path transform="rotate('+j*60+' 12 12)" fill="non
 return '<svg class="agent" viewBox="0 0 24 24" fill="#ed956f">'+content+'</svg>'}
 
 const api=window.api;
+const ask=(title,value)=>window.agentTermPrompt ? window.agentTermPrompt(title,value) : prompt(title,value);
 const agents=['claude','codex','gemini','shell'];
 const basename=path=>path.split('/').pop();
 const message=error=>error?.message||String(error);
@@ -123,6 +124,7 @@ function welcome(){
   const existing=projects.length>0;
   $('welcome').hidden=!!current;
   if(current)return;
+  if(window.agentTermWelcome)return window.agentTermWelcome(existing);
   $('welcome').innerHTML=`<div class="start">${mark}
     <h1>AgentTerm</h1>
     <p>${existing?'选择左侧会话继续工作，或创建一个新会话。':'把终端、编码助手和代码审阅放在同一个工作区。'}</p>
@@ -537,7 +539,7 @@ async function dispatch(action,button){
     case 'rename':{
       const target=session(arg||current);
       if(!target)return;
-      const name=prompt('会话名称',target.title)?.trim();
+      const name=(await ask('会话名称',target.title))?.trim();
       if(name){target.title=name.slice(0,60);if(running.has(target.id))heading(target);sidebar();store()}
       return;
     }
@@ -597,8 +599,8 @@ async function dispatch(action,button){
     case 'comment':{
       if(!s||s.agent==='shell'||!live(s.id))return;
       const {num,old,path}=v.lines[i];
-      const text=prompt(path+':'+num+' · 添加评论到当前终端（不回车）','')?.trim();
-      if(!text||!live(s.id))return;
+      const text=(await ask(path+':'+num+' · 添加评论到当前终端（不回车）',''))?.trim();
+      if(!text||current!==s.id||!live(s.id))return;
       const line=('请检查 '+path+':'+num+(old?'（删除前）':'')+'，'+text).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu,' ');
       const item=running.get(s.id);
       zoom=false;sizes();item.term.focus();item.term.write(line);

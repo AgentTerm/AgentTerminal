@@ -4,6 +4,7 @@
   const encoder = new TextEncoder();
   let focused;
   window.api = async (op, args = {}) => {
+    if (window.desktop) return window.desktop.invoke(op,args);
     const channel = window.webkit?.messageHandlers?.agentterm;
     if (!channel) throw new Error('请通过 AgentTerm.app 打开工作台。');
     return channel.postMessage({op, args});
@@ -104,7 +105,7 @@
         if (event.replay) {
           // Do not echo old terminal query responses back into the live shell.
           replaying = true;
-          term.write(decode(event.replay), () => { replaying = false; });
+          return new Promise(resolve=>term.write(decode(event.replay), () => { replaying = false; resolve(true); }));
         }
         if (event.ready) {
           ready = true;

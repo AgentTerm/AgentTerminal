@@ -11,3 +11,10 @@ Web/vendor/addon-search.js
   in the local Cursor installation. External source-map comments removed.
   No vendor-specific IDE code, accounts, or agent executables are included.
 
+Electron preview
+  Electron (MIT) and Chromium third-party notices ship with the runtime.
+  React, React DOM and Scheduler (MIT) are bundled by the renderer build.
+  node-pty (MIT) runs the terminal worker. The package includes its license.
+  Upstream: https://github.com/electron/electron
+            https://github.com/facebook/react
+            https://github.com/microsoft/node-pty

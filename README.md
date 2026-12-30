@@ -2,26 +2,26 @@
 
 English · [简体中文](README.zh-CN.md)
 
-**A macOS terminal workspace for running coding agents side by side, reconnecting to live shells, and reviewing Git changes.**
+**An Electron terminal workspace for running coding agents side by side, reconnecting to live shells, and reviewing Git changes.**
 
 Keep a coding agent open in one pane and run tests in another. Open the files it changed, send a line-specific question back to its prompt, then stage and commit only the files you reviewed.
 
-**0.1 preview** · macOS 14+ · Swift, AppKit, WKWebView and xterm.js · [Apache-2.0](LICENSE)
+**0.2 Electron preview** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
 
 The workspace UI is currently in Simplified Chinese. The steps below include the labels you'll see on screen. You can use the shell without signing in or installing an agent.
 
 ## Build and launch
 
-Install Apple's command line tools for Xcode, including Swift, Clang and Git. Clone the repository and build the app. If you already have a checkout, start with the build step in its root directory.
+Use Node.js 24, npm and Git. On macOS, install the Xcode command line tools in case a native module needs to compile. The first install downloads npm dependencies and the Electron runtime.
 
 ```sh
 git clone https://github.com/yinghuiwang/AgentTerminal.git
 cd AgentTerminal
-./Scripts/build.sh
-open dist/AgentTerm.app
+npm install
+npm start
 ```
 
-The build uses the local toolchain and bundled web assets. No npm install is required. The script creates an ad-hoc signed app and a ZIP for the build machine's architecture. The app is not notarized. If macOS blocks a downloaded copy, review the source and build it locally.
+The initial test platform is Apple Silicon macOS. Windows and Linux are unverified. The Electron app has a separate profile. Open your projects again on first launch. Reconnect to or stop existing Swift sessions in the previous app.
 
 ## Try it in five minutes
 
@@ -64,19 +64,23 @@ Install and sign in to each CLI separately. AgentTerm launches the executable di
 
 Run only trusted projects. Terminals, Git hooks and agent processes run with your macOS user permissions and may access the network. The folder picker limits the workspace file interface. It does not sandbox commands.
 
-AgentTerm stores project paths, session descriptors and layout in `~/Library/Application Support/AgentTerm/state.json`. Each session has a helper process that keeps a bounded output buffer in memory. Reconnecting restores recent output while that process lives. Rebooting ends the process. Shells and CLIs may keep their own histories.
+AgentTerm stores project paths, session descriptors and layout in `~/Library/Application Support/AgentTerm Electron/workspace.sqlite`. Each session has a helper process that keeps a bounded output buffer in memory. Reconnecting restores recent output while that process lives. Rebooting ends the process. Shells and CLIs may keep their own histories.
 
 ## Development
 
-Tests require Node.js 22 in addition to the build tools. Run these scripts in order. The last step unpacks the ZIP, verifies the signature and assets, and tests session recovery with the packaged executable.
+After installation, run these commands from the project root. The integration test launches an isolated Electron window and reconnects to a real shell to verify that an environment variable survives. Packaging produces an unpacked app under `dist/electron/` for the host platform.
 
 ```sh
-./Scripts/test.sh
-./Scripts/build.sh
-./Scripts/verify-release.sh
+npm run typecheck
+npm test
+npm run build
+npm run test:electron
+npm run package
 ```
 
 See the [architecture and test notes (Chinese)](Docs/Delivery.md) and [contribution guide](CONTRIBUTING.md). This preview supports file-level staging. Hunk staging, automated checkpoints and a unified approval inbox are still planned.
+
+The original [Swift preview](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152) is available for comparison. Its build scripts are separate from the Electron workflow.
 
 ## License
 

@@ -1,0 +1,5 @@
+#root { display: contents }
+body { font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif }
+.tool-0 { fill:#ed956f }
+.divider { height:1px; background:var(--line) }
+.question { margin:0 0 14px; overflow-wrap:anywhere }

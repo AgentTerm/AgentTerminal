@@ -5,6 +5,8 @@ dist/
 xcuserdata/
 node_modules/
 
+/ui-dist/
+
 # Local settings, signing identities and runtime data
 .env
 .env.*

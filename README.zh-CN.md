@@ -2,26 +2,26 @@
 
 [English](README.md) · 简体中文
 
-**一款 macOS 终端工作台，支持并排运行编程助手、重连仍在运行的 Shell，以及审阅 Git 更改。**
+**一款基于 Electron 的终端工作台，支持并排运行编程助手、重连仍在运行的 Shell，以及审阅 Git 更改。**
 
 左边让编程助手改代码，右边跑测试。改完后直接打开文件、查看差异，把具体行号和问题发回助手的输入框，再选择要暂存和提交的文件。
 
-**0.1 预览版** · macOS 14 及以上 · Swift、AppKit、WKWebView 和 xterm.js · [Apache-2.0](LICENSE)
+**0.2 Electron 预览版** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
 
 工作台界面目前使用简体中文。只使用 Shell 时，无须注册账号或安装编程助手。
 
 ## 构建与启动
 
-安装包含 Swift、Clang 和 Git 的 Xcode 命令行工具。克隆仓库后构建应用。如果已有源码，可在项目根目录从构建步骤开始。
+建议使用 Node.js 24、npm 和 Git。macOS 上请安装 Xcode 命令行工具，供原生模块在需要时编译。首次安装要下载 npm 依赖和 Electron 运行时。
 
 ```sh
 git clone https://github.com/yinghuiwang/AgentTerminal.git
 cd AgentTerminal
-./Scripts/build.sh
-open dist/AgentTerm.app
+npm install
+npm start
 ```
 
-构建使用本机工具链和仓库内的网页资源，无须执行 npm install。脚本会生成一个使用 ad-hoc 签名的应用和对应本机架构的 ZIP 包。应用未经 Apple 公证。如果 macOS 拦截下载的版本，请先检查源码，再在本机构建。
+当前验证平台为 macOS Apple Silicon。Linux 和 Windows 仍待验证。Electron 版本独立于 Swift 预览版运行，首次启动请重新选择项目。旧版会话不会自动迁移，请在旧版中重连或停止。
 
 ## 五分钟上手
 
@@ -64,19 +64,23 @@ open dist/AgentTerm.app
 
 请只打开可信项目。终端、Git 钩子和助手进程以当前 macOS 用户权限运行，可能访问网络。目录选择器只限制工作台的文件接口，终端命令没有沙箱隔离。
 
-项目路径、会话信息和布局保存在 `~/Library/Application Support/AgentTerm/state.json`。每个会话由独立的辅助进程在内存里保留近期输出。辅助进程存活时可以重连，重启电脑会结束进程。Shell 和 CLI 也可能自行记录历史。
+项目路径、会话信息和布局保存在 `~/Library/Application Support/AgentTerm Electron/workspace.sqlite`。每个会话由独立的辅助进程在内存里保留近期输出。辅助进程存活时可以重连，重启电脑会结束进程。Shell 和 CLI 也可能自行记录历史。
 
 ## 开发与测试
 
-测试另需 Node.js 22。请按顺序执行以下脚本。最后一步会解压 ZIP，验证签名、检查资源，并使用包内程序测试会话恢复。
+在已安装依赖的项目中运行以下命令。集成测试会打开隔离的 Electron 窗口，启动真实 Shell，断开后重连并检查环境变量。打包命令在 `dist/electron/` 生成当前平台的应用目录。
 
 ```sh
-./Scripts/test.sh
-./Scripts/build.sh
-./Scripts/verify-release.sh
+npm run typecheck
+npm test
+npm run build
+npm run test:electron
+npm run package
 ```
 
 详见[架构和测试记录](Docs/Delivery.md)与[贡献指南](CONTRIBUTING.md)。当前预览版支持按文件暂存。按差异块暂存、自动检查点和统一审批收件箱仍在规划中。
+
+[Swift 预览版](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152)保留用于对照，原有 Swift 脚本与 Electron 构建流程相互独立。
 
 ## 许可证
 

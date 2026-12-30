@@ -1,0 +1,17 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+const allowed = new Set(['openProject','load','store','list','read','save','status','diff','stage',
+  'unstage','commit','worktree','start','input','resize','terminate']);
+
+// Never expose Electron events, generic IPC channels, paths or shell execution.
+contextBridge.exposeInMainWorld('desktop',{
+  invoke: (op,args={})=>{
+    if (!allowed.has(op)) throw Error('不支持的操作。');
+    return ipcRenderer.invoke('workspace',op,args);
+  },
+  onMenu: callback=>ipcRenderer.on('menu',(_event,action)=>callback(action)),
+  onPacket: callback=>ipcRenderer.on('packet',async (_event,id,token,packet)=>{
+    try { await callback(token,packet); }
+    finally { if (packet.data || packet.replay) ipcRenderer.send('ack',id,token); }
+  })
+});

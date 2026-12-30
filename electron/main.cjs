@@ -1,0 +1,144 @@
+'use strict';
+const {app, BrowserWindow, dialog, ipcMain, Menu, session} = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const {pathToFileURL} = require('node:url');
+const {Store} = require('./store.cjs');
+const {Sessions} = require('./sessions.cjs');
+const {workspace} = require('./workspace.cjs');
+
+const mac = process.platform==='darwin';
+const smoke = !app.isPackaged && process.argv.includes('--smoke-test');
+const index = path.resolve(__dirname,'../ui-dist/index.html');
+const home = smoke ? fs.mkdtempSync(path.join(os.tmpdir(),'agentterm-ci-')) :
+  path.join(app.getPath('appData'),'AgentTerm Electron');
+app.setName('AgentTerm');
+app.setPath('userData',home);
+
+let win, store, sessions, closing=false, disk=Promise.resolve();
+function valid(event) {
+  return win && !win.isDestroyed() && event.sender===win.webContents &&
+    event.senderFrame===win.webContents.mainFrame && event.senderFrame.url===pathToFileURL(index).href;
+}
+
+async function chooseProject() {
+  const choice=await dialog.showOpenDialog(win,{title:'打开本地项目',properties:['openDirectory']});
+  if (choice.canceled) return '';
+  const dir=fs.realpathSync.native(choice.filePaths[0]);
+  const ok=await dialog.showMessageBox(win,{
+    type:'question',message:'信任并打开此项目？',detail:dir+'\n\n终端和 Git 钩子可使用本机权限运行代码。仅打开你信任的项目。',
+    buttons:['取消','信任并打开'],defaultId:0,cancelId:0
+  });
+  return ok.response===1 ? store.authorize(dir) : '';
+}
+
+function installIPC() {
+  ipcMain.on('ack',(event,id,token)=>{if(valid(event)) sessions.ack(id,token);});
+  ipcMain.handle('workspace',async (event,op,args)=>{
+    if (!valid(event) || !args || typeof args!=='object') throw Error('来源或参数错误。');
+    switch(op) {
+      case 'openProject': return chooseProject();
+      case 'load': return store.load();
+      case 'store': return store.store(args.state);
+      case 'start': case 'input': case 'resize': case 'terminate':
+        if (op==='start') store.directory(args.project);
+        return sessions.call(op,args,(token,packet)=>{
+          if (valid(event)) event.sender.send('packet',args.id,token,packet);
+        });
+      case 'list': case 'read': case 'save': case 'status': case 'stage':
+      case 'unstage': case 'diff': case 'commit': case 'worktree': {
+        const job=disk.then(async()=>{
+          const root=store.directory(args.project);
+          const result=await workspace(root,path.join(home,'Worktrees'),op,args);
+          return op==='worktree' ? store.authorize(result) : result;
+        });
+        disk=job.catch(()=>{});
+        return job;
+      }
+      default: throw Error('不支持的操作。');
+    }
+  });
+}
+
+function menu() {
+  const command=(label,key,action)=>({label, accelerator:'CmdOrCtrl+'+key, click:()=>{
+    if (win && !win.isDestroyed()) {win.show();win.webContents.send('menu',action);}
+  }});
+  app.setAboutPanelOptions({applicationName:'AgentTerm',applicationVersion:app.getVersion(),
+    copyright:'© 2026 AgentTerm contributors · Apache-2.0',
+    credits:'Run coding agents side by side, reconnect to live shells, and review Git changes.\n并排运行编程助手、重连终端并审阅 Git 更改。'});
+  const about={label:'About AgentTerm',click:()=>app.showAboutPanel()};
+  const quit={label:'退出并保留后台会话', role:'quit'};
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(mac ? [{label:'AgentTerm',submenu:[about,{role:'hide'},quit]}] : []),
+    {label:'会话',submenu:[command('打开项目…','O','open'),command('新建会话…','N','new'),
+      command('重命名…','Shift+R','rename'),command('移除会话…','Shift+W','close'),{role:'close'},
+      ...(mac ? [] : [about,quit])]},
+    {label:'编辑',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},
+      {role:'copy'},{role:'paste'},{role:'selectAll'},command('保存文件','S','save'),command('终端内查找','F','find')]},
+    {label:'显示',submenu:[command('搜索会话','K','search'),command('项目侧栏','B','left'),
+      command('工作面板','J','right'),command('并排显示','D','split'),command('项目文件','Shift+E','file'),
+      command('审阅更改','Shift+G','review'),{role:'togglefullscreen'}]}
+  ]));
+}
+
+async function launch() {
+  store=new Store(home);
+  sessions=new Sessions(store.secret);
+  session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
+  session.defaultSession.setPermissionCheckHandler(()=>false);
+  installIPC();
+  menu();
+  win=new BrowserWindow({title:'AgentTerm',width:1350,height:840,minWidth:890,minHeight:540,
+    backgroundColor:'#111215',show:false,
+    webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,
+      nodeIntegration:false,webviewTag:false,webSecurity:true,backgroundThrottling:false}});
+  const web=win.webContents;
+  web.setWindowOpenHandler(()=>({action:'deny'}));
+  web.on('will-navigate',event=>event.preventDefault());
+  web.on('will-attach-webview',event=>event.preventDefault());
+  web.on('render-process-gone',()=>{sessions.detach();if (!closing) win.loadFile(index);});
+  win.on('close',event=>{
+    if (closing) return;
+    event.preventDefault();
+    if (mac) win.hide(); else app.quit();
+  });
+  await win.loadFile(index);
+  win.show();
+  if (smoke) {
+    const {run}=require('../Tests/electron-smoke.cjs');
+    await run(win,store,sessions);
+    console.log('PASS Electron smoke');
+    app.quit();
+  }
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance',()=>{win?.show();win?.focus();});
+  app.on('activate',()=>win?.show());
+  let checking=false;
+  app.on('before-quit',event=>{
+    if (closing || !win || win.isDestroyed()) return;
+    event.preventDefault();
+    if (checking) return;
+    checking=true;
+    win.webContents.executeJavaScript('Boolean(window.agentTermHasDrafts?.())').catch(()=>true).then(async dirty=>{
+      if (dirty && dialog.showMessageBoxSync(win,{type:'warning',message:'放弃未保存的编辑并退出？',
+        detail:'终端将保留在后台。',buttons:['取消','放弃编辑并退出'],cancelId:0,defaultId:0})!==1) {
+        checking=false;return;
+      }
+      closing=true;
+      await disk;
+      sessions.detach();
+      store.close();
+      app.quit();
+    });
+  });
+  app.whenReady().then(launch).catch(error=>{
+    console.error(error);
+    if (!smoke) dialog.showErrorBox('AgentTerm',error.message);
+    app.exit(1);
+  });
+}
