@@ -6,6 +6,8 @@
 
 **2026-12-30 第二轮**　在 `b588a56` 之上完成了下方「建议接续顺序」的前三项中可自动验证的部分。更新后的 CI 工作流尚未在 GitHub Actions 上运行。
 
+**2026-12-30 第三轮**　在第二轮之上新增：检查点与按块丢弃、会话状态重新定义与会话/项目管理菜单、状态栏路径面包屑、Monaco 编辑器（语法与语义高亮）、完整 Git 管理（分支、历史、提交、同步）、Shell 命令分块。本机全部自动化检查通过。GitHub Actions 的 macOS 运行器一直未能领取任务，本轮以本机验证为准。新增功能均未用真实助手会话和真实远端验收，手动步骤见下文「第三轮手动验收」。
+
 建议先跑隔离测试，再用临时仓库做一次手动验收。已有会话的机器上，先读[数据与会话](#数据与会话)，避免误停进程或丢失工作树。
 
 ## 从干净目录启动
@@ -42,6 +44,8 @@ npm start
 | `npm run package` | 通过 | 构建应用目录。此步骤未启动打包后的应用，也未签名公证或发布 |
 
 第二轮改动于 2026-12-30 在本机 Apple Silicon、Node.js 22.12.0 上验证：`npm ci`、类型检查、`npm test`（67 项和 3 个脚本）、`npm run test:electron`（10 项）、`npm run package` 和 `npm run test:packaged` 全部通过。`test:packaged` 不打开窗口，覆盖打包产物里的 Shell 启动、重连和停止。打包后的窗口仍未启动过。
+
+第三轮改动于 2026-12-30 在同一台机器上验证：类型检查、`npm test`（169 项和 3 个脚本）、`npm run build`、`npm run test:electron`（41 行 PASS）、`npm run package` 和 `npm run test:packaged` 全部通过。设置 `AGENTTERM_SHOTS=<目录>` 运行 `test:electron` 会在隔离配置下生成界面截图。`test:electron` 会短暂改写系统剪贴板并在结束后恢复文本内容。
 
 迁移基线在本机 Apple Silicon 上做了两轮验证。
 
@@ -86,11 +90,11 @@ touch /tmp/at-mark
 git -C "$demo" status --porcelain > /tmp/at-before
 ```
 
-1. 在临时仓库新建 Claude Code 会话，再开一个 Shell 会话。Claude 启动后侧栏应从「已连接」变为「等待输入」。
-2. 让它运行 `ls /tmp`。应依次显示「运行中」和「等待审批：Bash」。
+1. 在临时仓库新建 Claude Code 会话，再开一个 Shell 会话。Claude 启动后侧栏应从「在线」变为「空闲」。
+2. 让它运行 `ls /tmp`。应依次显示「运行中」和「待审批」，悬停提示里有工具名 Bash。
 3. 切到 Shell 会话。工具栏出现「1 个会话等待处理」，并弹出系统通知。点通知或工具栏按钮应跳回该会话。
-4. 批准后回到「运行中」。切走等它完成，应显示「完成未读」并弹通知，切回后变为「等待输入」。
-5. 让它停在等待审批，按 ⌘Q 后重新打开应用。不点会话，侧栏应直接显示「等待审批」。
+4. 批准后回到「运行中」。切走等它完成，应显示「未读」徽标并弹通知，切回后变为「已完成 · 已读」。提交提示时应自动生成一个检查点，审阅面板的范围可切到「上一轮」。
+5. 让它停在待审批，按 ⌘Q 后重新打开应用。不点会话，侧栏应直接显示「待审批」。
 6. 核对没有改动配置和项目。下面三条命令应分别无输出、无差异、无新增。
 
 ```sh
@@ -99,7 +103,19 @@ git -C "$demo" status --porcelain | diff - /tmp/at-before
 ls -a "$demo" | grep -E '^\.(claude|codex)$'
 ```
 
-Codex 会话在一轮结束或请求审批时应显示「需要关注」并弹通知。若 Codex 启动时报配置错误，请记录版本号。
+Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通知。若 Codex 启动时报配置错误，请记录版本号。
+
+### 第三轮手动验收（尚未执行）
+
+以下各项的自动化测试已通过，但没有人在真实窗口里逐项操作过。请用临时仓库。
+
+1. **会话与项目管理。** 右键和「⋯」菜单内容一致，可用键盘操作。置顶、拖拽排序、三种排序方式、过滤、归档（运行中会三选一）、停止进程保留会话、项目改显示名。⌘Q 重开后这些设置都在。对含未提交文件的工作树会话执行「关闭全部会话」，应弹出工作树状态且不提供删除。
+2. **路径栏。** 点底部路径的任意一段，访达打开对应文件夹。Shell 里 `cd` 到项目内的子目录，路径栏跟随；`cd /tmp` 后路径栏回到项目目录，标题栏仍显示 `/tmp`。
+3. **编辑器。** 打开 `.ts` 文件，参数与局部变量颜色不同。多标签切换保留光标与撤销历史。⌘F、⌘P、`文件名:行号`、中文输入法、⌘S。编辑菜单里用鼠标点撤销、重做、全选。外部修改干净文件应自动更新；有草稿时出现提示条，试「对比」「保留草稿」「重新读取」。Markdown 与 SVG 预览。审阅面板的差异行应带语法颜色。
+4. **检查点。** 手动创建检查点，改文件，范围切到该检查点，恢复。丢弃一个未暂存的差异块，再从时间线找回。移除会话后 `git for-each-ref refs/agentterm/checkpoints` 不再有它的引用。
+5. **Git。** 建临时仓库和本地裸远端，再克隆一份充当同事。依次验证：领先落后计数、拉取时无法快进的选择、新建分支并首次推送、有冲突修改时切换分支被拒绝且 `git stash list` 为空、删除未合并分支的二次确认、历史里看合并提交、revert、会冲突的 cherry-pick 后中止、`--hard` 重置需输入分支名且可用提示里的命令恢复、强制推送在租约过期时被拒、amend 已推送提交的警告、pre-push 钩子里 `sleep 60` 时取消推送。把远端改成需要认证的 HTTPS 地址后获取，应很快失败并提示去终端认证，全程无弹窗。
+6. **真实远端。** 对一个真实的 SSH 远端和一个 HTTPS 远端各做一次获取与推送。这部分完全没有自动化覆盖。
+7. **命令分块。** zsh 里执行 `echo hi`、`false`、`sleep 5`，色条分别为成功、失败、运行中。四个动作里「重新运行」「发给助手」只填入不执行。⌘↑/⌘↓ 跳块。`vim` 中色条消失，退出后恢复。重载窗口后旧块仍在。分别用自己的 oh-my-zsh、powerlevel10k、starship 配置各开一次，确认提示符正常。这三种主题本机没有安装，只用模拟主题测过。把默认 Shell 换成 bash 再试一次。
 
 ### 中文输入法验收（尚未执行）
 
@@ -117,11 +133,16 @@ Codex 会话在一轮结束或请求审批时应显示「需要关注」并弹�
 
 | 需求 | 先读这些文件 | 改动时注意 |
 | --- | --- | --- |
-| 界面、分屏、编辑器、审阅 | [renderer/main.tsx](../renderer/main.tsx)、[Web/app.js](../Web/app.js)、[构建脚本](../Scripts/build-ui.mjs) | React 负责骨架、欢迎页和输入框。主要交互仍在共享 JS 中。Electron 入口是 [renderer/index.html](../renderer/index.html)，旧版使用 Web/index.html。项目右键菜单依赖侧栏按钮的 `data-act="fold:<序号>"` 标记 |
+| 界面、分屏、审阅 | [renderer/main.tsx](../renderer/main.tsx)、[Web/app.js](../Web/app.js)、[构建脚本](../Scripts/build-ui.mjs) | React 负责骨架、欢迎页和输入框。主要交互仍在共享 JS 中。Electron 入口是 [renderer/index.html](../renderer/index.html)，旧版使用 Web/index.html |
+| 会话状态、会话与项目菜单、路径栏 | [Web/app.js](../Web/app.js) 的 `phases` 表、`manage()`、`sessionItems`、`projectItems`、`cwd()`，[reveal.cjs](../electron/reveal.cjs)，[测试](../Tests/manage.test.cjs) | 状态名称与图标只在 `phases` 一处定义。右键菜单依赖 `.prow` 内的 `data-act="fold:<序号>"` 和 `.srow` 内的 `.session[data-act^="select:"]`。`manage()` 在 `dispatch` 的 switch 之前运行，新动作名不要与它重复。`reveal` 只接受已授权项目本身、其上级目录和子目录中真实存在的目录，拒绝文件、程序包、URL 和网络路径，带扩展名的目录只在上级中选中 |
+| 编辑器与高亮 | [renderer/editor.ts](../renderer/editor.ts)、[ts.worker.ts](../renderer/ts.worker.ts)、[构建脚本](../Scripts/build-ui.mjs) 的 `slimMonaco`、[测试](../Tests/electron-editor.cjs) | Monaco 是懒加载分块，加载前或失败时 `window.agentTermEditor` 不存在，`app.js` 退回 textarea。CSP 只多了 `worker-src 'self'`，不要放开 `blob:` 或 `unsafe-eval`。`slimMonaco` 依赖 Monaco 内部文件结构，升级后构建会明确报错。给其他语言接语义高亮或 LSP 的位置是 `registerDocumentSemanticTokensProvider`。审阅差异的着色在 `app.js` 的 `tint()`，调用 `colorize(text,path)` |
+| 检查点与按块丢弃 | [checkpoints.cjs](../electron/checkpoints.cjs)、[main.cjs](../electron/main.cjs) 的 `Auto`、[测试](../Tests/checkpoints.test.cjs) | 检查点用私有 `GIT_INDEX_FILE` 生成，写在 `refs/agentterm/checkpoints/<会话>/<序号>`，不得改动 HEAD、暂存区和工作区。恢复与丢弃前先存一个检查点。窗口只能请求手动检查点 |
+| Git 分支、历史、同步 | [git.cjs](../electron/git.cjs)、[Web/app.js](../Web/app.js) 的 Git panel 区段、[测试](../Tests/git.test.cjs)、[界面测试](../Tests/git-ui.test.cjs) | 新操作要同步白名单、`READ` / `WRITE` / `plans` 表和测试。所有名称先校验，再解析成对象 ID 或全限定引用。网络操作不进磁盘队列，但持有仓库锁，期间同仓库的写操作被拒绝；新增的只读操作要加入 `PASSIVE`。不传 `--no-verify`，不处理凭证，强制推送只有带固定期望值的 `--force-with-lease` |
+| 命令分块 | [electron/shell/](../electron/shell)、[blocks.cjs](../electron/blocks.cjs)、[bridge.js](../Web/bridge.js) 的 `makeBlocks`、[测试](../Tests/blocks.test.cjs) | 只对 Shell 会话注入。脚本为自行编写，标记约定参考 VS Code 与 WezTerm（均为 MIT），不得复制 Ghostty、kitty 的脚本。状态机在 worker 和界面各一份，须保持一致。终端输出不可信，命令文本要带会话 nonce 才接受。长输出块依赖 xterm 内部的 `onTrim`。脚本必须能被 Shell 直接读取，启用 asar 时要加入 asarUnpack |
 | 助手状态与通知 | [status.cjs](../electron/status.cjs)、[hook.cjs](../electron/hook.cjs)、[terminal.cjs](../electron/terminal.cjs) 的 `reporting()`、[测试](../Tests/status.test.cjs) | 状态由辅助进程保存并经侧通道下发，不经过终端数据流。hook 程序只上报、退出码恒为 0。不得写入 `~/.claude`、`~/.codex` 或项目目录。Claude Code 的 hook 事件按版本号启用，其中 PermissionRequest、StopFailure、Interrupt 的版本门槛未在官方更新日志核实 |
 | 窗口、菜单、IPC | [main.cjs](../electron/main.cjs)、[preload.cjs](../electron/preload.cjs) | 新操作要同步更新白名单、主进程分发和测试。保留主框架来源校验、上下文隔离和渲染沙箱 |
 | 终端输入、缩放、重连 | [bridge.js](../Web/bridge.js)、[sessions.cjs](../electron/sessions.cjs)、[protocol.cjs](../electron/protocol.cjs)、[worker.cjs](../electron/worker.cjs)、[mirror.cjs](../electron/mirror.cjs)、[terminal.cjs](../electron/terminal.cjs) | 先区分 UI 连接和持有 PTY 的独立进程。保留连接令牌检查、回放期间的输入保护和输出确认机制。`bridge.js` 与 `mirror.cjs` 必须使用同一版 Unicode 宽度表。升级 xterm 时把 xterm、headless、search、serialize、unicode11 一起升级，并运行 `Tests/mirror.test.cjs` |
-| 授权、布局和会话记录 | [store.cjs](../electron/store.cjs) | 使用内置 node:sqlite。`worktrees` 表记录工作树的创建基点。改表结构时验证旧库打开、事务回滚及项目目录被替换的场景 |
+| 授权、布局和会话记录 | [store.cjs](../electron/store.cjs) | 使用内置 node:sqlite。`worktrees` 表记录工作树的创建基点。`session_meta`（置顶、归档、创建时间、最近活动）和 `project_meta`（显示名、置顶）是独立的表，`sessions` 表结构未变，旧版本仍可读写。排序方式存在 `layout.sort`。改表结构时验证旧库打开、事务回滚及项目目录被替换的场景 |
 | 文件、暂存和工作树 | [workspace.cjs](../electron/workspace.cjs)、[main.cjs](../electron/main.cjs) | 磁盘操作排队执行。保留目录身份、文件版本、路径边界及提交前的分支、HEAD、暂存内容校验。工作树操作先校验路径位于 `Worktrees/` 下且登记在 `git worktree list` 中。按块暂存先校验差异摘要，不接受界面传来的补丁正文 |
 | 原生依赖与打包 | [package.json](../package.json)、[prepare-pty.cjs](../Scripts/prepare-pty.cjs)、[packaged-smoke.cjs](../Tests/packaged-smoke.cjs) | 安装后和打包后均检查 spawn-helper 的执行权限。变更 Electron、node-pty 或 @xterm 依赖后运行 `npm run package` 和 `npm run test:packaged`。若启用 asar，需把 `electron/hook.cjs` 和 `worker.cjs` 加入 asarUnpack |
 
@@ -133,6 +154,8 @@ Codex 会话在一轮结束或请求审批时应显示「需要关注」并弹�
 - 退出应用会断开客户端。独立辅助进程可继续运行，重选会话会尝试重连，若进程已结束则启动新进程并显示提示。重启系统后无法恢复原进程。辅助进程维护无头终端镜像，重连时恢复当前画面、终端模式和最近 5000 行回滚，更早的历史不可见。未保存草稿也不能依赖重启恢复。应用升级前已在运行的旧辅助进程没有状态侧通道，重启该会话后才有助手状态。
 - 助手状态只保存在辅助进程的内存中。助手会话的环境多出 `AGENTTERM_STATUS_SOCKET` 和 `AGENTTERM_STATUS_KEY`。等待审批后的「已批准」靠本终端的按键推断，在别处批准时状态会停在「等待审批」直到本轮结束。
 - `Worktrees/` 可能包含唯一一份未提交修改。不要将整个数据根目录当作缓存删除。关闭前先保存草稿，确需终止任务时右键选择「停止并移除会话」。该操作会停止对应进程。对工作树会话会先展示状态，仅在没有未提交项、没有未被分支或标签引用的提交、没有其他会话使用时才提供删除，且不使用 `--force`。只存在于远程跟踪引用的提交仍按未引用处理。
+- 工作台会在用户仓库里写私有引用。检查点在 `refs/agentterm/checkpoints/<会话>/`，会话移除时清理。硬重置前的备份在 `refs/agentterm/reset-backup/<时间戳>`，不自动清理，可用 `git update-ref -d` 删除。应用不保存任何 Git 凭证，网络命令禁用了终端提示和 askpass。
+- Shell 会话的环境里 `ZDOTDIR` 指向应用自带的垫片目录（bash 用 `--rcfile`），垫片按原顺序加载用户自己的配置文件，不修改它们。bash 因此不再是登录 Shell，`~/.bash_logout` 不会执行。命令文本只在内存里，不写入数据库。编辑器的标签页和草稿也只在内存里，重启后不恢复。
 - 文件面板限制在已授权目录内，拒绝路径越界、符号链接和 Git 内部文件，支持不超过 2 MiB 的 UTF-8 文本。终端、助手、项目脚本和 Git 钩子仍使用当前用户权限。仅打开可信项目。提交会包含所有已暂存文件，包括其他工具加入的内容，不自动推送。
 
 ## 常见故障
@@ -144,14 +167,18 @@ Codex 会话在一轮结束或请求审批时应显示「需要关注」并弹�
 | 窗口能打开，Shell 启动失败 | 先跑 `npm run test:electron`，检查 node-pty、CPU 架构和 spawn-helper 权限。若仅某个助手失败，在工作台 Shell 内检查对应 CLI 的 PATH、安装和登录状态 |
 | 终端显示「连接中断」或「之前的后台进程已意外结束」 | 前者表示辅助进程丢失，或客户端 30 秒无读取进展被断开，重新点选会话即可。后者表示原进程已不在，当前是新启动的终端 |
 | Claude Code 会话一直显示「已连接」 | 检查 `claude --version`，并在会话内用 `/hooks` 查看是否有来自命令行设置的条目。企业策略只允许托管 hooks 时不会生效。若 Claude 报设置错误，记录版本号，对应调整 `terminal.cjs` 中的版本门槛 |
+| 获取或推送提示需要交互式认证 | 在终端对该仓库执行一次相同的 git 命令，让 credential helper 或 SSH agent 记住，再回应用重试。主机密钥未知时先在终端连接一次 |
+| 暂存或提交时提示正在同步 | 同一仓库有获取、拉取或推送在进行时，会改仓库的操作被直接拒绝。等它结束或在 Git 面板取消 |
+| Shell 提示符异常或没有命令分块 | 用 `AGENTTERM_SHELL_INTEGRATION=0` 启动应用确认是否与集成有关。分块只支持 zsh 和 bash，ssh、tmux 和嵌套 Shell 内没有分块 |
+| 编辑器是纯文本框、没有高亮 | Monaco 分块未加载。运行 `npm run build` 后检查 `ui-dist/assets` 下是否有 editor 和三个 worker 文件，并看开发者工具里有无 CSP 报错 |
 | 授权失效或 Git 面板为空 | 目录移动或被替换后重新选择并确认信任。用 `git rev-parse --show-toplevel` 核对仓库根目录，普通文件夹可编辑但没有 Git 审阅 |
 
 ## 建议接续顺序
 
 以下为建议优先级，尚未排期。
 
-1. **确认 CI 与人工验收。** 推送后确认 GitHub Actions 上 `npm ci`、Electron 下载步骤和 `test:packaged` 通过。手动打开一次打包后的应用。执行上文的真实助手验收和中文输入法验收，记录系统、架构、输入法和 CLI 版本。
+1. **人工验收。** 执行上文的真实助手验收、第三轮手动验收和中文输入法验收，记录系统、架构、输入法和 CLI 版本。手动打开一次打包后的应用。GitHub Actions 的 macOS 运行器恢复后，确认 `npm ci`、Electron 下载步骤和 `test:packaged` 通过。
 2. **助手状态补全。** 在官方更新日志核实 Claude Code 各 hook 事件的版本门槛。Codex 目前只有「需要关注」，其 hooks 需要用户先在 `/hooks` 中信任，可评估引导用户信任后接入。Grok Build（命令 `grok`，改名前的安装只有 `cursor-agent`）已可启动，没有注入任何参数，状态只走终端通知兜底，且未用真实会话验证它是否发出通知序列。实验开关 `AGENTTERM_CODEX_HOOKS=1` 未经验证。
-3. **审阅与回退。** 按块丢弃、检查点，以及查看助手上一轮改动的差异范围。
+3. **已交付功能的补全。** 位图图片预览。blame、从文件树跳到文件历史、标签与远端管理、变基冲突后继续、历史列表虚拟滚动。fish 的命令分块，以及设置界面里的集成开关。CSS 与 HTML 的语言服务，其他语言的语义高亮需要接 LSP。界面资源因 TypeScript 语言服务增加约 12 MB，可评估是否值得。
 4. **终端。** 真实助手长会话下若出现掉帧，再评估仅对聚焦终端启用 WebGL 渲染。等 xterm 6.1.0 正式版后统一升级。
-5. **扩展平台与发行。** Linux、Windows 需要独立验证 PTY、路径、重连和打包，新增的可靠性测试在 Windows 上全部跳过。macOS 公开分发前准备 Developer ID 签名与公证，并评估 asar 与 `ELECTRON_RUN_AS_NODE` 的取舍。Monaco、Dockview、ACP 和自动更新均未交付。
+5. **扩展平台与发行。** Linux、Windows 需要独立验证 PTY、路径、重连和打包，新增的可靠性测试在 Windows 上全部跳过。macOS 公开分发前准备 Developer ID 签名与公证，并评估 asar 与 `ELECTRON_RUN_AS_NODE` 的取舍。Dockview、ACP 结构化通道与应用内审批、沙箱和自动更新均未交付。

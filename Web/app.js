@@ -56,7 +56,8 @@ const api=window.api;
 const ask=(title,value)=>window.agentTermPrompt ? window.agentTermPrompt(title,value) : prompt(title,value);
 const agents=['claude','codex','gemini','shell','grok'];
 const basename=path=>path.split('/').pop();
-const message=error=>error?.message||String(error);
+// Electron prefixes errors that crossed IPC; the user only needs the sentence after it.
+const message=error=>(error?.message||String(error)).replace(/^Error invoking remote method '[^']*': (?:Error: )?/,'');
 const root=$('deck'), dialog=$('dialog');
 const clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
 const running=new Map(),views=new Map(),states=new Map();

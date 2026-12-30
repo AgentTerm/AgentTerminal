@@ -84,7 +84,8 @@ test('unacknowledged output stops at 12 packets, the worker stays bounded, and a
   let result;
   await waitFor(()=>{
     peak=Math.max(peak,rss(worker));
-    if(!Buffer.concat(v.chunks.slice(-4)).includes('FLOOD-END ')) return false;
+    // With shell integration the prompt marks follow as several small packets, so look further back.
+    if(!Buffer.concat(v.chunks.slice(-64)).includes('FLOOD-END ')) return false;
     result=flood(Buffer.concat(v.chunks.slice(before)));
     return result.complete;
   },'flood end',90000);

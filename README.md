@@ -27,11 +27,11 @@ The initial test platform is Apple Silicon macOS. Windows and Linux are unverifi
 
 1. **Open a repository.** Choose **打开本地项目**, select the root of a Git repository you trust, and confirm the path. A regular folder works for terminal and file operations.
 2. **Start a shell.** Choose **Shell → 当前目录 → 启动会话**. Run `git status` and `export AT_DEMO=hello`. Press **⌘D** and choose **新建并排 Shell**. The panes share files and have separate shell environments.
-3. **Edit a file.** Press **⇧⌘E**, open a UTF-8 text file up to 2 MiB, and save with **⌘S**. If another program changed the file, copy your draft before reloading it.
-4. **Review the diff.** Press **⇧⌘G**, select a file and choose **暂存** to stage it. Check the full list before confirming a local commit. It includes files staged outside AgentTerm. Nothing is pushed.
+3. **Edit a file.** Press **⇧⌘E** or **⌘P**, open UTF-8 text files up to 2 MiB in tabs, and save with **⌘S**. When another program changes a file, a tab without a draft updates in place. A tab with a draft shows a bar where you can compare side by side, keep the draft or reload.
+4. **Review the diff.** Press **⇧⌘G**, select a file and choose **暂存** to stage it. Check the full list before confirming a local commit. It includes files staged outside AgentTerm. Committing does not push. Pushing is a separate step in the **Git** tab.
 5. **Reconnect.** Quit with **⌘Q**, reopen AgentTerm and select the original session. Run `echo "$AT_DEMO"`. A live shell prints `hello`. If the process ended, selecting the session starts a new process.
 
-To stop a session, right-click it and choose **停止并移除会话**. Closing a window or quitting the app leaves live sessions running.
+To stop a session, right-click it or use its **⋯** button, then choose **停止并移除**. Closing a window or quitting the app leaves live sessions running.
 
 ## Work with coding agents
 
@@ -47,15 +47,63 @@ Install and sign in to each CLI separately. AgentTerm launches the executable di
 
 - **Ask about a line.** In an agent session, use the comment button on a diff line. AgentTerm inserts the file path, line number and question into the terminal. Review the text before pressing Return.
 - **Separate parallel changes.** Select **新 Worktree** when creating a session in a repository with at least one commit. This checks out the current HEAD in a separate directory with a detached HEAD. You can name a branch in the same dialog. When you remove the session, AgentTerm shows uncommitted items and commits that no branch or tag refers to. It offers to delete the worktree only when nothing would be lost, and never forces a removal. **管理工作树** in the ⌘K palette lists worktrees left by earlier sessions.
-- **Stage part of a file.** Each hunk in the review panel has its own stage or unstage button.
-- **Know which session needs you.** For Claude Code, the sidebar shows working, waiting for input, waiting for approval and finished-unread, the toolbar counts waiting sessions, and a system notification appears when a session you aren't looking at needs you. AgentTerm passes its hooks on the command line for that session only and does not edit `~/.claude` or your project. Codex, Grok Build and Gemini CLI report a single "needs attention" state from terminal notifications. The CLI controls its own prompts, approvals, model choice, account and billing.
+- **Stage part of a file.** Each hunk in the review panel has its own stage or unstage button. Unstaged hunks can also be discarded.
+- **Go back.** AgentTerm saves a checkpoint each time an agent starts a turn, and you can create one yourself. The review scope can switch to the changes since the last turn or since any checkpoint, and the checkpoint timeline restores files to a checkpoint. A new checkpoint is saved before every restore or discard. Checkpoints live under `refs/agentterm/checkpoints/` in the repository and never touch HEAD, the index or the working tree.
+- **Know which session needs you.** Sessions that need you carry a text badge in the sidebar: 待审批 (approval), 未读 (unread), 有通知 (notification) or 异常 (failed). The toolbar counts them and opens a list sorted by how long each has waited. A system notification appears when a session you aren't looking at needs you. The table below lists every state. AgentTerm passes its hooks on the command line for that session only and does not edit `~/.claude` or your project. The CLI controls its own prompts, approvals, model choice, account and billing.
+
+## Session states
+
+| State | Meaning | Needs you |
+| --- | --- | --- |
+| 待审批 | The agent wants to run something and waits for you to approve or deny (Claude Code) | Yes |
+| 已完成 · 未读 | The turn ended and you haven't looked. It may be done or may be asking you a question (Claude Code) | Yes |
+| 有通知 | The terminal raised a notification, so open it and look (Codex, Grok Build, Gemini CLI) | Yes |
+| 异常退出 | The agent process exited with an error code | Yes |
+| 运行中 | Working (Claude Code) | No |
+| 已完成 · 已读 / 空闲 | You have seen the last turn, or no prompt was sent yet (Claude Code) | No |
+| 在线 | The process is running and accepts input. Busy or idle is unknown (Shell and the other agents) | No |
+| 后台 / 已退出 / 未运行 | Running in the background without a view, ended, or not started | No |
+
+Claude Code reports a question in plain text and a finished turn as the same event, so both show as 已完成 · 未读.
+
+## Manage sessions and projects
+
+Right-click a session or project in the sidebar, or use its **⋯** button.
+
+- **Sessions**: rename, pin, duplicate, open in a split, stop the process but keep the session, archive, reveal the working directory in Finder, stop and remove.
+- **Projects**: change the display name (the folder on disk keeps its name), pin, reorder, close all sessions, manage worktrees, remove from the list.
+- **List**: filter by name, sort manually, by recent activity or by state, and drag to reorder when sorting manually.
+- **Path bar**: every segment of the path in the status bar opens that folder in Finder. In a shell session the bar follows the shell's directory inside the project. Only an authorized project, its parent folders and its subfolders can be opened.
+
+None of these actions delete files on disk.
+
+## Editor and highlighting
+
+The editor is Monaco, bundled for offline use. About 80 languages get syntax highlighting, chosen by extension or common file name such as Dockerfile, Makefile or `.zshrc`. TypeScript and JavaScript also get semantic highlighting, which tells parameters, locals, classes, interfaces, enums, properties and methods apart. Other languages have syntax highlighting only, and no language server is connected. Diff lines in the review panel use the same grammars. Markdown and SVG files can be previewed. Previews run no scripts and load nothing remote.
+
+## Git
+
+Open the **Git** tab in the inspector, or click the branch name in the status bar.
+
+- **Branches**: list local branches, remote branches and tags. Create, switch, rename, delete and set upstream.
+- **History**: commits with a graph, filtered by message, author or path. Open a commit for its files and diff. Create a branch from a commit, revert it, cherry-pick it or reset to it.
+- **Commit**: multi-line messages, amend, and push after commit.
+- **Sync**: fetch, pull and push with progress and cancel. Pull is fast-forward only by default and asks for rebase or merge when branches have diverged.
+
+Deleting an unmerged branch, a hard reset and a force push each ask again, and the main process checks the confirmation. Force push only uses `--force-with-lease`. AgentTerm does not store, read or pass Git credentials. It relies on your credential helper and SSH agent. When Git needs an interactive login, the operation fails and tells you to run the command once in a terminal. Git hooks run as usual.
+
+## Command blocks
+
+In shell sessions (zsh and bash), the output of each command is a block with a bar showing success, failure or running. Hover for the exit code and duration, and to copy the command, copy the output, rerun it or send it to an agent. Rerun and send only fill in the input. They never press Return. AgentTerm loads its integration scripts through environment variables and does not edit your shell configuration. Set `AGENTTERM_SHELL_INTEGRATION=0` before launch to turn it off.
 
 ## Keyboard shortcuts
 
 | Action | Shortcut |
 | --- | --- |
 | Open project / New session | ⌘O / ⌘N |
-| Search sessions and commands / Find terminal output | ⌘K / ⌘F |
+| Search sessions and commands / Find in terminal or editor | ⌘K / ⌘F |
+| Quick open a file (accepts `path:line`) | ⌘P |
+| Previous / next command block | ⌘↑ / ⌘↓ |
 | Toggle sidebar / Inspector | ⌘B / ⌘J |
 | Enter or leave split view | ⌘D |
 | Browse files / Review Git changes | ⇧⌘E / ⇧⌘G |
@@ -67,6 +115,8 @@ Install and sign in to each CLI separately. AgentTerm launches the executable di
 Run only trusted projects. Terminals, Git hooks and agent processes run with your macOS user permissions and may access the network. The folder picker limits the workspace file interface. It does not sandbox commands.
 
 AgentTerm stores project paths, session descriptors and layout in `~/Library/Application Support/AgentTerm Electron/workspace.sqlite`. Each session has a helper process that mirrors the terminal screen in memory. Reconnecting restores the current screen, terminal modes and up to 5,000 lines of scrollback while that process lives. Assistant state is kept in that process and is not written to disk. Rebooting ends the process. Shells and CLIs may keep their own histories.
+
+AgentTerm writes two kinds of private refs in your repository. Checkpoints live under `refs/agentterm/checkpoints/` and are removed with their session. Backups taken before a hard reset live under `refs/agentterm/reset-backup/` and are not removed automatically. Delete them with `git update-ref -d`. Neither is pushed.
 
 ## Development
 
@@ -85,10 +135,10 @@ npm run test:packaged
 
 For setup, troubleshooting and manual checks, see the [developer handoff (Chinese)](Docs/HANDOFF.md). The [architecture and test notes (Chinese)](Docs/Delivery.md) and [contribution guide](CONTRIBUTING.md) cover implementation details and contributions.
 
-Discarding a hunk, automated checkpoints and in-app approval of agent requests are still planned. Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions.
+In-app approval of agent requests is still planned. Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions. Git sync has been tested against local repositories, not yet against real SSH or HTTPS remotes.
 
 The original [Swift preview](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152) is available for comparison. Its build scripts are separate from the Electron workflow.
 
 ## License
 
-AgentTerm is licensed under the [Apache License 2.0](LICENSE). Bundled xterm.js and its search add-on retain their [MIT notices](NOTICE). Third-party agent CLIs are installed separately.
+AgentTerm is licensed under the [Apache License 2.0](LICENSE). Bundled xterm.js, Monaco Editor, marked and DOMPurify retain their [license notices](NOTICE). Third-party agent CLIs are installed separately.

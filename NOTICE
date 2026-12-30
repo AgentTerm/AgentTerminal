@@ -34,3 +34,9 @@ Electron preview
             https://github.com/microsoft/monaco-editor
             https://github.com/markedjs/marked
             https://github.com/cure53/DOMPurify
+
+Shell integration
+  The scripts under electron/shell were written for this project. Their
+  marker conventions (OSC 133, OSC 633, OSC 7 and the ZDOTDIR shim) follow
+  those documented by VS Code and WezTerm (both MIT). No code from either
+  project is included.

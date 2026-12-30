@@ -121,6 +121,8 @@ main{display:flex;flex:1;min-height:0;overflow:hidden}
 .pair .focused .heading{box-shadow:inset 0 -2px #58b9a4}
 .term{position:relative;min-height:0;margin:12px 8px 10px 4px;overflow:hidden}
 .term .xterm{height:100%;padding-left:10px;box-sizing:border-box}
+/* The gutter and the rows left over below the last line take the terminal's own background. */
+.term,.term .xterm,.term .xterm .xterm-viewport{background-color:#111215!important}
 /* Command blocks of shell sessions: a status bar in the gutter, a tint on the selected block and its tools. */
 .blocks{position:absolute;inset:0;pointer-events:none;z-index:6;overflow:hidden}
 .blocks[hidden],.blockTint[hidden],.blockBar[hidden],.blockTools[hidden]{display:none}
