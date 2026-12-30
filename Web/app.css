@@ -56,19 +56,42 @@ main{display:flex;flex:1;min-height:0;overflow:hidden}
 #inspector .grip{left:-3px}
 #nav{padding:14px 12px 10px;gap:6px}
 #nav button,#navEnd button{height:35px;justify-content:flex-start;padding:0 11px;gap:10px;border-radius:8px}
+#navEnd .icon{width:30px;padding:0;justify-content:center}
+#navEnd{gap:2px}
+#navEnd .hot{color:#f2b65c}
+#navEnd .hot .badge{background:#3a2f1c;color:#f2b65c}
+#nav .filter{min-height:32px;padding:0 9px;gap:8px;color:var(--muted);cursor:text}
+#nav .filter input{flex:1;font-size:12.5px}
+#nav .filter .i{width:14px;height:14px}
 #nav .linebtn{font-weight:550}
 #nav .linebtn .i{color:var(--mint);width:18px;height:18px}
 #navEnd{padding:9px 12px;color:#b8bdc9;border-top:1px solid var(--line)}
 #projects{border-top:1px solid var(--line);padding:0 10px 10px}
-.label{padding:14px 10px 8px;color:var(--muted);font-size:12px}
+.label{padding:10px 2px 6px 10px;color:var(--muted);font-size:12px}
+.count{font-size:11px;color:#8b90a0;padding:0 4px;flex:none}
 .group{margin-bottom:12px}
 .group button{height:33px;gap:7px}
 .group .folder{font-weight:550;justify-content:flex-start}
 .folder .i{color:#a0a3af}
 .folder .i:first-child{width:13px}
-.group .session{justify-content:flex-start;width:100%;padding:0 10px 0 25px;color:#b5b8c3;height:35px;gap:9px;margin:1px 0}
-.group .session.selected{background:#203633;color:#92efd7;font-weight:550}
-.session .i{width:12px;height:12px}
+.group .session{justify-content:flex-start;flex:1;padding:0 4px 0 20px;color:#b5b8c3;height:35px;gap:8px}
+.group .session.tiny{width:100%}
+.srow{display:flex;align-items:center;border-radius:7px;margin:1px 0;position:relative}
+.srow.selected{background:#203633}
+.srow.selected .session{color:#92efd7;font-weight:550}
+.srow .session:hover:not(:disabled){background:none}
+.srow:hover:not(.selected){background:#ffffff0f}
+.session .i{width:12px;height:12px;flex:none}
+.session small{color:var(--muted);font-weight:400}
+.group .more{width:24px;height:28px;color:#7b8090}
+.group .more:hover:not(:disabled),.srow:hover .more,.prow:hover .more{color:#d5d8e0}
+.prow{border-radius:7px;position:relative}
+.prow .folder .i:last-child:not(:first-child){width:11px;height:11px;color:var(--mint)}
+.shelf{margin-top:14px;border-top:1px solid var(--line);padding-top:8px}
+.dropBefore::before,.dropAfter::after{content:"";position:absolute;left:6px;right:6px;height:2px;background:var(--mint);border-radius:2px;pointer-events:none}
+.dropBefore::before{top:-1px}
+.dropAfter::after{bottom:-1px}
+.emptyLabel button{margin-top:6px;height:30px}
 .emptyLabel{padding:9px 16px;font-size:12px;color:#979ba9;line-height:1.9}
 .dot{width:6px;height:6px;flex:none;background:#6e7382;border-radius:100%;display:inline-block}
 .dot.on{background:var(--mint);box-shadow:0 0 0 3px #68dfbe11}
@@ -160,7 +183,14 @@ button.primary.danger,button.primary.danger:hover:not(:disabled){background:#e57
 .empty button .i{height:16px;width:16px;margin:0}
 #status{height:27px;background:#191a1e;border-top:1px solid var(--line);padding:0 15px;gap:15px;font-size:11.5px;color:#a0a4b0;flex:none}
 #status .i{width:13px;height:13px}
-#status .path{display:flex;gap:6px;align-items:center;max-width:42%;overflow:hidden}
+#status .crumbs{gap:1px;min-width:0;flex:0 1 auto;overflow:hidden}
+#status .crumbs>.i{margin-right:4px}
+.crumb{height:21px;padding:0 5px;border-radius:5px;font-size:11.5px;color:#b4b8c4;max-width:190px;flex:0 1 auto;gap:0}
+.crumb.here{color:var(--ink);flex-shrink:0;max-width:260px}
+.crumb.fold{flex:none;letter-spacing:1px}
+.crumbs .sep{color:#666b78;flex:none}
+.crumbs .icon{width:21px;height:21px;margin-left:3px}
+.crumbs .icon .i{width:12px;height:12px}
 dialog,#toast{background:#1c1e24;color:var(--ink);border:1px solid #3b3e49;box-shadow:0 22px 70px #0007,0 3px 12px #0003;border-radius:14px}
 dialog{width:min(490px,94vw);max-height:90vh;overflow:auto;padding:19px 21px 21px}
 dialog::backdrop{background:#06070ba3;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
@@ -181,27 +211,51 @@ dialog .options{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:830px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card{flex-direction:row;align-items:center}.find{width:245px}.brand span{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
-/* Assistant state: sidebar marker, pane tag, status bar and the toolbar counter. */
-.state{display:inline-flex;align-items:center;gap:5px;flex:none;color:#8b90a0}
+/* Session state: sidebar marker, pane tag, status bar, inbox and legend.
+   Every state has its own icon shape; the ones that need the user also carry a text badge. */
+.state{display:inline-flex;align-items:center;gap:4px;flex:none;color:#8b90a0;white-space:nowrap}
 .state .i{width:13px;height:13px}
-.s-live .dot,.s-linked .dot,.s-working .dot{background:var(--mint);box-shadow:0 0 0 3px #68dfbe11}
-.s-working .dot{animation:pulse 1.1s ease-in-out infinite}
-.s-idle .dot{background:none;box-shadow:inset 0 0 0 1.5px var(--mint)}
-.s-exit .dot{background:var(--red)}
-.state.s-working,.state.s-live,.state.s-linked{color:var(--mint)}
+.state b{font-weight:600;font-size:10.5px;line-height:16px;padding:0 5px;border-radius:8px;background:#ffffff12}
+.state.s-working,.state.s-online{color:var(--mint)}
+.state.s-idle{color:#7fbfae}
 .state.s-approval,.state.s-attention{color:#f2b65c}
+.state.s-approval b,.state.s-attention b{background:#3a2f1c}
 .state.s-done{color:#8fb8ff}
-.state.s-input{color:#aab0bf}
-.state.s-exit{color:var(--red)}
-.heading .tag.s-working,.heading .tag.s-live,.heading .tag.s-linked{background:#20342f}
+.state.s-done b{background:#22304a}
+.state.s-failed{color:var(--red)}
+.state.s-failed b{background:#3d2328}
+.state.s-read,.state.s-ready{color:#aab0bf}
+.state.s-exit,.state.s-off{color:#7b8090}
+.s-working .i{animation:spin 1.1s linear infinite}
+.heading .tag{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.heading .tag.s-working,.heading .tag.s-online,.heading .tag.s-idle{background:#20342f}
 .heading .tag.s-approval,.heading .tag.s-attention{background:#3a2f1c}
 .heading .tag.s-done{background:#22304a}
-.heading .tag.s-exit{background:#282b31;color:#adb3bf}
+.heading .tag.s-failed{background:#3d2328}
 .heading .tag .i{width:12px;height:12px}
+#status .state .i{width:12px;height:12px}
+/* Popup menus for sessions, projects, ordering and the path bar. */
+#menu{position:fixed;z-index:30;min-width:210px;max-width:min(420px,92vw);max-height:86vh;overflow:auto;padding:5px;background:#1f2127;border:1px solid #3b3e49;border-radius:10px;box-shadow:0 16px 48px #0008,0 2px 8px #0004}
+#menu .item{display:flex;height:30px;padding:0 9px;gap:9px;font-size:12.5px;border-radius:6px;color:#d3d6de}
+#menu .item:focus-visible{outline:none;background:#68dfbe22;color:white}
+#menu .item .i{width:14px;height:14px;color:#9aa0ae}
+#menu .item.red,#menu .item.red .i{color:var(--red)}
+#menu hr{border:0;border-top:1px solid #32353e;margin:4px 3px}
+.menuTitle{padding:4px 9px 5px;font-size:11px;color:var(--muted)}
+.legend{align-items:flex-start;gap:12px;padding:7px 0;border-top:1px solid #2a2c34}
+.legend .state{width:112px;margin-top:1px}
+.inboxList{max-height:50vh}
+.inboxList .item{align-items:flex-start}
+.item small.wrap{white-space:normal;overflow-wrap:anywhere}
+.item small.inline{display:inline}
+.waitcol{align-items:flex-end;flex:none;gap:2px}
+.fact .value{text-align:right;overflow-wrap:anywhere;min-width:0}
+@keyframes spin{to{transform:rotate(360deg)}}
 .pending{height:28px;gap:6px;padding:0 10px;border-radius:14px;font-size:12px;white-space:nowrap;background:#3a2f1c;color:#f2b65c}
 .pending .i{width:14px;height:14px}
 .pending:hover:not(:disabled){background:#4a3a20;color:#ffd08a}
 @keyframes pulse{50%{opacity:.35}}
-@media(prefers-reduced-motion:reduce){.s-working .dot{animation:none}}
+@media(prefers-reduced-motion:reduce){.s-working .i{animation:none}}
 @media(max-width:1010px){.pending{font-size:0;gap:0}.pending::after{content:attr(data-n);font-size:12px}}
 
+.fact>.dim{flex:none}

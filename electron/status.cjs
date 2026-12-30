@@ -61,7 +61,8 @@ function scanner(notify) {
 
 // Worker side. `key` authorises the app, a random per-PTY secret authorises hooks.
 function monitor(key,endpoint) {
-  const state={agent:'',state:'',unread:false,turn:0,tool:'',source:''};
+  // since: when the current state began, so the app can say how long a session has waited.
+  const state={agent:'',state:'',unread:false,turn:0,tool:'',source:'',since:Date.now()};
   const watchers=new Set();
   let server, secret='', scan, last='';
   function publish() {
@@ -72,6 +73,7 @@ function monitor(key,endpoint) {
   }
   function move(next,unread=state.unread,tool='') {
     if (unread && !state.unread) state.turn++;
+    if (next!==state.state || unread!==state.unread) state.since=Date.now();
     Object.assign(state,{state:next,unread,tool});
     publish();
   }
@@ -197,7 +199,8 @@ class Watcher {
     lines(socket,4096,({status})=>{
       if (!status || typeof status!=='object' || !STATES.has(status.state)) return;
       this.update(id,link,{agent:word(status.agent),state:status.state,unread:status.unread===true,
-        turn:Number.isSafeInteger(status.turn) ? status.turn : 0,tool:word(status.tool),source:word(status.source)});
+        turn:Number.isSafeInteger(status.turn) ? status.turn : 0,tool:word(status.tool),source:word(status.source),
+        since:Number.isSafeInteger(status.since) && status.since>0 ? status.since : 0});
     });
   }
   watching(id) { return this.visible.has(id) && this.focused(); }

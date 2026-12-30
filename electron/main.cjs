@@ -1,5 +1,5 @@
 'use strict';
-const {app, BrowserWindow, dialog, ipcMain, Menu, Notification, session} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain, Menu, Notification, session, shell} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -9,6 +9,7 @@ const {Sessions} = require('./sessions.cjs');
 const {workspace} = require('./workspace.cjs');
 const {Watcher} = require('./status.cjs');
 const {Auto} = require('./checkpoints.cjs');
+const {reveal} = require('./reveal.cjs');
 
 const mac = process.platform==='darwin';
 const smoke = !app.isPackaged && process.argv.includes('--smoke-test');
@@ -88,6 +89,9 @@ function installIPC() {
         return saved;
       }
       case 'view': return watcher.view(args.ids);
+      // Opens a folder in the file manager. The smoke test records the request instead of opening a window.
+      case 'reveal': return reveal(args.path,[...store.roots(),path.join(home,'Worktrees')],
+        smoke ? {open:async dir=>{(global.revealed ||= []).push(dir);return '';},show(dir){(global.revealed ||= []).push(dir);}} : shell);
       case 'store': {
         // Sessions that disappear from the stored list lose their checkpoint refs.
         const before=store.load().sessions, result=store.store(args.state);
@@ -164,6 +168,7 @@ async function launch() {
     const {run}=require('../Tests/electron-smoke.cjs');
     await run(win,store,sessions);
     await require('../Tests/status-smoke.cjs').run(win,store,sessions);
+    await require('../Tests/manage-smoke.cjs').run(win,store,sessions);
     console.log('PASS Electron smoke');
     app.quit();
   }

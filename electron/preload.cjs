@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const allowed = new Set(['openProject','load','store','list','read','save','status','diff','stage',
   'unstage','commit','worktree','start','input','resize','terminate','view',
-  'hunk','trees','treeStatus','treeBranch','treeRemove','discard','checkpoint','checkpoints',
+  'hunk','trees','treeStatus','treeBranch','treeRemove','reveal','discard','checkpoint','checkpoints',
   'checkpointFiles','checkpointDiff','checkpointPlan','checkpointRestore','checkpointClear']);
 
 // Never expose Electron events, generic IPC channels, paths or shell execution.

@@ -29,7 +29,13 @@ copy:'M9 9h12v12H9zM5 15H3V3h12v2',
 chevs:'M5 7l7 7 7-7M5 13l7 7 7-7',stop:'M6 6h12v12H6z',
 keyboard:'M2 5h20v14H2zM6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8',
 more:'M5 12h.1M12 12h.1M19 12h.1',pin:'M8 3h8m-7 0-1 8-3 4h14l-3-4-1-8m-3 12v9',play:'M6 4l14 8-14 8z',
-monitor:'M3 4h18v13H3zM12 17v4m-5 0h10'
+monitor:'M3 4h18v13H3zM12 17v4m-5 0h10',
+// Session state marks differ in shape, not only in colour.
+bell:'M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',spin:'M12 3a9 9 0 1 0 9 9',ring:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+radio:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',moon:'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+power:'M12 3v8M6.5 6.5a8 8 0 1 0 11 0',info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v6m0-9v.3',
+reveal:'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',sort:'M4 7h13M4 12h9M4 17h5M18 10v9m-3-3 3 3 3-3',
+filter:'M3 5h18l-7 8v6l-4-2v-4z',arrowDown:'M12 5v14m-6-6 6 6 6-6',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'
 };
 function ic(n){return '<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path '+(n==='more'?'stroke-width="3" ':'')+'d="'+paths[n]+'"/></svg>'}
 const ib=(a,i,t,c='')=>'<button class="icon '+c+'" data-act="'+a+'" title="'+t+'" aria-label="'+t+'">'+ic(i)+'</button>';
@@ -54,8 +60,12 @@ const message=error=>error?.message||String(error);
 const root=$('deck'), dialog=$('dialog');
 const clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
 const running=new Map(),views=new Map(),states=new Map();
-let projects=[],sessions=[],current='',pair='',layout={left:235,right:390,sidebar:true,inspector:true};
+let projects=[],sessions=[],current='',pair='',layout={left:235,right:390,sidebar:true,inspector:true,sort:'manual'};
 let folded=new Set(),zoom=false,toastHandle,searchMode,form={},ready=false,renderID=0,viewing='';
+// Sidebar management state. names: project path -> display name; pins: pinned project paths.
+// Sessions carry pinned, archived, created and used themselves.
+let names=new Map(),pins=new Set(),filter='',shelf=false,navReady=false,saveHandle,drag='',menuOrigin;
+const seen=new Map(),acked=new WeakSet(),jobs=new Set();
 const active=()=>sessions.find(s=>s.id===current);
 const session=id=>sessions.find(s=>s.id===id);
 const workspace=s=>views.get(s?.project);
@@ -84,30 +94,85 @@ function footer(action,title){
 function store(){
   if(!ready)return;
   // Persist launch descriptors only. Never persist PTY data, commands, file contents or drafts.
-  api('store',{state:{projects,sessions,layout,folded:[...folded]}})
+  clearTimeout(saveHandle);
+  for(const s of sessions)if(s.created==null)s.created=s.used=Date.now();
+  api('store',{state:{projects,sessions,layout,folded:[...folded],names:Object.fromEntries(names),pins:[...pins]}})
     .catch(e=>notify('无法保存布局：'+message(e)));
+}
+function saveSoon(){
+  clearTimeout(saveHandle);
+  saveHandle=setTimeout(store,3000);
 }
 // Assistant state comes from the session's own worker (hooks, or notification
 // escape sequences as a fallback), so it is known before a terminal is attached.
 // Shell sessions only ever show whether their process is alive.
+// need: the user has to act, so the session is listed in the inbox. who: which sessions can show it.
 const phases={
-  approval:['等待审批','shield'],done:['完成未读','tick'],attention:['需要关注','alert'],input:['等待输入','chat'],
-  working:['运行中',''],live:['运行中',''],linked:['已连接',''],idle:['后台运行',''],exit:['已退出',''],off:['','']
+  approval:{label:'待审批',badge:'待审批',icon:'shield',need:true,who:'Claude Code',mean:'助手要执行某个操作，停下来等你批准或拒绝。不处理就不会继续。'},
+  failed:{label:'异常退出',badge:'异常',icon:'alert',need:true,who:'所有助手',mean:'助手进程以错误码退出。查看终端输出后可以重新启动；看过之后不再计入等待处理。'},
+  attention:{label:'有通知',badge:'有通知',icon:'bell',need:true,who:'Codex、Grok Build、Gemini CLI',mean:'终端发出了提醒。这类助手不上报细节：可能已完成，也可能在等你确认，需要打开看一眼。'},
+  done:{label:'已完成 · 未读',badge:'未读',icon:'tick',need:true,who:'Claude Code',mean:'助手结束了这一轮（完成了任务，或停下来等你回答），结果你还没看。打开会话即标为已读。'},
+  working:{label:'运行中',icon:'spin',who:'Claude Code',mean:'助手正在执行任务，不需要你操作。'},
+  read:{label:'已完成 · 已读',icon:'check',who:'Claude Code',mean:'上一轮已结束并且你已看过。助手空闲，随时可以输入下一条指令。'},
+  ready:{label:'空闲',icon:'ring',who:'Claude Code',mean:'助手已就绪，还没有收到指令。'},
+  online:{label:'在线',icon:'radio',who:'Shell、Codex、Grok Build、Gemini CLI',mean:'进程在运行，可以输入。Shell 和不上报状态的助手只能显示到这一步，无法判断是忙还是闲。'},
+  idle:{label:'后台',icon:'moon',who:'全部',mean:'进程在后台运行，这个窗口还没有连上它的画面。点击会话即可重连。'},
+  exit:{label:'已退出',icon:'stop',who:'全部',mean:'进程已结束，或连接已中断。会话记录保留，可以重新启动。'},
+  off:{label:'未运行',icon:'power',who:'全部',mean:'没有进程在运行。点击会话即启动。'}
 };
-function phase(s){
-  const item=running.get(s.id),shell=s.agent==='shell',st=shell?null:states.get(s.id);
-  let key='off',hint='点击重连或启动';
-  if(item&&item.code!=null){key='exit';hint='已退出（'+item.code+'），点标题栏重启'}
-  else if(st?.state==='approval'){key='approval';hint='等待你的审批'+(st.tool?'：'+st.tool:'')}
-  else if(st?.state==='attention'){key='attention';hint='助手发出了通知，可能已完成或在等待确认'}
-  else if(st?.state==='input'){key=st.unread?'done':'input';hint=st.unread?'本轮已完成，尚未查看':'助手空闲，等待你的输入'}
-  else if(st?.state==='working'){key='working';hint='助手正在工作'}
-  else if(item){key=shell?'live':'linked';hint=shell?'正在运行':'进程运行中，尚未收到助手状态'}
-  else if(states.has(s.id)){key='idle';hint='后台进程仍在运行，点击重连'}
-  const [label,icon]=phases[key];
-  return {key,label,hint,icon,html:`<span class="state s-${key}" title="${esc(hint)}">${icon?ic(icon):'<span class="dot"></span>'}</span>`};
+// Most urgent first. Used by the "状态优先" order.
+const rank=['approval','failed','attention','done','working','online','idle','read','ready','exit','off'];
+const sortNames={manual:'手动排序',recent:'最近活动',state:'状态优先'};
+const label=p=>names.get(p)||basename(p);
+const alive=id=>live(id)||!running.has(id)&&states.has(id);
+// The directory the path bar follows. Switch this to the terminal's reported directory once one exists.
+const cwd=s=>s?.project||'';
+const finder=/Win|Linux/.test(window.navigator?.platform||'')?'文件管理器':'访达';
+function span(ms){
+  const m=Math.floor(Math.max(0,ms)/60000),h=Math.floor(m/60),d=Math.floor(h/24);
+  return m<1?'不到 1 分钟':h<1?m+' 分钟':d<1?h+' 小时'+(m%60?' '+m%60+' 分钟':''):d+' 天'+(h%24?' '+h%24+' 小时':'');
 }
-const waiting=()=>sessions.filter(s=>['approval','done','attention'].includes(phase(s).key));
+function phase(s){
+  const item=running.get(s.id),shell=s.agent==='shell',st=states.get(s.id),agent=shell?null:st;
+  let key='off',hint='没有进程在运行。点击重连或启动。';
+  if(item&&item.code!=null){
+    key=!shell&&item.code>0?'failed':'exit';
+    hint=item.code<0?'与进程的连接已中断。重新启动会话即可重连或新开进程。':
+      key==='failed'?'助手进程异常退出（退出码 '+item.code+'）。查看终端输出后可重新启动。':'进程已结束（退出码 '+item.code+'）。会话保留，可重新启动。';
+  }
+  else if(agent?.state==='approval'){key='approval';hint='等待你的审批'+(st.tool?'：'+st.tool:'')+'。批准或拒绝后助手才会继续。'}
+  else if(agent?.state==='attention'){key='attention';hint='终端发出了提醒。此助手不上报细节，可能已完成，也可能在等你确认，请打开查看。'}
+  else if(agent?.state==='input'){
+    key=st.unread?'done':st.turn?'read':'ready';
+    hint=st.unread?'本轮已结束，尚未查看。助手可能已完成，也可能在等你回答。':st.turn?'上一轮已结束且已查看。助手空闲，可随时输入下一条指令。':'助手已就绪，还没有收到指令。';
+  }
+  else if(agent?.state==='working'&&st.source==='hook'){key='working';hint='助手正在执行任务，不需要你操作。'}
+  else if(item||st){
+    key=item?'online':'idle';
+    hint=shell?'Shell 在运行，可以输入命令。不跟踪命令是否执行完。':
+      st?.state==='working'?'你已回应提醒，助手应在继续工作（由按键推断，此助手不上报状态）。':
+      s.agent==='claude'?'进程在运行，尚未收到助手状态。':'进程在运行。此助手不上报工作状态，无法判断是忙还是闲；有提醒时会显示「有通知」。';
+  }
+  if(!item&&st)hint+='进程在后台，点击会话重连画面。';
+  // A failure stops counting once it has been on screen.
+  if(key==='failed'&&(s.id===current||s.id===pair))acked.add(item);
+  const def=phases[key],need=key==='failed'?!acked.has(item):!!def.need;
+  // When this state began: the worker's clock when it reports one, otherwise since this window first saw it.
+  let mark=seen.get(s.id);
+  if(!mark||mark.key!==key)seen.set(s.id,mark={key,at:Date.now(),sure:!!mark||Date.now()-(s.created||0)<60000});
+  const exact=st?.since>0&&!['failed','exit','off'].includes(key);
+  const at=exact?st.since:mark.at,sure=exact||mark.sure;
+  return {key,label:def.label,badge:def.badge||'',hint,icon:def.icon,need,at,sure,
+    html:`<span class="state s-${key}" title="${esc(hint)}">${ic(def.icon)}${def.badge?'<b>'+def.badge+'</b>':''}</span>`};
+}
+// Full hover text: what the state means and for how long it has lasted.
+function tip(p){
+  const time=span(Date.now()-p.at);
+  return p.label+'：'+p.hint+(p.key==='off'&&!p.sure?'':'（'+(p.need?'已等待 ':'已持续 ')+(p.sure?'':'至少 ')+time+'）');
+}
+// Sessions that need the user, longest wait first.
+const inbox=()=>sessions.map(s=>({s,p:phase(s)})).filter(entry=>entry.p.need).sort((a,b)=>a.p.at-b.p.at);
+const waiting=()=>sessions.filter(s=>phase(s).need);
 function next(){
   const list=waiting(),at=sessions.indexOf(active());
   const target=list.find(s=>sessions.indexOf(s)>at&&s.id!==pair)||list.find(s=>s.id!==current&&s.id!==pair);
@@ -118,24 +183,54 @@ function look(){
   const ids=[current,pair].filter(Boolean);
   if(viewing===ids.join())return;
   viewing=ids.join();
+  for(const id of ids)session(id).used=Date.now();
+  if(ids.length){saveSoon();if(layout.sort==='recent')sidebar()}
   // The main process clears "unread" for what is on screen while the window is focused.
   api('view',{ids}).catch(()=>{});
 }
 window.agentTermStatus=(id,st)=>{
   if(typeof id!=='string')return;
+  const before=states.get(id);
   if(st&&typeof st==='object')states.set(id,st);else states.delete(id);
   if(!ready)return;
+  // A change of state is activity, which the "最近活动" order follows.
+  if(session(id)&&(before?.state!==st?.state||before?.unread!==st?.unread))session(id).used=Date.now();
   toolbar();sidebar();status();
   const s=session(id);
   if(s&&running.has(id))heading(s);
 };
+// Path segments from the root down: [{name,path}]. Anything that is not an absolute path yields nothing.
+function crumbs(path){
+  const text=String(path||''),win=/^[A-Za-z]:[\\/]/.test(text);
+  if(!win&&!text.startsWith('/'))return [];
+  const list=win?[]:[{name:'/',path:'/'}];
+  for(const name of text.split(win?/[\\/]+/:/\/+/).filter(Boolean)){
+    const parent=list.at(-1)?.path;
+    list.push({name,path:parent==null?name+'\\':win?parent.replace(/\\$/,'')+'\\'+name:(parent==='/'?'':parent)+'/'+name});
+  }
+  return list;
+}
+// Indexes to show. A long path keeps both ends and folds the middle into one -1.
+function trail(count,head=2,tail=2){
+  const all=Array.from({length:count},(_,i)=>i);
+  return count<=head+tail+1?all:[...all.slice(0,head),-1,...all.slice(-tail)];
+}
+function pathBar(s){
+  const list=crumbs(cwd(s));
+  if(!list.length)return '';
+  const [head,tail]=innerWidth>1400?[2,4]:innerWidth>1080?[2,3]:[1,2];
+  return `<nav class="crumbs row" aria-label="工作目录" title="${esc(cwd(s))}">${ic('folder')}${trail(list.length,head,tail).map(i=>i<0?
+    `<button class="crumb fold" data-act="crumbMenu" title="显示完整路径" aria-label="显示完整路径">…</button>`:
+    `<button class="crumb${i===list.length-1?' here':''}" data-act="crumb:${i}" title="在${finder}中打开 ${esc(list[i].path)}"><span class="clip">${esc(list[i].name)}</span></button>`).join('<span class="sep" aria-hidden="true">›</span>')}
+    ${ib('copyCwd','copy','复制完整路径')}</nav>`;
+}
 function status(){
-  const s=active(),v=workspace(s);
+  const s=active(),v=workspace(s),p=s&&phase(s);
   $('status').innerHTML=`<span class="row"><span class="dot on"></span>本地</span>
-    ${s?`<span class="path" title="${esc(s.project)}">${ic('folder')}<span class="clip">${esc(s.project)}</span></span>`:''}
+    ${s?pathBar(s):''}
     ${s?.base!==s?.project?'<span class="row">'+ic('box')+'Worktree</span>':''}
     ${v?.git?.branch?`<span class="row clip">${ic('branch')}${esc(v.git.branch)}</span>`:''}
-    ${s&&phase(s).label?`<span class="row state s-${phase(s).key}" title="${esc(phase(s).hint)}">${phase(s).label}</span>`:''}
+    ${p?`<span class="row state s-${p.key}" title="${esc(tip(p))}">${ic(p.icon)}${p.label}</span>`:''}
     <span class="end"></span>${window.agentTermHasDrafts()?'<span class="mint">有未保存文件</span>':''}
     <span class="row">${ic('terminal')}${[...running.keys()].filter(live).length} 个已连接终端</span>
     <span>UTF-8</span>`;
@@ -145,28 +240,54 @@ function toolbar(){
   $('toolbar').innerHTML=`<div class="brand row"><svg viewBox="0 0 26 26" width="25" height="25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.1"><path d="M4 5l8 8-8 8M14 20h8"/><path d="M13 5l5 5" opacity=".6"/></svg><span>AgentTerm</span></div>
     <div class="vline"></div>${ib('left','panelL','项目侧栏  ⌘B')}
     <button data-act="search" class="find">${ic('search')}<span>搜索会话或命令</span><kbd class="end">⌘ K</kbd></button>
-    <span class="end"></span>${count?`<button class="pending" data-act="next" data-n="${count}" title="跳到下一个等待处理的会话">${ic('inbox')}${count} 个会话等待处理</button>`:''}
+    <span class="end"></span>${count?`<button class="pending" data-act="inbox" data-n="${count}" title="查看需要你处理的会话">${ic('inbox')}${count} 个会话等待处理</button>`:''}
     ${ib('split','split',pair?'退出分屏':'并排显示两个会话',pair?'active':'')}
     ${ib('right','panelR','工作面板  ⌘J')}<span class="vline"></span>${ib('help','keyboard','快捷键与说明')}`;
 }
+const matches=(s,q)=>[s.title,agentNames[agents.indexOf(s.agent)],label(s.base)].some(text=>text.toLowerCase().includes(q));
+// Display order within one list: pinned first, then the chosen order, then the stored one.
+function ordered(list){
+  const by=layout.sort,key=by==='recent'?s=>-(s.used||s.created||0):by==='state'?s=>rank.indexOf(phase(s).key):()=>0;
+  return list.map((s,i)=>[s,i,key(s)]).sort((a,b)=>!!b[0].pinned-!!a[0].pinned||a[2]-b[2]||a[1]-b[1]).map(entry=>entry[0]);
+}
+const shown=()=>projects.map((_,i)=>i).sort((a,b)=>pins.has(projects[b])-pins.has(projects[a])||a-b);
+const visible=base=>ordered(sessions.filter(s=>s.base===base&&!s.archived));
+function sessionRow(s,shelved){
+  const p=phase(s),on=current===s.id?'selected':'';
+  return `<div class="srow ${on}" ${shelved?'':'draggable="true" data-drag="s:'+s.id+'"'}>
+    <button class="session ${on}" data-act="select:${s.id}" data-sid="${s.id}" title="${esc(s.title)} · ${esc(tip(p))} · 右键或 ⋯ 管理">
+      ${logo(agents.indexOf(s.agent))}<span class="clip grow">${esc(s.title)}${shelved?' <small>'+esc(label(s.base))+'</small>':''}</span>${s.pinned?ic('pin'):''}${s.base!==s.project?ic('box'):''}
+      ${p.html}</button>${ib('sessionMenu:'+s.id,'more','会话菜单','more')}</div>`;
+}
 function sidebar(){
-  $('nav').innerHTML=btn('new','新建会话<kbd class="end">⌘ N</kbd>','plus','linebtn')+
-    btn('open','打开项目<kbd class="end">⌘ O</kbd>','folderPlus');
-  $('navEnd').innerHTML=btn('help','使用指南','keyboard','grow')+ib('search','search','搜索会话或命令');
-  $('projects').innerHTML=`<div class="row label">项目<span class="end">${projects.length||''}</span></div>`+
-    (projects.length?projects.map((p,index)=>{
-      const list=sessions.filter(s=>s.base===p);
-      return `<div class="group"><div class="row" title="${esc(p)}">
-        <button class="folder grow" data-act="fold:${index}">${ic(folded.has(p)?'right':'down')}${ic('folder')}<span class="clip">${esc(basename(p))}</span></button>
-        ${list.length?'':ib('removeProject:'+index,'close','移出项目列表，不删除本地文件')}
-        ${ib('new:'+index,'plus','在项目中新建会话')}</div>
-        ${folded.has(p)?'':list.map(s=>{
-          const state=phase(s);
-          return `<button class="session ${current===s.id?'selected':''}" data-act="select:${s.id}" title="${esc(s.title)} · ${esc(state.hint)} · 右键管理">
-            ${logo(agents.indexOf(s.agent))}<span class="clip grow">${esc(s.title)}</span>${s.base!==s.project?ic('box'):''}
-            ${state.html}</button>`;
-        }).join('')||btn('new:'+index,'新建会话','plus','session tiny')}</div>`;
-    }).join(''):smallNotice('打开一个本地目录，项目和会话会显示在这里。'));
+  if(!navReady){
+    navReady=true;
+    $('nav').innerHTML=btn('new','新建会话<kbd class="end">⌘ N</kbd>','plus','linebtn')+
+      btn('open','打开项目<kbd class="end">⌘ O</kbd>','folderPlus')+
+      `<label class="row field filter">${ic('filter')}<input id="filter" placeholder="按名称过滤会话" aria-label="按名称过滤会话" autocomplete="off" spellcheck="false" maxlength="60"></label>`;
+    $('filter').oninput=event=>{filter=event.target.value;sidebar()};
+  }
+  const q=filter.trim().toLowerCase(),count=waiting().length;
+  $('navEnd').innerHTML=`<button class="grow ${count?'hot':''}" data-act="inbox" title="需要你处理的会话">${ic('inbox')}等待处理${count?'<span class="badge end">'+count+'</span>':''}</button>`+
+    ib('legend','info','状态说明')+ib('help','keyboard','使用指南')+ib('search','search','搜索会话或命令');
+  const groups=shown().map(index=>{
+    const p=projects[index],all=sessions.filter(s=>s.base===p&&!s.archived),hit=q?all.filter(s=>matches(s,q)):all;
+    if(q&&!hit.length&&!label(p).toLowerCase().includes(q))return '';
+    const open=!!q||!folded.has(p),list=ordered(q&&hit.length?hit:all),needs=all.filter(s=>phase(s).need).length;
+    return `<div class="group"><div class="row prow" title="${esc(p)}" draggable="true" data-drag="p:${index}">
+      <button class="folder grow" data-act="fold:${index}" aria-expanded="${open}">${ic(open?'down':'right')}${ic('folder')}<span class="clip">${esc(label(p))}</span>${pins.has(p)?ic('pin'):''}</button>
+      ${!open&&needs?`<span class="state s-attention" title="${needs} 个会话等待处理">${ic('inbox')}<b>${needs}</b></span>`:!open&&all.length?`<span class="count" title="${all.length} 个会话">${all.length}</span>`:''}
+      ${ib('new:'+index,'plus','在项目中新建会话')}${ib('projectMenu:'+index,'more','项目菜单','more')}</div>
+      ${open?list.map(s=>sessionRow(s)).join('')||btn('new:'+index,'新建会话','plus','session tiny'):''}</div>`;
+  }).join('');
+  const gone=sessions.filter(s=>s.archived&&(!q||matches(s,q))),openShelf=shelf||!!q;
+  $('projects').innerHTML=`<div class="row label">项目<span class="count">${projects.length||''}</span><span class="end"></span>
+    ${ib('sortMenu','sort','会话排序：'+sortNames[layout.sort])}</div>`+
+    (!projects.length?`<div class="emptyLabel">还没有项目。<br>打开一个本地目录作为项目，再在其中并排启动助手或 Shell 会话。<br>${btn('open','打开项目','folderPlus','linebtn')}</div>`:
+      groups||gone.length?groups:`<div class="emptyLabel">没有匹配「${esc(filter.trim())}」的会话或项目。<br>${btn('clearFilter','清除过滤','close','linebtn')}</div>`)+
+    (gone.length?`<div class="group shelf"><div class="row prow"><button class="folder grow" data-act="shelf" aria-expanded="${openShelf}">
+      ${ic(openShelf?'down':'right')}${ic('archive')}<span class="clip">已归档</span></button><span class="count">${gone.length}</span></div>
+      ${openShelf?gone.map(s=>sessionRow(s,true)).join(''):''}</div>`:'');
 }
 function welcome(){
   const existing=projects.length>0;
@@ -205,9 +326,10 @@ function heading(s){
   item.el.classList.toggle('focused',current===s.id);
   item.head.innerHTML=`<button class="sessionTitle grow" data-act="rename:${s.id}" title="重命名会话">
     ${logo(agents.indexOf(s.agent))}<strong class="clip">${esc(s.title)}</strong></button>
-    <span class="tag state s-${state.key}" title="${esc(state.hint)}">${state.icon?ic(state.icon):''}${liveNow?state.label:'退出 '+esc(item.code)}</span>
+    <span class="tag state s-${state.key}" title="${esc(tip(state))}">${ic(state.icon)}${state.label}</span>
     ${liveNow?'':ib('restart:'+s.id,'refresh','重新启动会话')}
     ${ib('new:'+projects.indexOf(s.base),'plus','新建会话')}
+    ${ib('sessionMenu:'+s.id,'more','会话菜单')}
     ${ib('close:'+s.id,'close','关闭并移除会话')}`;
 }
 function start(s){
@@ -766,6 +888,294 @@ async function restore(s){
 }
 
 
+// Session and project management: menus, inbox, ordering, archive and the path bar.
+// The popup lives outside the skeleton so that neither host page has to declare it.
+const pop=document.createElement('div');
+pop.id='menu';pop.hidden=true;
+(document.body||document.documentElement).append(pop);
+// items: [action,label,icon,class,disabledReason] or null for a separator.
+function popup(title,items,at){
+  pop.innerHTML=`<div role="menu" aria-label="${esc(title)}"><div class="menuTitle clip">${esc(title)}</div>${items.map(item=>!item?'<hr>':
+    `<button role="menuitem" class="item ${item[3]||''}" data-act="${item[0]}" ${item[4]?'disabled title="'+esc(item[4])+'"':''}>${ic(item[2])}<span class="clip grow">${esc(item[1])}</span></button>`).join('')}</div>`;
+  menuOrigin=document.activeElement;
+  pop.hidden=false;
+  const from=at?.getBoundingClientRect?.(),box=pop.getBoundingClientRect?.()||{width:0,height:0};
+  pop.style.left=clamp(from?from.left:at?.x||0,4,innerWidth-box.width-4)+'px';
+  pop.style.top=clamp(from?from.bottom+2:at?.y||0,4,(window.innerHeight||800)-box.height-4)+'px';
+  pop.querySelector('button:not(:disabled)')?.focus();
+}
+function closeMenu(restore){
+  if(pop.hidden)return;
+  pop.hidden=true;pop.innerHTML='';
+  if(restore&&menuOrigin?.isConnected)menuOrigin.focus();
+  menuOrigin=null;
+}
+function sessionItems(s){
+  const on=alive(s.id),here=s.id===current||s.id===pair,manual=layout.sort==='manual'&&!s.archived;
+  const list=visible(s.base).filter(other=>!!other.pinned===!!s.pinned),at=list.indexOf(s);
+  return [
+    ['select:'+s.id,here?'已在当前视图':on?'切换到会话':'打开会话（启动进程）','terminal','',here?'此会话已经显示在主区':''],
+    ['pairWith:'+s.id,'在分屏中打开','split','',!current?'先打开一个会话，才能并排显示第二个':here?'此会话已经显示在主区':''],
+    null,
+    ['rename:'+s.id,'重命名…','edit'],
+    ['pinSession:'+s.id,s.pinned?'取消置顶':'置顶','pin','',s.archived?'已归档的会话不能置顶':''],
+    ['duplicateSession:'+s.id,'复制为新会话','copy'],
+    ...(manual?[['moveUp:'+s.id,'上移','up','',at>0?'':'已在最前'],['moveDown:'+s.id,'下移','arrowDown','',at<list.length-1?'':'已在最后']]:[]),
+    null,
+    on?['stopSession:'+s.id,'停止进程，保留会话','stop']:['startSession:'+s.id,running.has(s.id)?'重新启动':'启动','refresh'],
+    ['archiveSession:'+s.id,s.archived?'取消归档':'归档','archive'],
+    null,
+    ['revealSession:'+s.id,'在'+finder+'中显示工作目录','reveal'],
+    ['copySessionPath:'+s.id,'复制工作目录路径','copy'],
+    ['sessionInfo:'+s.id,'会话信息','info'],
+    null,
+    ['close:'+s.id,'停止并移除会话…','trash','red']
+  ];
+}
+function projectItems(index){
+  const p=projects[index],count=sessions.filter(s=>s.base===p).length;
+  const order=shown().filter(i=>pins.has(projects[i])===pins.has(p)),at=order.indexOf(index);
+  return [
+    ['new:'+index,'新建会话…','plus'],
+    ['fold:'+index,folded.has(p)?'展开':'折叠',folded.has(p)?'down':'right'],
+    null,
+    ['renameProject:'+index,'重命名显示名…','edit'],
+    ['pinProject:'+index,pins.has(p)?'取消置顶':'置顶','pin'],
+    ['projectUp:'+index,'上移','up','',at>0?'':'已在最前'],
+    ['projectDown:'+index,'下移','arrowDown','',at<order.length-1?'':'已在最后'],
+    null,
+    ['revealProject:'+index,'在'+finder+'中显示','reveal'],
+    ['copyProject:'+index,'复制路径','copy'],
+    ['trees:'+index,'管理工作树','box'],
+    null,
+    ['closeAll:'+index,'关闭全部会话…','close','',count?'':'此项目没有会话'],
+    ['removeProject:'+index,'从列表移除项目…','trash','red']
+  ];
+}
+const sortItems=()=>[['manual','手动排序（可拖拽）'],['recent','最近活动在前'],['state','状态优先（等待处理在前）']]
+  .map(([id,text])=>['sortBy:'+id,text,layout.sort===id?'check':'sort']);
+async function copy(text,what='路径'){
+  if(window.agentTermCopy)await window.agentTermCopy(text);
+  else{
+    // The window denies every permission request, so the async clipboard is only the fallback.
+    const field=document.createElement('textarea');
+    field.value=text;field.style.cssText='position:fixed;opacity:0;pointer-events:none';
+    document.body.append(field);field.select();
+    const done=document.execCommand('copy');
+    field.remove();
+    if(!done)await navigator.clipboard.writeText(text);
+  }
+  notify('已复制'+what);
+}
+// The main process only opens existing directories at, above or below an authorised project.
+const reveal=path=>api('reveal',{path});
+function inboxDialog(){
+  const list=inbox();
+  show('等待处理'+(list.length?' · '+list.length:''),(list.length?'<div class="scroll inboxList">'+list.map(({s,p})=>
+    btn('select:'+s.id,logo(agents.indexOf(s.agent))+`<span class="clip grow">${esc(s.title)}${s.archived?' <small class="inline">已归档</small>':''}
+      <small class="wrap">${esc(label(s.base))} · ${esc(p.hint)}</small></span>
+      <span class="col waitcol"><span class="state s-${p.key}">${ic(p.icon)}<b>${p.label}</b></span><small>${p.sure?'':'至少 '}${span(Date.now()-p.at)}</small></span>`,'','item')).join('')+'</div>':
+    empty('没有需要你处理的会话','tick'))+
+    `<p class="tiny dim">这里只列出需要你操作的会话，等待最久的排在最前：待审批、已完成未读、有通知、异常退出。运行中和空闲的会话不会出现。</p>
+    <div class="row footer">${btn('legend','状态说明','info')}${btn('dismiss','关闭','','linebtn')}</div>`);
+}
+function legendRows(){
+  const row=([key,def])=>`<div class="legend row"><span class="state s-${key}">${ic(def.icon)}<b>${def.label}</b></span>
+    <span class="grow tiny">${def.mean}<br><span class="dim">适用：${def.who}</span></span></div>`;
+  const all=Object.entries(phases);
+  return `<h4>需要你处理（计入「等待处理」）</h4>${all.filter(entry=>entry[1].need).map(row).join('')}
+    <h4>不需要你处理</h4>${all.filter(entry=>!entry[1].need).map(row).join('')}`;
+}
+function legend(){
+  show('状态说明',`<p class="tiny dim">每个状态都有自己的图标形状，不只靠颜色区分。把鼠标停在会话上可以看到完整含义和已持续的时间。</p>${legendRows()}
+    <p class="tiny dim">状态来源：Claude Code 通过只对该会话生效的 hooks 上报，信息最完整。Codex、Grok Build 和 Gemini CLI 没有接入 hooks，只能识别终端发出的通知，所以只有「在线」和「有通知」。Shell 只显示进程是否在运行。</p>
+    <div class="row footer">${btn('inbox','查看等待处理','inbox')}${btn('dismiss','关闭','','linebtn')}</div>`);
+}
+function info(s){
+  const p=phase(s),item=running.get(s.id),tree=s.base!==s.project;
+  const fact=(name,value)=>`<div class="row fact"><span class="dim">${name}</span><span class="end selectable value">${value}</span></div>`;
+  const time=ms=>ms?esc(new Date(ms).toLocaleString('zh-CN',{hour12:false})):'未记录';
+  const source={claude:'会话级 hooks，状态最完整',shell:'只显示进程是否在运行'}[s.agent]||'仅识别终端通知，状态有限';
+  show('会话信息',`<div class="facts">${fact('名称',esc(s.title))}
+    ${fact('助手类型',agentNames[agents.indexOf(s.agent)]+' · '+source)}
+    ${fact('所属项目',esc(label(s.base)))}
+    ${fact('工作目录',esc(s.project))}
+    ${fact('独立工作树',tree?'是，改动与项目目录隔离':'否，与项目目录相同')}
+    ${fact('创建时间',s.created?time(s.created):'未记录（由旧版本创建）')}
+    ${fact('最近活动',time(s.used))}
+    ${fact('进程',item?item.code==null?'运行中，已连接到此窗口':'已退出（'+esc(item.code)+'）':states.has(s.id)?'后台运行，未连接到此窗口':'未运行')}
+    ${fact('状态',`<span class="state s-${p.key}">${ic(p.icon)}<b>${p.label}</b></span>`)}
+    ${fact('标记',[s.pinned?'已置顶':'',s.archived?'已归档':''].filter(Boolean).join('、')||'无')}</div>
+    <p class="tiny dim">${esc(tip(p))}</p>
+    <div class="row footer">${btn('revealSession:'+s.id,'在'+finder+'中显示','reveal')}${btn('copySessionPath:'+s.id,'复制路径','copy')}${btn('dismiss','关闭','','linebtn')}</div>`);
+}
+function leave(id){
+  if(current===id){current=pair;pair=''}
+  else if(pair===id)pair='';
+  zoom=false;
+}
+// Stops the process and keeps the session in the list. Nothing on disk changes.
+async function halt(s){
+  await api('terminate',{id:s.id});
+  dispose(s.id);leave(s.id);display();
+}
+async function stopSession(s){
+  if(!confirm('停止「'+s.title+'」的进程？\n终端里正在运行的程序会被结束。会话保留在列表中，可随时重新启动。\n不会删除本地文件。'))return;
+  await halt(s);
+  notify('已停止进程，会话「'+s.title+'」保留在列表中');
+}
+function shelve(s){
+  s.archived=true;s.pinned=false;
+  leave(s.id);store();display();
+  notify('已归档「'+s.title+'」，可在侧栏底部的「已归档」中找到');
+}
+function archive(s){
+  if(s.archived){s.archived=false;store();sidebar();return notify('已取消归档「'+s.title+'」')}
+  if(!alive(s.id))return shelve(s);
+  form={id:s.id};
+  show('归档「'+s.title+'」',`<p>此会话的进程仍在运行。归档只是把会话从主列表收起，不会删除任何文件。</p>
+    <p class="tiny dim">保持运行时，进程继续在后台工作，需要你处理时仍会出现在「等待处理」里。</p>
+    <div class="row footer">${btn('dismiss','取消')}${btn('archiveKeep','保持运行并归档','','linebtn')}${btn('archiveStop','停止进程并归档','','primary')}</div>`);
+}
+async function duplicate(s){
+  // A worktree that has since been removed cannot host another session.
+  if(s.base!==s.project)await api('treeStatus',{project:s.base,tree:s.project});
+  const id=crypto.randomUUID(),now=Date.now();
+  sessions.splice(sessions.indexOf(s)+1,0,{id,base:s.base,project:s.project,agent:s.agent,title:(s.title+' 副本').slice(0,60),created:now,used:now});
+  store();select(id);
+}
+function openPair(s){
+  if(!current)return select(s.id);
+  if(s.id===current||s.id===pair)return notify('此会话已经显示在主区');
+  pair=s.id;layout.inspector=false;zoom=false;display();
+}
+// Manual order is the stored order. Leaving another order first freezes what is on screen.
+function freeze(base){
+  if(layout.sort==='manual')return;
+  for(const p of base?[base]:projects){
+    const list=visible(p),slots=sessions.map((s,i)=>s.base===p&&!s.archived?i:-1).filter(i=>i>=0);
+    slots.forEach((slot,i)=>sessions[slot]=list[i]);
+  }
+  layout.sort='manual';
+  notify('已切换为手动排序');
+}
+const droppable=(from,to)=>{
+  const [kind,a]=from.split(':'),[other,b]=to.split(':');
+  if(kind!==other||a===b)return false;
+  if(kind==='p')return !!projects[a]&&!!projects[b]&&pins.has(projects[a])===pins.has(projects[b]);
+  const x=session(a),y=session(b);
+  return !!x&&!!y&&x.base===y.base&&!x.archived&&!y.archived&&!!x.pinned===!!y.pinned;
+};
+// from/to: "s:<session id>" or "p:<project index>". Moves `from` next to `to`.
+function reorder(from,to,after){
+  if(!droppable(from,to))return false;
+  const [kind,a]=from.split(':'),b=to.split(':')[1];
+  if(kind==='s'){
+    const x=session(a),y=session(b);
+    freeze(x.base);
+    sessions=sessions.filter(s=>s!==x);
+    sessions.splice(sessions.indexOf(y)+(after?1:0),0,x);
+  }else{
+    const x=projects[a],y=projects[b];
+    projects=projects.filter(p=>p!==x);
+    projects.splice(projects.indexOf(y)+(after?1:0),0,x);
+  }
+  store();sidebar();
+  return true;
+}
+function shift(s,step){
+  const list=visible(s.base).filter(other=>!!other.pinned===!!s.pinned),target=list[list.indexOf(s)+step];
+  if(target)reorder('s:'+s.id,'s:'+target.id,step>0);
+}
+function shiftProject(index,step){
+  const order=shown().filter(i=>pins.has(projects[i])===pins.has(projects[index])),target=order[order.indexOf(index)+step];
+  if(target!=null)reorder('p:'+index,'p:'+target,step>0);
+}
+// Plain sessions share one confirmation. Each worktree session still goes through its status dialog.
+async function closeAll(p){
+  const list=sessions.filter(s=>s.base===p),plain=list.filter(s=>s.base===s.project),trees=list.filter(s=>s.base!==s.project);
+  if(!list.length)return true;
+  if(plain.length&&!confirm('关闭「'+label(p)+'」的 '+plain.length+' 个会话？\n\n'+plain.map(s=>'· '+s.title).join('\n')+
+    '\n\n这些会话的前台或后台进程将停止。不会删除本地文件。'+(views.get(p)?.file?.dirty?'\n此目录的未保存编辑将丢失。':'')+
+    (trees.length?'\n另有 '+trees.length+' 个工作树会话，接下来逐个显示工作树状态后再处理。':'')))return false;
+  for(const s of plain)if(session(s.id))await drop(s.id);
+  for(const s of trees){
+    if(!session(s.id))continue;
+    await remove(s.id);
+    while(dialog.open){
+      const before=new Set(jobs);
+      await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+      await Promise.all([...jobs].filter(job=>!before.has(job)));
+    }
+    if(session(s.id)){notify('已停止批量关闭，「'+s.title+'」仍保留');return false}
+  }
+  return true;
+}
+async function removeProject(p){
+  if(sessions.some(s=>s.base===p)&&(!await closeAll(p)||sessions.some(s=>s.base===p)))return;
+  if(!confirm('从列表移除 '+p+'？\n不会删除本地文件，之后可以重新打开。'))return;
+  folded.delete(p);pins.delete(p);names.delete(p);
+  projects=projects.filter(other=>other!==p);
+  sidebar();welcome();store();
+}
+// Actions added by session and project management. Returns true when the action was handled here.
+async function manage(key,arg,button){
+  const i=Number(arg),t=session(arg),p=projects[i],s=active();
+  const own=['sessionMenu','pinSession','duplicateSession','pairWith','moveUp','moveDown','stopSession','startSession','archiveSession','revealSession','copySessionPath','sessionInfo'];
+  const mine=['projectMenu','renameProject','pinProject','projectUp','projectDown','revealProject','copyProject','closeAll','removeProject'];
+  if(own.includes(key)&&!t||mine.includes(key)&&!p)return true;
+  switch(key){
+    case 'sessionMenu':popup(t.title,sessionItems(t),button);return true;
+    case 'projectMenu':popup(label(p),projectItems(i),button);return true;
+    case 'sortMenu':popup('会话排序',sortItems(),button);return true;
+    case 'sortBy':
+      if(!Object.hasOwn(sortNames,arg||''))return true;
+      if(arg==='manual')freeze();
+      layout.sort=arg;store();sidebar();return true;
+    case 'inbox':inboxDialog();return true;
+    case 'legend':legend();return true;
+    case 'shelf':shelf=!shelf;sidebar();return true;
+    case 'clearFilter':filter='';$('filter').value='';sidebar();return true;
+    case 'pinSession':t.pinned=!t.pinned&&!t.archived;store();sidebar();return true;
+    case 'duplicateSession':await duplicate(t);return true;
+    case 'pairWith':openPair(t);return true;
+    case 'moveUp':case 'moveDown':shift(t,key==='moveUp'?-1:1);return true;
+    case 'stopSession':if(alive(t.id))await stopSession(t);return true;
+    case 'startSession':if(!live(t.id)){dispose(t.id);select(t.id)}return true;
+    case 'archiveSession':archive(t);return true;
+    case 'archiveKeep':case 'archiveStop':{
+      const target=session(form.id);
+      if(!target)return true;
+      if(key==='archiveStop')await halt(target);
+      shelve(target);return true;
+    }
+    case 'revealSession':await reveal(t.project);return true;
+    case 'copySessionPath':await copy(t.project);return true;
+    case 'sessionInfo':info(t);return true;
+    case 'renameProject':{
+      const name=await ask('项目显示名（只改列表中的名称，不改磁盘目录；留空恢复目录名）',label(p));
+      if(name==null||!projects.includes(p))return true;
+      if(name.trim()&&name.trim()!==basename(p))names.set(p,name.trim().slice(0,60));else names.delete(p);
+      store();sidebar();status();return true;
+    }
+    case 'pinProject':if(pins.has(p))pins.delete(p);else pins.add(p);store();sidebar();return true;
+    case 'projectUp':case 'projectDown':shiftProject(i,key==='projectUp'?-1:1);return true;
+    case 'revealProject':await reveal(p);return true;
+    case 'copyProject':await copy(p);return true;
+    case 'closeAll':await closeAll(p);return true;
+    case 'removeProject':await removeProject(p);return true;
+    case 'crumb':{
+      const part=crumbs(cwd(s))[i];
+      if(part)await reveal(part.path);
+      return true;
+    }
+    case 'crumbMenu':
+      if(s)popup('工作目录',[...crumbs(cwd(s)).map((part,n)=>['crumb:'+n,part.path,'folder']),null,['copyCwd','复制完整路径','copy']],button);
+      return true;
+    case 'copyCwd':if(s)await copy(cwd(s),'完整路径');return true;
+  }
+  return false;
+}
 function search(mode){
   searchMode=mode;
   show(mode==='split'?'选择另一个会话':'搜索与命令',
@@ -777,25 +1187,29 @@ function results(){
   const q=$('query').value.toLowerCase().trim();
   const split=searchMode==='split';
   const choices=sessions.filter(s=>(!split||current!==s.id)&&
-    [s.title,s.agent,s.project,s.base].some(text=>text.toLowerCase().includes(q)));
+    [s.title,s.agent,s.project,s.base,label(s.base)].some(text=>text.toLowerCase().includes(q)));
   const ops=split?[['newPair','新建并排 Shell','terminal']]:
-    [['new','新建会话','plus'],['open','打开项目','folderPlus'],['file','浏览文件','folder'],
-     ['review','审阅更改','diff'],['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['help','使用指南','keyboard']];
+    [['new','新建会话','plus'],['open','打开项目','folderPlus'],['inbox','等待处理的会话','inbox'],['file','浏览文件','folder'],
+     ['review','审阅更改','diff'],['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['legend','状态说明','info'],['help','使用指南','keyboard']];
   $('results').innerHTML=choices.map(s=>btn((split?'pair:':'select:')+s.id,logo(agents.indexOf(s.agent))+
-    `<span class="clip grow">${esc(s.title)}<small>${esc(basename(s.base))} · ${agentNames[agents.indexOf(s.agent)]}</small></span>
+    `<span class="clip grow">${esc(s.title)}<small>${esc(label(s.base))} · ${agentNames[agents.indexOf(s.agent)]}${s.archived?' · 已归档':''}</small></span>
       ${phase(s).html}`,'','item')).join('')+
-    ops.filter(([,label])=>label.includes(q)).map(args=>btn(...args,'item')).join('')||smallNotice('无匹配结果');
+    ops.filter(([,text])=>text.includes(q)).map(args=>btn(...args,'item')).join('')||smallNotice('无匹配结果');
 }
 function help(){
   show('使用指南',`<p class="dim">选择项目并启动本机 Shell 或已安装的 Agent CLI。终端直接接收输入，会话切换不会中断命令。</p>
-    <p class="dim">退出应用后，终端可在后台继续运行。再次点击已有会话可重连，若进程已结束则重新启动。右键点击侧栏的会话可以停止并移除进程，磁盘上的文件会保留。移除工作树会话时会显示未提交的更改和未保存到分支的提交，只有干净的工作树才能一并删除。右键点击项目或在搜索中选择「管理工作树」可查看全部工作树。</p>
+    <p class="dim">退出应用后，终端可在后台继续运行。再次点击已有会话可重连，若进程已结束则重新启动。</p>
+    <p class="dim">管理会话和项目：右键点击侧栏里的会话或项目，或点它右侧的「⋯」。会话可以重命名、置顶、复制、分屏、停止进程、归档、移除；项目可以改显示名、置顶、排序、关闭全部会话、从列表移除。这些操作都不会删除磁盘上的文件。移除工作树会话时会显示未提交的更改和未保存到分支的提交，只有干净的工作树才能一并删除。</p>
+    <p class="dim">底部状态栏的路径每一段都可以点击，在${finder}中打开对应的文件夹。</p>
     ${[['⌘ O','打开项目'],['⌘ N','新建会话'],['⌘ K','搜索与命令'],['⌘ B / ⌘ J','项目侧栏 / 工作面板'],['⌘ D','分屏 / 退出分屏'],['⌘ F','终端内查找'],['⌘ S','保存当前文件']].map(([k,t])=>'<div class="row item">'+t+'<kbd class="end">'+k+'</kbd></div>').join('')}
-    <p class="dim tiny">审阅面板可按文件或按差异块暂存与取消暂存，也可丢弃未暂存的差异块。范围可切换为「上一轮」或某个检查点以来的改动。检查点时间线可把文件恢复到某个检查点，恢复和丢弃前都会先自动保存一个检查点。在 Agent 终端中，可通过审阅面板的行号按钮添加评论。评论只会填入输入区，请检查后再回车。</p>`);
+    <p class="dim tiny">审阅面板可按文件或按差异块暂存与取消暂存，也可丢弃未暂存的差异块。范围可切换为「上一轮」或某个检查点以来的改动。检查点时间线可把文件恢复到某个检查点，恢复和丢弃前都会先自动保存一个检查点。在 Agent 终端中，可通过审阅面板的行号按钮添加评论。评论只会填入输入区，请检查后再回车。</p>
+    ${legendRows()}`);
 }
 async function dispatch(action,button){
   if(!ready)return;
   const [key,arg]=action.split(':'),i=Number(arg),s=active(),v=workspace(s);
   if(dialog.open&&!['agent','mode','create','treeBranch'].includes(key))dialog.close();
+  if(await manage(key,arg,button))return;
   switch(key){
     case 'dismiss':return;
     case 'open':return openProject();
@@ -824,11 +1238,6 @@ async function dispatch(action,button){
       const p=projects[i];if(folded.has(p))folded.delete(p);else folded.add(p);
       sidebar();store();return;
     }
-    case 'removeProject':
-      if(!sessions.some(item=>item.base===projects[i])&&confirm('从列表移除 '+projects[i]+'？不会删除本地文件。')){
-        folded.delete(projects[i]);projects.splice(i,1);sidebar();welcome();store()
-      }
-      return;
     case 'left':
       if(layout.inspector&&innerWidth<=910&&current){layout.inspector=false;layout.sidebar=true;zoom=false;sizes();store();return}
       if(pair&&innerWidth<=1060){pair='';layout.sidebar=true;display()}
@@ -912,33 +1321,74 @@ async function dispatch(action,button){
   }
 }
 function run(action,button){
-  dispatch(action,button).catch(e=>{
+  const job=dispatch(action,button).catch(e=>{
     if(dialog.open)alert(message(e));else notify(message(e))
   });
+  // closeAll waits for the action a worktree dialog started before moving on.
+  jobs.add(job);
+  job.finally(()=>jobs.delete(job));
 }
 document.addEventListener('contextmenu',e=>{
-  const folder=e.target.closest('[data-act^="fold:"]');
+  if(dialog.open)return;
+  // Keyboard-invoked menus arrive without a pointer position: anchor them to the element.
+  const at=e.clientX||e.clientY?{x:e.clientX,y:e.clientY}:e.target;
+  const folder=e.target.closest('.prow')?.querySelector('[data-act^="fold:"]');
   const index=folder?Number(folder.dataset.act.split(':')[1]):-1;
   if(projects[index]){
     e.preventDefault();
-    show(basename(projects[index]),'<p class="tiny dim selectable" style="overflow-wrap:anywhere">'+esc(projects[index])+'</p>'+
-      btn('new:'+index,'新建会话','plus','item')+btn('trees:'+index,'管理工作树','box','item'));
+    popup(label(projects[index]),projectItems(index),at);
     return;
   }
-  const anchor=e.target.closest('.session[data-act^="select:"]');
-  if(!anchor)return;
-  e.preventDefault();
-  const target=session(anchor.dataset.act.split(':')[1]);
+  if(e.target.closest('.crumbs')&&active()){e.preventDefault();run('crumbMenu',at);return}
+  const anchor=e.target.closest('.srow')?.querySelector('.session[data-act^="select:"]');
+  const target=anchor&&session(anchor.dataset.act.split(':')[1]);
   if(!target)return;
-  show(target.title,'<p class="tiny dim selectable" style="overflow-wrap:anywhere">'+esc(target.project)+'</p>'+
-    btn('select:'+target.id,live(target.id)?'切换到会话':'打开会话','terminal','item')+
-    btn('rename:'+target.id,'重命名会话','edit','item')+
-    btn('close:'+target.id,'停止并移除会话','close','item red'));
+  e.preventDefault();
+  popup(target.title,sessionItems(target),at);
 });
 document.addEventListener('click',e=>{
   const button=e.target.closest('[data-act]');
+  // A menu closes on any choice, except when the choice opens another menu.
+  if(button?.closest('#menu')||!button?.dataset.act.match(/^(sessionMenu|projectMenu|sortMenu|crumbMenu)\b/))closeMenu();
   if(button&&!button.disabled)run(button.dataset.act,button);
 });
+document.addEventListener('pointerdown',e=>{if(!e.target.closest?.('#menu'))closeMenu()},true);
+window.addEventListener('blur',()=>closeMenu());
+pop.addEventListener('keydown',e=>{
+  const items=[...pop.querySelectorAll('button:not(:disabled)')],at=items.indexOf(document.activeElement);
+  const to={ArrowDown:at+1,ArrowUp:at<0?-1:at-1,Home:0,End:-1}[e.key];
+  if(to!=null){e.preventDefault();e.stopPropagation();items.at(to%items.length)?.focus()}
+  else if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();e.stopPropagation();closeMenu(true)}
+});
+// Hover text carries a duration, so it is rebuilt when the pointer arrives rather than on a timer.
+document.addEventListener('mouseover',e=>{
+  const row=e.target.closest?.('[data-sid]'),s=row&&session(row.dataset.sid);
+  if(s)row.title=s.title+' · '+tip(phase(s))+' · 右键或 ⋯ 管理';
+});
+// Drag to reorder: sessions within their project, projects among themselves.
+document.addEventListener('dragstart',e=>{
+  const row=e.target.closest?.('[data-drag]');
+  if(!row)return;
+  drag=row.dataset.drag;closeMenu();
+  e.dataTransfer.effectAllowed='move';
+  // Dropping onto a terminal or another app must not paste a path.
+  e.dataTransfer.setData('text/plain','');
+});
+const dropSide=(e,row)=>{const box=row.getBoundingClientRect();return e.clientY>box.top+box.height/2};
+function clearDrop(){for(const row of document.querySelectorAll('.dropBefore,.dropAfter'))row.classList.remove('dropBefore','dropAfter')}
+document.addEventListener('dragover',e=>{
+  const row=drag&&e.target.closest?.('[data-drag]');
+  clearDrop();
+  if(!row||!droppable(drag,row.dataset.drag))return;
+  e.preventDefault();e.dataTransfer.dropEffect='move';
+  row.classList.add(dropSide(e,row)?'dropAfter':'dropBefore');
+});
+document.addEventListener('drop',e=>{
+  const row=drag&&e.target.closest?.('[data-drag]');
+  if(row&&droppable(drag,row.dataset.drag)){e.preventDefault();reorder(drag,row.dataset.drag,dropSide(e,row))}
+  drag='';clearDrop();
+});
+document.addEventListener('dragend',()=>{drag='';clearDrop()});
 window.addEventListener('menu',event=>{
   if(!dialog.open&&typeof event.detail==='string')run(event.detail)
 });
@@ -973,6 +1423,7 @@ for(const handle of document.querySelectorAll('.grip')){
   });
 }
 window.addEventListener('resize',sizes);
+window.addEventListener('resize',()=>{closeMenu();if(ready)status()});
 function activeRefresh(){
   const s=active(),v=workspace(s);
   if(!document.hidden&&s&&v?.tab==='review'&&layout.inspector&&!dialog.open&&document.activeElement?.id!=='commit'&&!v.busy)
@@ -986,6 +1437,13 @@ async function init(){
   if(Array.isArray(saved.sessions))sessions=saved.sessions.filter(s=>s&&typeof s.title==='string'&&agents.includes(s.agent)&&
     /^[a-f0-9-]{36}$/i.test(s.id)&&projects.includes(s.base)&&typeof s.project==='string'&&s.project.startsWith('/'));
   if(Array.isArray(saved.folded))folded=new Set(saved.folded);
+  // Management fields are absent in data saved by earlier versions.
+  const stamp=value=>Number.isSafeInteger(value)&&value>0?value:0;
+  for(const s of sessions)Object.assign(s,{pinned:s.pinned===true,archived:s.archived===true,created:stamp(s.created),used:stamp(s.used)});
+  if(saved.names&&typeof saved.names==='object')
+    names=new Map(Object.entries(saved.names).filter(([p,name])=>projects.includes(p)&&typeof name==='string'&&name.trim()).map(([p,name])=>[p,name.trim().slice(0,60)]));
+  if(Array.isArray(saved.pins))pins=new Set(saved.pins.filter(p=>projects.includes(p)));
+  layout.sort=Object.hasOwn(sortNames,saved.layout?.sort||'')?saved.layout.sort:'manual';
   if(saved.layout){
     for(const key of ['left','right'])if(Number.isFinite(saved.layout[key]))layout[key]=saved.layout[key];
     for(const key of ['sidebar','inspector'])if(typeof saved.layout[key]==='boolean')layout[key]=saved.layout[key];
