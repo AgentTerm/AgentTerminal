@@ -1091,6 +1091,31 @@ async function showDiff(s,soft=false){
   }).join('');
   panel.innerHTML=diff?'<div style="min-width:max-content">'+html+(lines.length>showLimit?'仅显示前 8000 行':'')+'</div>':'  无可展示的文本差异';
   panel.scrollTop=position;
+  tint(panel,v,diff,f.path).catch(()=>{});
+}
+// Syntax colours for the diff on screen. The editor bundle tokenizes the new side (context and
+// added lines) and the old side (context and removed lines) separately, so each side reads as
+// continuous code. Without the bundle, or when the diff changed meanwhile, the plain text stays.
+async function tint(panel,v,diff,path){
+  const editor=window.agentTermEditor;
+  if(!editor?.colorize||!panel.querySelectorAll)return;
+  const rows=[...panel.querySelectorAll('.line:not(.hunk)')].map(row=>({row,node:row.childNodes[1]}))
+    .filter(item=>item.row.firstChild?.textContent&&item.node?.nodeType===3&&'+- '.includes(item.node.nodeValue[0]));
+  if(!rows.length)return;
+  const side=skip=>rows.filter(item=>item.node.nodeValue[0]!==skip);
+  const fresh=side('-'),old=side('+'),text=list=>list.map(item=>item.node.nodeValue.slice(1)).join('\n');
+  const [next,past]=await Promise.all([editor.colorize(text(fresh),path),editor.colorize(text(old),path)]);
+  if(!panel.isConnected||v.lastDiff!==diff||next.length!==fresh.length||past.length!==old.length)return;
+  const html=new Map();
+  old.forEach((item,i)=>html.set(item,past[i]));
+  fresh.forEach((item,i)=>html.set(item,next[i]));
+  for(const item of rows){
+    if(item.node.parentNode!==item.row)continue;
+    const span=document.createElement('span');
+    span.className='code';
+    span.innerHTML=esc(item.node.nodeValue[0])+html.get(item);
+    item.row.replaceChild(span,item.node);
+  }
 }
 async function mutateGit(s,op,hunk){
   const v=workspace(s);

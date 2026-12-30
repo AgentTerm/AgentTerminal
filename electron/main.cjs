@@ -42,7 +42,7 @@ const notes=new Set();
 function alert({id,kind,count}) {
   if (smoke || !Notification.isSupported()) return;
   const title=kind!=='many' && store.load().sessions.find(s=>s.id===id)?.title.slice(0,60) || 'AgentTerm';
-  const body={approval:'正在等待你的审批',done:'本轮已完成，等待你的输入',attention:'需要你的关注',many:count+' 个会话等待处理'}[kind];
+  const body={approval:'待审批：助手在等你批准或拒绝',done:'本轮已结束，等你查看',attention:'有新通知',many:count+' 个会话等待处理'}[kind];
   const note=new Notification({title,body});
   notes.add(note);
   note.on('close',()=>notes.delete(note));
@@ -126,13 +126,17 @@ function menu() {
     credits:'Run coding agents side by side, reconnect to live shells, and review Git changes.\n并排运行编程助手、重连终端并审阅 Git 更改。'});
   const about={label:'About AgentTerm',click:()=>app.showAboutPanel()};
   const quit={label:'退出并保留后台会话', role:'quit'};
+  // Undo, redo and select all go to the window as actions so that a click reaches the code
+  // editor, which keeps its own history. The shortcut is shown but not registered: the key
+  // itself still goes straight to whichever field has the keyboard.
+  const edit=(label,key,action)=>({...command(label,key,action),registerAccelerator:false});
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{label:'AgentTerm',submenu:[about,{role:'hide'},quit]}] : []),
     {label:'会话',submenu:[command('打开项目…','O','open'),command('新建会话…','N','new'),
       command('重命名…','Shift+R','rename'),command('移除会话…','Shift+W','close'),{role:'close'},
       ...(mac ? [] : [about,quit])]},
-    {label:'编辑',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},
-      {role:'copy'},{role:'paste'},{role:'selectAll'},command('保存文件','S','save'),command('终端内查找','F','find')]},
+    {label:'编辑',submenu:[edit('撤销','Z','undo'),edit('重做','Shift+Z','redo'),{type:'separator'},{role:'cut'},
+      {role:'copy'},{role:'paste'},edit('全选','A','selectAll'),command('保存文件','S','save'),command('终端内查找','F','find')]},
     {label:'显示',submenu:[command('搜索会话','K','search'),command('项目侧栏','B','left'),
       command('工作面板','J','right'),command('并排显示','D','split'),command('项目文件','Shift+E','file'),
       command('审阅更改','Shift+G','review'),{role:'togglefullscreen'}]}

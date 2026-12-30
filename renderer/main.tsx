@@ -104,16 +104,15 @@ function Workbench() {
 
 flushSync(()=>createRoot(document.getElementById('root')!).render(<Workbench/>));
 window.desktop.onMenu(action=>{
-  if (document.querySelector('dialog[open]')) return;
-  // ⌘F belongs to whichever surface has the keyboard: the editor or a terminal.
-  if (action==='find' && window.agentTermEditor?.hasFocus()) return window.agentTermEditor.run('find');
-  // Ready for menu items that send these as actions instead of native roles:
-  // the editor keeps its own undo history, other fields use the native one.
+  // Edit menu clicks: the editor keeps its own undo history, other fields use the native one.
   if (action==='undo' || action==='redo' || action==='selectAll') {
     if (window.agentTermEditor?.hasFocus()) window.agentTermEditor.run(action);
     else document.execCommand(action);
     return;
   }
+  if (document.querySelector('dialog[open]')) return;
+  // ⌘F belongs to whichever surface has the keyboard: the editor or a terminal.
+  if (action==='find' && window.agentTermEditor?.hasFocus()) return window.agentTermEditor.run('find');
   window.dispatchEvent(new CustomEvent('menu',{detail:action}));
 });
 window.desktop.onStatus((id,status)=>window.agentTermStatus?.(id,status));
