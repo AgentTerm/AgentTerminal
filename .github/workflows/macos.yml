@@ -16,7 +16,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm install --no-audit --no-fund
+          cache: npm
+      # Reproducible install from the committed lockfile; fails if it drifts from package.json.
+      - run: npm ci --no-audit --no-fund
+      # Electron 45 has no install script and fetches its checksummed runtime on first use.
+      - run: node node_modules/electron/install.js
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:electron
@@ -24,3 +28,6 @@ jobs:
       - run: npm run package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # Starts a real shell from the packed app directory in an isolated session namespace.
+      - run: npm run test:packaged
+        timeout-minutes: 3

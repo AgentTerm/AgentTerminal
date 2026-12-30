@@ -16,12 +16,19 @@
     "start": "npm run build && electron .",
     "test": "node --experimental-sqlite --test Tests/*.test.cjs && node Tests/Bridge.cjs && node Tests/Web.cjs && node Tests/Xterm.cjs",
     "test:electron": "npm run build && electron . --smoke-test",
-    "package": "npm run build && electron-builder --dir"
+    "package": "npm run build && electron-builder --dir",
+    "test:packaged": "node Tests/packaged-smoke.cjs"
   },
-  "dependencies": { "node-pty": "1.2.0-beta.14" },
+  "dependencies": {
+    "@xterm/addon-serialize": "0.15.0-beta.301",
+    "@xterm/addon-unicode11": "0.10.0-beta.301",
+    "@xterm/headless": "6.1.0-beta.303",
+    "node-pty": "1.2.0-beta.14"
+  },
   "devDependencies": {
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@xterm/xterm": "6.1.0-beta.304",
     "electron": "45.4.1",
     "electron-builder": "^26.0.0",
     "react": "19.3.1",

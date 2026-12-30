@@ -27,3 +27,6 @@ DerivedData/
 # Local planning notes and non-functional design mockup
 /方案.md
 /AgentTerm.html
+
+# Agent worktrees and local tool state
+.claude/

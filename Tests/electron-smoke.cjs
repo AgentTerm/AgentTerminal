@@ -28,6 +28,32 @@ async function run(win,store,sessions) {
   assert.equal(data.text,'中文');
   await assert.rejects(web.executeJavaScript("window.desktop.invoke('authorize',{})"));
   console.log('PASS renderer, preload isolation, UTF-8 file IPC');
+  {
+    // Worktree and hunk operations through the real preload allowlist and IPC dispatch.
+    const {execFileSync}=require('node:child_process');
+    const repo=path.join(project,'smoke-repo');
+    fs.mkdirSync(repo);
+    const git=(...args)=>execFileSync('git',['-c','user.name=Smoke','-c','user.email=smoke@example.invalid',...args],{cwd:repo});
+    git('init','-q');fs.writeFileSync(path.join(repo,'a.txt'),'one\n');git('add','a.txt');git('commit','-qm','base');
+    const base=store.authorize(repo);
+    const invoke=(op,args)=>web.executeJavaScript('window.desktop.invoke('+JSON.stringify(op)+','+JSON.stringify({project:base,...args})+')');
+    const tree=await invoke('worktree',{});
+    assert.equal(path.dirname(tree),fs.realpathSync(path.join(project,'Worktrees')));
+    fs.writeFileSync(path.join(tree,'draft.txt'),'keep me');
+    assert.equal((await invoke('treeStatus',{tree})).dirty,1);
+    await assert.rejects(invoke('treeRemove',{tree}),/未提交/);
+    await assert.rejects(invoke('treeRemove',{tree:base}),/拒绝/);
+    fs.rmSync(path.join(tree,'draft.txt'));
+    assert.equal((await invoke('trees',{})).trees[0].removable,true);
+    assert.equal(await invoke('treeRemove',{tree}),true);
+    assert.equal(fs.existsSync(tree),false);
+    fs.writeFileSync(path.join(repo,'a.txt'),'two\n');
+    const diff=await invoke('diff',{path:'a.txt',detail:true});
+    await assert.rejects(invoke('hunk',{path:'a.txt',staged:false,hunk:0,version:'stale'}),/差异已变化/);
+    assert.equal(await invoke('hunk',{path:'a.txt',staged:false,hunk:0,version:diff.version}),true);
+    assert.equal(git('diff','--cached','--name-only').toString().trim(),'a.txt');
+    console.log('PASS worktree status, guarded removal and hunk staging over IPC');
+  }
   let token=randomUUID(), ready=false, output='', error;
   const receive=(incoming,event)=>{
     if (incoming!==token) return;
@@ -60,5 +86,6 @@ async function run(win,store,sessions) {
   } finally {
     await sessions.call('terminate',{id});
   }
+  await require('./electron-terminal.cjs').run(win,store,sessions,project);
 }
 module.exports={run};

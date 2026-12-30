@@ -9,9 +9,12 @@ function size({cols, rows}) {
   return [Math.max(2,Math.min(1000,Math.trunc(cols)||90)), Math.max(1,Math.min(500,Math.trunc(rows)||28))];
 }
 
-function environment() {
+function environment(link) {
   const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'AgentTerm', AGENTTERM: '1' };
-  for (const key of ['ELECTRON_RUN_AS_NODE','NODE_CHANNEL_FD','TMUX','TMUX_PANE','TERM_SESSION_ID','COLUMNS','LINES']) delete env[key];
+  for (const key of ['ELECTRON_RUN_AS_NODE','NODE_CHANNEL_FD','TMUX','TMUX_PANE','TERM_SESSION_ID','COLUMNS','LINES',
+    'AGENTTERM_STATUS_SOCKET','AGENTTERM_STATUS_KEY']) delete env[key];
+  // Only this session's hooks can report its state: the socket and key never leave this PTY's environment.
+  if (link) { env.AGENTTERM_STATUS_SOCKET = link.endpoint; env.AGENTTERM_STATUS_KEY = link.key; }
   if (!windows) {
     const home = os.homedir();
     const bins = (env.PATH || '').split(':').filter(p => path.isAbsolute(p));
@@ -29,9 +32,51 @@ function environment() {
   return env;
 }
 
-function launch({agent, project, cols, rows}) {
+// Session-scoped status reporting. Everything is passed on the command line or
+// in the PTY environment: no assistant configuration file, global or in the
+// project, is created or changed. Hooks only report; see hook.cjs.
+const quote = text=>"'"+String(text).replace(/'/g,"'\\''")+"'";
+const hook = event=>'ELECTRON_RUN_AS_NODE=1 '+quote(process.execPath)+' '+quote(path.join(__dirname,'hook.cjs'))+' '+event;
+function probe(file,args,options) {
+  try { return execFileSync(file,args,{...options,encoding:'utf8',timeout:4000,stdio:['ignore','pipe','ignore']}); }
+  catch { return null; }
+}
+function reporting(agent,file,options) {
+  if (agent==='claude') {
+    // Claude Code merges `--settings` into this session only. Newer hook events are added by version.
+    const found=/(\d+)\.(\d+)\.(\d+)/.exec(probe(file,['--version'],options) || '');
+    if (!found) return [];
+    const version=found.slice(1).map(Number);
+    const since=(...wanted)=>{
+      for (let i=0;i<3;i++) if (version[i]!==wanted[i]) return version[i]>wanted[i];
+      return true;
+    };
+    if (!since(2,0,0)) return [];
+    const events={SessionStart:'session',UserPromptSubmit:'prompt',Notification:'notification',Stop:'stop'};
+    if (since(2,1,0)) events.PermissionRequest='permission';
+    if (since(2,1,78)) events.StopFailure='failure';
+    if (since(2,1,335)) events.Interrupt='interrupt';
+    const hooks={};
+    for (const [name,event] of Object.entries(events)) hooks[name]=[{hooks:[{type:'command',command:hook(event),timeout:5}]}];
+    return ['--settings',JSON.stringify({hooks})];
+  }
+  if (agent==='codex') {
+    // Codex has no trust-free session hooks, so ask its TUI for OSC 9 notifications instead.
+    const flags=['-c','tui.notifications=true','-c','tui.notification_method="osc9"','-c','tui.notification_condition="always"'];
+    // Experimental: session hooks via -c. Codex skips them until the user trusts them in /hooks.
+    if (process.env.AGENTTERM_CODEX_HOOKS==='1') {
+      for (const [name,event] of Object.entries({SessionStart:'session',UserPromptSubmit:'prompt',PermissionRequest:'permission',Stop:'stop'}))
+        flags.push('-c','hooks.'+name+'=[{hooks=[{type="command",command='+JSON.stringify(hook(event))+',timeout=5}]}]');
+    }
+    // An unknown -c key is a startup error in Codex, so check that this version accepts them.
+    return probe(file,[...flags,'features','list'],options)==null ? [] : flags;
+  }
+  return [];
+}
+
+function launch({agent, project, cols, rows}, link) {
   if (!['shell','claude','codex','gemini'].includes(agent)) throw Error('不支持的终端类型。');
-  const env = environment();
+  const env = environment(link);
   const shell = windows ? 'powershell.exe' : process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash';
   let file = shell, args = windows ? ['-NoLogo'] : ['-l','-i'];
   if (agent !== 'shell') {
@@ -43,7 +88,7 @@ function launch({agent, project, cols, rows}) {
         catch { return false; }
       });
       if (!file) throw Error('未找到 ' + agent + ' CLI，请先安装并配置 PATH。');
-      args = [];
+      args = link ? reporting(agent,file,{cwd:project,env}) : [];
     }
   }
   const [width,height] = size({cols,rows});
@@ -88,4 +133,4 @@ function stop(terminal,done) {
     done();
   },450);
 }
-module.exports = { launch, size, stop };
+module.exports = { launch, reporting, size, stop };

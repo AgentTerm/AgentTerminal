@@ -12,10 +12,12 @@ declare global {
     agentTermWelcome: (existing:boolean)=>void;
     desktop: {
       onMenu: (callback:(action:string)=>void)=>void;
+      onStatus: (callback:(id:string, status:unknown)=>void)=>void;
       onPacket: (callback:(token:string, packet:unknown)=>Promise<void>)=>void;
       invoke: (op:string,args:object)=>Promise<unknown>;
     };
     agentTermReceive: (token:string, packet:unknown)=>Promise<void>;
+    agentTermStatus?: (id:string, status:unknown)=>void;
   }
 }
 
@@ -101,10 +103,11 @@ flushSync(()=>createRoot(document.getElementById('root')!).render(<Workbench/>))
 window.desktop.onMenu(action=>{
   if (!document.querySelector('dialog[open]')) window.dispatchEvent(new CustomEvent('menu',{detail:action}));
 });
+window.desktop.onStatus((id,status)=>window.agentTermStatus?.(id,status));
 window.desktop.onPacket(async (token,event)=>{ await window.agentTermReceive(token,event); });
 
 async function boot() {
-  for (const file of ['vendor/xterm.js','vendor/addon-search.js','bridge.js','app.js']) {
+  for (const file of ['vendor/xterm.js','vendor/addon-search.js','vendor/addon-unicode11.js','bridge.js','app.js']) {
     await new Promise<void>((resolve,reject)=>{
       const script=document.createElement('script');
       script.src='./'+file;

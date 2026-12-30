@@ -1,7 +1,8 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 const allowed = new Set(['openProject','load','store','list','read','save','status','diff','stage',
-  'unstage','commit','worktree','start','input','resize','terminate']);
+  'unstage','commit','worktree','start','input','resize','terminate','view',
+  'hunk','trees','treeStatus','treeBranch','treeRemove']);
 
 // Never expose Electron events, generic IPC channels, paths or shell execution.
 contextBridge.exposeInMainWorld('desktop',{
@@ -10,6 +11,7 @@ contextBridge.exposeInMainWorld('desktop',{
     return ipcRenderer.invoke('workspace',op,args);
   },
   onMenu: callback=>ipcRenderer.on('menu',(_event,action)=>callback(action)),
+  onStatus: callback=>ipcRenderer.on('status',(_event,id,status)=>callback(id,status)),
   onPacket: callback=>ipcRenderer.on('packet',async (_event,id,token,packet)=>{
     try { await callback(token,packet); }
     finally { if (packet.data || packet.replay) ipcRenderer.send('ack',id,token); }

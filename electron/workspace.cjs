@@ -47,7 +47,7 @@ async function save(root, args) {
   } finally { await fs.rm(temp, { force: true }); }
 }
 
-function git(cwd, args, accepted = [0]) {
+function git(cwd, args, accepted = [0], input = '') {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' };
   for (const k of ['GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_COMMON_DIR','GIT_OBJECT_DIRECTORY','GIT_PREFIX','ELECTRON_RUN_AS_NODE']) delete env[k];
   return new Promise((resolve, reject) => {
@@ -58,7 +58,8 @@ function git(cwd, args, accepted = [0]) {
           return reject(Error(err.toString().trim().slice(0,8192) || error.message));
         try { resolve(utf8(out)); } catch (e) { reject(e); }
       });
-    child.stdin.end();
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
   });
 }
 
@@ -86,7 +87,100 @@ async function status(root, rel) {
   return { files, branch, stagedVersion: digest(JSON.stringify(staged)) };
 }
 
-async function workspace(root, trees, op, args) {
+// ---- Worktrees created by the app -------------------------------------------
+// Every operation re-derives the target from disk and from `git worktree list`.
+// Nothing here ever passes --force, and nothing trusts a path sent by the UI.
+async function registered(root) {
+  // -z needs Git 2.36. Older Git falls back to lines, where a path containing a
+  // newline simply fails to match and is therefore refused.
+  let output, end = '\0';
+  try { output = await git(root, ['worktree','list','--porcelain','-z']); }
+  catch { output = await git(root, ['worktree','list','--porcelain']); end = '\n'; }
+  const list = [];
+  for (const record of output.split(end + end).filter(Boolean)) {
+    const entry = { locked: false };
+    for (const line of record.split(end).filter(Boolean)) {
+      if (line.startsWith('worktree ')) entry.path = line.slice(9);
+      else if (line === 'locked' || line.startsWith('locked ')) entry.locked = true;
+    }
+    if (!entry.path) continue;
+    entry.real = await fs.realpath(entry.path).catch(() => null);
+    list.push(entry);
+  }
+  return list;
+}
+
+async function locate(root, trees, tree, store) {
+  const foreign = Error('此路径不是 AgentTerm 创建的工作树，已拒绝操作。');
+  if (typeof tree !== 'string' || !path.isAbsolute(tree) || tree.includes('\0')) throw foreign;
+  const [real, home, self] = await Promise.all([fs.realpath(tree), fs.realpath(trees), fs.realpath(root)])
+    .catch(() => { throw foreign; });
+  const stat = await fs.lstat(tree);
+  // Only a canonical, direct child of the app's Worktrees directory qualifies.
+  if (real !== tree || !stat.isDirectory() || path.dirname(real) !== home || real === self) throw foreign;
+  const list = await registered(root);
+  const entry = list.slice(1).find(item => item.real === real); // index 0 is the main worktree
+  if (!entry) throw Error('此工作树未登记在该项目的 git worktree list 中，已拒绝操作。');
+  if (store) try { store.directory(real); }
+    catch { throw Error('工作树目录未经授权或已被替换，已拒绝操作。'); }
+  return entry;
+}
+
+async function inspect(entry, store) {
+  const cwd = entry.real;
+  const top = (await git(cwd, ['rev-parse','--show-toplevel'])).replace(/\n$/, '');
+  if (await fs.realpath(top) !== cwd) throw Error('工作树的 Git 信息已损坏。');
+  const output = await git(cwd, ['status','--porcelain=v2','--branch','-z','--no-renames',
+    '--untracked-files=normal','--ignored=traditional']);
+  let branch = '', head = '', dirty = 0, ignored = 0;
+  for (const line of output.split('\0').filter(Boolean)) {
+    if (line.startsWith('# branch.oid ')) head = line.slice(13);
+    else if (line.startsWith('# branch.head ')) branch = line.endsWith(' (detached)') ? '' : line.slice(14);
+    else if (line.startsWith('! ')) ignored++;
+    else if (!line.startsWith('# ')) dirty++;
+  }
+  if (!/^[0-9a-f]{40,64}$/.test(head)) throw Error('无法读取工作树的 HEAD。');
+  const saved = store?.tree(cwd)?.base;
+  const known = /^[0-9a-f]{40,64}$/.test(saved || '') &&
+    await git(cwd, ['cat-file','-e',saved + '^{commit}']).then(() => true, () => false);
+  const count = async args => Number(await git(cwd, ['rev-list','--count',...args]));
+  const since = known ? ['^' + saved] : [];
+  // Commits that only this checkout's HEAD keeps alive. Remote-tracking refs do
+  // not count: only local branches and tags are treated as a durable name.
+  const unreferenced = await count(['HEAD',...since,'--not','--branches','--tags']);
+  const ahead = known ? await count(['HEAD',...since]) : null;
+  const sessions = store ? store.users(cwd) : 0;
+  return { path: cwd, head, branch, detached: !branch, dirty, ignored, ahead, unreferenced, sessions,
+    locked: entry.locked, removable: !dirty && !unreferenced && !sessions };
+}
+
+async function branchName(root, name) {
+  const invalid = Error('分支名无效。');
+  if (typeof name !== 'string' || !name || name.length > 200 || name === 'HEAD' ||
+      name.startsWith('-') || /[\0-\x20\x7f]/.test(name)) throw invalid;
+  const checked = await git(root, ['check-ref-format','--branch',name]).catch(() => { throw invalid; });
+  if (checked.replace(/\n$/, '') !== name) throw invalid;
+  if (await git(root, ['for-each-ref','--format=%(refname)','refs/heads/' + name]))
+    throw Error('分支「' + name + '」已存在或与现有分支冲突。');
+  return name;
+}
+
+// ---- Hunks ------------------------------------------------------------------
+function parsePatch(text) {
+  const lines = text.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  const first = lines.findIndex(line => line.startsWith('@@ '));
+  // One plain two-way file diff only: no combined (conflict) or type-change pairs.
+  if (first < 0 || lines.filter(line => line.startsWith('diff --git ')).length !== 1 ||
+      !lines[0].startsWith('diff --git ')) return null;
+  const hunks = [];
+  for (const line of lines.slice(first)) {
+    if (line.startsWith('@@ ')) hunks.push([line]); else hunks.at(-1).push(line);
+  }
+  return { head: lines.slice(0, first), hunks };
+}
+
+async function workspace(root, trees, op, args, store) {
   const rel = args.path;
   if (op === 'list') {
     const dir = rel === '' ? root : (await resolveFile(root, rel)).file;
@@ -100,10 +194,45 @@ async function workspace(root, trees, op, args) {
   if (await git(root, ['rev-parse','--show-prefix']) !== '\n') throw Error('请打开 Git 仓库根目录。');
   if (op === 'status') return status(root);
   if (op === 'worktree') {
+    const branch = args.branch == null || args.branch === '' ? '' : await branchName(root, args.branch);
+    const base = (await git(root, ['rev-parse','--verify','HEAD^{commit}'])).trim();
     await fs.mkdir(trees, { recursive: true, mode: 0o700 });
     const dest = path.join(trees, randomUUID());
-    await git(root, ['worktree','add','--detach',dest,'HEAD']);
+    await git(root, ['worktree','add',...(branch ? ['-b',branch] : ['--detach']),dest,'HEAD']);
+    store?.track(await fs.realpath(dest), base, root);
     return dest;
+  }
+  if (op === 'trees') {
+    const home = await fs.realpath(trees).catch(() => null);
+    if (!home) return { trees: [], others: [] };
+    const self = await fs.realpath(root);
+    const mine = (await registered(root)).slice(1)
+      .filter(entry => entry.real && entry.real !== self && path.dirname(entry.real) === home);
+    const list = [];
+    for (const entry of mine) {
+      list.push(await locate(root, trees, entry.real, store).then(found => inspect(found, store))
+        .catch(error => ({ path: entry.real, error: error.message })));
+    }
+    const others = (await fs.readdir(home, { withFileTypes: true })).filter(item => item.isDirectory())
+      .map(item => path.join(home, item.name)).filter(dir => !mine.some(entry => entry.real === dir));
+    return { trees: list, others };
+  }
+  if (op === 'treeStatus' || op === 'treeBranch' || op === 'treeRemove') {
+    const entry = await locate(root, trees, args.tree, store);
+    if (op === 'treeBranch') {
+      await git(entry.real, ['branch','--no-track',await branchName(root, args.name),'HEAD']);
+      return inspect(entry, store);
+    }
+    const state = await inspect(entry, store);
+    if (op === 'treeStatus') return state;
+    // Re-checked here, inside the disk queue, because the dialog may be stale.
+    if (state.dirty) throw Error('工作树有 ' + state.dirty + ' 项未提交的更改，已拒绝删除。');
+    if (state.unreferenced)
+      throw Error('工作树有 ' + state.unreferenced + ' 个提交不属于任何分支或标签，请先创建分支，已拒绝删除。');
+    if (state.sessions) throw Error('还有 ' + state.sessions + ' 个会话在使用此工作树，已拒绝删除。');
+    await git(root, ['worktree','remove',entry.path]); // never --force: Git re-checks cleanliness itself
+    store?.forget(entry.real);
+    return true;
   }
   if (op === 'commit') {
     if (typeof args.message !== 'string' || !args.message.trim()) throw Error('请填写提交信息。');
@@ -120,10 +249,28 @@ async function workspace(root, trees, op, args) {
     await git(root, [...(op === 'stage' ? ['add'] : ['reset','-q']), '--', rel]);
     return true;
   }
-  if (op !== 'diff') throw Error('未知操作。');
-  const diff = ['diff','--no-color','--no-ext-diff','--no-textconv','--no-renames'];
-  if (!args.staged && await git(root, ['ls-files','--others','--exclude-standard','--',rel]))
-    return git(root, [...diff,'--no-index','--','/dev/null',rel], [0,1]);
-  return git(root, [...diff,...(args.staged ? ['--cached'] : []),'--',rel]);
+  if (op !== 'diff' && op !== 'hunk') throw Error('未知操作。');
+  // Fixed prefixes and context keep the patch independent of the user's diff.* configuration.
+  const diff = ['diff','--no-color','--no-ext-diff','--no-textconv','--no-renames','--unified=3',
+    '--src-prefix=a/','--dst-prefix=b/'];
+  const untracked = !args.staged && await git(root, ['ls-files','--others','--exclude-standard','--',rel]);
+  const text = untracked ? await git(root, [...diff,'--no-index','--','/dev/null',rel], [0,1])
+    : await git(root, [...diff,...(args.staged ? ['--cached'] : []),'--',rel]);
+  const patch = parsePatch(text), version = digest((args.staged ? 'staged\0' : 'unstaged\0') + text);
+  if (op === 'diff') return args.detail ? { text, version, hunks: patch ? patch.hunks.length : 0 } : text;
+  // The UI names a hunk by position and by the digest of the diff it was looking
+  // at. The patch body is always regenerated here, never taken from the UI.
+  const stale = Error('差异已变化，请刷新后重试。');
+  if (typeof args.version !== 'string' || !Number.isInteger(args.hunk)) throw Error('参数错误。');
+  if (args.version !== version || !patch?.hunks[args.hunk]) throw stale;
+  const { files } = await status(root, rel);
+  if (!files.length || files.some(f => f.path !== rel)) throw Error('路径已变化或涉及多个文件。');
+  if (untracked) { await git(root, ['add','--',rel]); return true; } // a new file is one hunk
+  const whole = patch.head.some(line => /^(new|deleted) file mode /.test(line));
+  const head = whole ? patch.head : [patch.head[0], ...patch.head.filter(line => /^(---|\+\+\+) /.test(line))];
+  const body = [...head, ...patch.hunks[args.hunk], ''].join('\n');
+  await git(root, ['apply','--cached','--whitespace=nowarn',...(args.staged ? ['--reverse'] : []),'-'], [0], body)
+    .catch(error => { throw Error('无法应用此差异块，暂存区或文件可能已变化，请刷新后重试。\n' + error.message); });
+  return true;
 }
 module.exports = { workspace };

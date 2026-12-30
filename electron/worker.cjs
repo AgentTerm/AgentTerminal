@@ -2,36 +2,95 @@
 const net = require('node:net');
 const { listen, send } = require('./protocol.cjs');
 const { launch, size, stop } = require('./terminal.cjs');
+const { monitor } = require('./status.cjs');
+const { mirror } = require('./mirror.cjs');
 
 // A worker owns one PTY. Closing the client never implicitly stops a shell.
-function broker(key,finish) {
-  let active, terminal, project, agent, stopping=false, history=Buffer.alloc(0);
-  let chunks=[], length=0;
+// limits.high: bytes a client or the mirror may lag before the PTY is paused.
+// limits.stall: milliseconds a blocked client may make no progress before it is dropped.
+function broker(key,finish,side,limits={}) {
+  const status=monitor(key,side);
+  const high=limits.high || 1048576, stall=limits.stall || 30000;
+  let active, terminal, screen, project, agent, stopping=false;
+  let chunks=[], length=0, held=null, ended=null, closed=false, paused=false, watch=null;
   const output = data=>{
+    if (closed) return;
     const bytes=Buffer.from(data);
+    status.output(bytes);
     chunks.push(bytes);
     length+=bytes.length;
     if (length >= 65536) flush();
     else if (chunks.length === 1) setImmediate(flush);
   };
   function flush() {
-    if (!length) return;
+    if (!length || closed) return;
     const batch=Buffer.concat(chunks,length);
     chunks=[]; length=0;
-    history=Buffer.concat([history,batch]);
-    if (history.length>524288) history=history.subarray(-393216);
-    send(active,{data:batch.toString('base64')});
+    screen.write(batch,throttle);
+    // A client waiting for its snapshot gets newer output after it, in order.
+    if (held) held.push(batch); else send(active,{data:batch.toString('base64')});
+    throttle();
+  }
+  // Flow control: pause the PTY rather than drop bytes or buffer without bound.
+  function throttle() {
+    if (!terminal) return;
+    const blocked=!!active && active.writableLength>high;
+    const busy=blocked || screen.backlog()>high;
+    if (busy!==paused) { paused=busy; if (busy) terminal.pause?.(); else terminal.resume?.(); }
+    if (!blocked) { clearTimeout(watch); watch=null; }
+    else if (!watch) guard(active,active.writableLength);
+  }
+  // A client that stops reading must not freeze the program forever. It can reconnect.
+  function guard(socket,before) {
+    watch=setTimeout(()=>{
+      watch=null;
+      if (socket===active && socket.writableLength>high && socket.writableLength>=before) socket.destroy();
+      throttle();
+    },stall);
+  }
+  function resize(cols,rows) {
+    screen.resize(cols,rows);
+    try { terminal.resize(cols,rows); } catch { /* The PTY may already be gone. */ }
+  }
+  // Send the current screen to a reconnecting client, then anything newer.
+  function restore(socket,msg) {
+    const pending=held=[];
+    screen.settle(()=>{
+      if (active!==socket || held!==pending) return;
+      held=null;
+      let parts=[];
+      resize(...size(msg));
+      try { parts=screen.snapshot(); }
+      catch { send(socket,{error:'无法恢复之前的终端画面，新的输出不受影响。'}); }
+      for (const replay of parts) send(socket,{replay});
+      for (const batch of pending) send(socket,{data:batch.toString('base64')});
+      send(socket,{ready:true});
+      throttle();
+      if (ended) end(ended.exit,ended.error);
+    });
   }
   function end(exit,error) {
+    // Let a reconnect in progress receive its snapshot before the exit status.
+    if (held) { ended={exit,error}; return; }
     flush();
+    status.close();
     send(active,{exit,error});
     active?.end();
+    closed=true;
+    clearTimeout(watch);
+    screen?.dispose();
     finish();
   }
   return function attach(socket) {
     let authorized=false;
     socket.on('error',()=>{});
-    socket.on('close',()=>{ if (active===socket) active=null; });
+    socket.on('drain',throttle);
+    socket.on('close',()=>{
+      if (active!==socket) return;
+      active=null; held=null;
+      throttle();
+      if (ended) end(ended.exit,ended.error);
+    });
     socket.setTimeout(5000,()=>socket.destroy());
     listen(socket,msg=>{
       if (!authorized) {
@@ -39,7 +98,7 @@ function broker(key,finish) {
         socket.setTimeout(0);
         if (msg.op==='stop') {
           stopping=true;
-          const done=()=>{ send(socket,{stopped:true}); socket.end(); end(0); };
+          const done=()=>{ send(socket,{stopped:true}); socket.end(); held=null; end(0); };
           if (terminal) stop(terminal,done); else done();
           return;
         }
@@ -48,26 +107,26 @@ function broker(key,finish) {
         }
         authorized=true;
         flush();
-        active?.end();
-        active=socket;
+        if (active) { send(active,{error:'此会话已在另一处重新连接。',exit:-1}); active.end(); }
+        active=socket; held=null;
         project=msg.project; agent=msg.agent;
         try {
-          if (terminal) {
-            send(socket,{replay:history.toString('base64')});
-            terminal.resize(...size(msg));
-          } else {
-            terminal=launch(msg);
+          if (terminal) restore(socket,msg);
+          else {
+            screen=mirror(...size(msg));
+            terminal=launch(msg,status.open(msg.agent));
             terminal.onData(output);
             terminal.onExit(({exitCode,signal})=>{ if (!stopping) end(signal ? 128+signal : exitCode); });
+            send(active,{ready:true});
           }
-          send(active,{ready:true});
         } catch(error) { end(127,error.message); }
         return;
       }
       if (socket!==active || !terminal || stopping) return;
-      if (msg.op==='resize') terminal.resize(...size(msg));
+      if (msg.op==='resize') resize(...size(msg));
       if (msg.op==='input' && typeof msg.data==='string' && msg.data.length<=131072) {
         const data=Buffer.from(msg.data,'base64');
+        status.input(msg.data);
         terminal.write(process.platform==='win32' ? data.toString('utf8') : data);
       }
     });
@@ -80,7 +139,7 @@ if (require.main===module) {
     const accept=broker(key,()=>{
       server.close(()=>process.exit(0));
       setTimeout(()=>process.exit(0),1500).unref();
-    });
+    },endpoint+'.status');
     const server=net.createServer(socket=>{ clearTimeout(timeout); accept(socket); });
     server.on('error',error=>{ process.send?.({error:error.message},()=>process.exit(1)); });
     server.listen(endpoint,()=>process.send({ready:true}));

@@ -1,5 +1,5 @@
 'use strict';
-const {app, BrowserWindow, dialog, ipcMain, Menu, session} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain, Menu, Notification, session} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -7,6 +7,7 @@ const {pathToFileURL} = require('node:url');
 const {Store} = require('./store.cjs');
 const {Sessions} = require('./sessions.cjs');
 const {workspace} = require('./workspace.cjs');
+const {Watcher} = require('./status.cjs');
 
 const mac = process.platform==='darwin';
 const smoke = !app.isPackaged && process.argv.includes('--smoke-test');
@@ -16,7 +17,7 @@ const home = smoke ? fs.mkdtempSync(path.join(os.tmpdir(),'agentterm-ci-')) :
 app.setName('AgentTerm');
 app.setPath('userData',home);
 
-let win, store, sessions, closing=false, disk=Promise.resolve();
+let win, store, sessions, watcher, closing=false, disk=Promise.resolve();
 function valid(event) {
   return win && !win.isDestroyed() && event.sender===win.webContents &&
     event.senderFrame===win.webContents.mainFrame && event.senderFrame.url===pathToFileURL(index).href;
@@ -33,24 +34,53 @@ async function chooseProject() {
   return ok.response===1 ? store.authorize(dir) : '';
 }
 
+// Assistant state arrives from the detached workers, so it is also known for
+// sessions this window has not attached to. Alerts never carry terminal content.
+const notes=new Set();
+function alert({id,kind,count}) {
+  if (smoke || !Notification.isSupported()) return;
+  const title=kind!=='many' && store.load().sessions.find(s=>s.id===id)?.title.slice(0,60) || 'AgentTerm';
+  const body={approval:'正在等待你的审批',done:'本轮已完成，等待你的输入',attention:'需要你的关注',many:count+' 个会话等待处理'}[kind];
+  const note=new Notification({title,body});
+  notes.add(note);
+  note.on('close',()=>notes.delete(note));
+  note.on('click',()=>{
+    notes.delete(note);
+    if (!win || win.isDestroyed()) return;
+    win.show();win.focus();
+    win.webContents.send('menu','select:'+id);
+  });
+  note.show();
+}
+function watch() {
+  watcher=new Watcher(store.secret,{alert,focused:()=>!!win && !win.isDestroyed() && win.isVisible() && win.isFocused(),
+    emit:(id,status)=>{ if (win && !win.isDestroyed()) win.webContents.send('status',id,status); }});
+}
+
 function installIPC() {
   ipcMain.on('ack',(event,id,token)=>{if(valid(event)) sessions.ack(id,token);});
   ipcMain.handle('workspace',async (event,op,args)=>{
     if (!valid(event) || !args || typeof args!=='object') throw Error('来源或参数错误。');
     switch(op) {
       case 'openProject': return chooseProject();
-      case 'load': return store.load();
+      case 'load': {
+        const saved=store.load();
+        watcher.sync(saved.sessions.map(s=>s.id));
+        return saved;
+      }
+      case 'view': return watcher.view(args.ids);
       case 'store': return store.store(args.state);
       case 'start': case 'input': case 'resize': case 'terminate':
-        if (op==='start') store.directory(args.project);
+        if (op==='start') { store.directory(args.project); watcher.watch(args.id); }
         return sessions.call(op,args,(token,packet)=>{
           if (valid(event)) event.sender.send('packet',args.id,token,packet);
         });
       case 'list': case 'read': case 'save': case 'status': case 'stage':
-      case 'unstage': case 'diff': case 'commit': case 'worktree': {
+      case 'unstage': case 'diff': case 'commit': case 'worktree': case 'hunk':
+      case 'trees': case 'treeStatus': case 'treeBranch': case 'treeRemove': {
         const job=disk.then(async()=>{
           const root=store.directory(args.project);
-          const result=await workspace(root,path.join(home,'Worktrees'),op,args);
+          const result=await workspace(root,path.join(home,'Worktrees'),op,args,store);
           return op==='worktree' ? store.authorize(result) : result;
         });
         disk=job.catch(()=>{});
@@ -86,6 +116,7 @@ function menu() {
 async function launch() {
   store=new Store(home);
   sessions=new Sessions(store.secret);
+  watch();
   session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
   session.defaultSession.setPermissionCheckHandler(()=>false);
   installIPC();
@@ -99,6 +130,7 @@ async function launch() {
   web.on('will-navigate',event=>event.preventDefault());
   web.on('will-attach-webview',event=>event.preventDefault());
   web.on('render-process-gone',()=>{sessions.detach();if (!closing) win.loadFile(index);});
+  win.on('focus',()=>watcher.look());
   win.on('close',event=>{
     if (closing) return;
     event.preventDefault();
@@ -109,6 +141,7 @@ async function launch() {
   if (smoke) {
     const {run}=require('../Tests/electron-smoke.cjs');
     await run(win,store,sessions);
+    await require('../Tests/status-smoke.cjs').run(win,store,sessions);
     console.log('PASS Electron smoke');
     app.quit();
   }
@@ -132,6 +165,7 @@ else {
       closing=true;
       await disk;
       sessions.detach();
+      watcher.close();
       store.close();
       app.quit();
     });

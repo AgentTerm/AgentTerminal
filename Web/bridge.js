@@ -33,9 +33,11 @@
         input.style.cssText = 'width:160px;padding:4px';
         input.oninput = () => search();
         input.onkeydown = e => {
+          e.stopPropagation();
+          // Return and Escape belong to the input method while it is composing.
+          if (e.isComposing || e.keyCode === 229) return;
           if (e.key === 'Enter') search(e.shiftKey);
           if (e.key === 'Escape') dismiss();
-          e.stopPropagation();
         };
         bar.append(input);
         for (const [text, action] of [['↑', () => search(true)],['↓', () => search()],['×',dismiss]]) {
@@ -55,7 +57,7 @@
     const token = crypto.randomUUID();
     const id = session.id;
     const term = new Terminal({
-      allowProposedApi: false, cursorBlink: true, cursorStyle: 'block',
+      allowProposedApi: true, cursorBlink: true, cursorStyle: 'block',
       macOptionIsMeta: false, scrollback: 8000, fontSize: 13, lineHeight: 1.22,
       fontFamily: 'Menlo, "SF Mono", "PingFang SC", monospace',
       theme: {
@@ -68,8 +70,14 @@
         brightCyan:'#95f0df', brightWhite:'#f9fafe'
       }
     });
+    // Emoji are two cells wide for current CLIs. electron/mirror.cjs must use the same table.
+    if (window.Unicode11Addon && term.unicode) {
+      term.loadAddon(new Unicode11Addon.Unicode11Addon());
+      term.unicode.activeVersion = '11';
+    }
     term.open(host);
     let dead = false, disposed = false, replaying = false, ready = false, queued = [];
+    let sizing = false, wanted;
     const send = (op, args = {}) => api(op, {id,token,...args});
     const decode = str => Uint8Array.from(atob(str), ch => ch.charCodeAt(0));
     function fail(err) {
@@ -90,6 +98,18 @@
         send('input', {data:btoa(String.fromCharCode(...bytes.subarray(i, i+16384)))}).catch(fail);
       }
     }
+    // Only the newest size reaches the PTY while a window is being dragged.
+    function resize(size) {
+      wanted = size;
+      if (sizing || !ready || dead || disposed) return;
+      sizing = true;
+      const next = wanted;
+      wanted = undefined;
+      send('resize', {cols:next.cols, rows:next.rows}).catch(fail).finally(() => {
+        sizing = false;
+        if (wanted) resize(wanted);
+      });
+    }
     function fit() {
       if (disposed || dead || host.clientWidth < 25 || host.clientHeight < 25) return;
       const area = host.querySelector('.xterm-screen')?.getBoundingClientRect();
@@ -102,6 +122,8 @@
     const renderer = {
       receive(event) {
         if (event.error) fail(event.error);
+        if (event.notice && !dead && !disposed)
+          term.writeln('\x1b[33m' + String(event.notice).replace(/[\x00-\x1f]/g, ' ') + '\x1b[0m');
         if (event.replay) {
           // Do not echo old terminal query responses back into the live shell.
           replaying = true;
@@ -109,7 +131,7 @@
         }
         if (event.ready) {
           ready = true;
-          send('resize',{cols:term.cols, rows:term.rows}).catch(fail);
+          resize({cols:term.cols, rows:term.rows});
           queued.forEach(writeBytes); queued = [];
         }
         if (event.data) return new Promise(resolve => term.write(decode(event.data), () => resolve(true)));
@@ -138,7 +160,7 @@
     terminals.set(token, renderer);
     term.onData(data => { if (!replaying) writeBytes(encoder.encode(data)); });
     term.onBinary(data => { if (!replaying) writeBytes(Uint8Array.from(data, ch => ch.charCodeAt(0))); });
-    term.onResize(size => { if (ready && !dead) send('resize', size).catch(fail); });
+    term.onResize(resize);
     host.addEventListener('focusin', () => { focused = renderer; });
     const observer = new ResizeObserver(fit);
     observer.observe(host);

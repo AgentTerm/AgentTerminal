@@ -23,6 +23,7 @@ class Store {
         id TEXT PRIMARY KEY, base TEXT NOT NULL, project TEXT NOT NULL,
         agent TEXT NOT NULL, title TEXT NOT NULL, position INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS worktrees (path TEXT PRIMARY KEY, base TEXT NOT NULL, origin TEXT NOT NULL);
     `);
     this.db.prepare("INSERT OR IGNORE INTO settings VALUES ('secret', ?)").run(randomBytes(32).toString('hex'));
     this.secret = this.db.prepare("SELECT value FROM settings WHERE key='secret'").get().value;
@@ -37,6 +38,23 @@ class Store {
         this.db.prepare('SELECT identity FROM projects WHERE path=?').get(dir)?.identity !== identity(dir))
       throw Error('请重新选择并信任项目目录。');
     return dir;
+  }
+  // Worktrees the app created: the commit each one started from, and its project.
+  track(dir, base, origin) {
+    this.db.prepare('INSERT OR REPLACE INTO worktrees VALUES (?,?,?)').run(dir, base, origin);
+  }
+  tree(dir) { return this.db.prepare('SELECT base,origin FROM worktrees WHERE path=?').get(dir); }
+  users(dir) { return this.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE project=?').get(dir).n; }
+  forget(dir) {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('DELETE FROM worktrees WHERE path=?').run(dir);
+      this.db.prepare('DELETE FROM projects WHERE path=?').run(dir);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
   load() {
     const row = this.db.prepare("SELECT value FROM settings WHERE key='layout'").get();

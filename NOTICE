@@ -6,6 +6,8 @@ Web/vendor/xterm.js and xterm.css
   @xterm/xterm 6.1.0-beta.304, MIT, see Web/vendor/LICENSE-xterm
 Web/vendor/addon-search.js
   @xterm/addon-search 0.17.0-beta.301, MIT, see Web/vendor/LICENSE-addon-search
+Web/vendor/addon-unicode11.js
+  @xterm/addon-unicode11 0.10.0-beta.301, MIT, see Web/vendor/LICENSE-addon-unicode11
   Upstream: https://github.com/xtermjs/xterm.js
   Offline copies from the corresponding open-source npm package directories
   in the local Cursor installation. External source-map comments removed.
@@ -15,6 +17,9 @@ Electron preview
   Electron (MIT) and Chromium third-party notices ship with the runtime.
   React, React DOM and Scheduler (MIT) are bundled by the renderer build.
   node-pty (MIT) runs the terminal worker. The package includes its license.
+  @xterm/headless 6.1.0-beta.303, @xterm/addon-serialize 0.15.0-beta.301 and
+  @xterm/addon-unicode11 0.10.0-beta.301 (MIT) mirror the screen in the worker
+  so that a reconnect restores it. The packages include their licenses.
   Upstream: https://github.com/electron/electron
             https://github.com/facebook/react
             https://github.com/microsoft/node-pty

@@ -13,12 +13,14 @@ function connect(endpoint) {
   });
 }
 
+// Resolves to {socket, stale}. A stale endpoint means the previous worker died without cleaning up.
 async function open(addr, start) {
-  try { return await connect(addr.endpoint); }
+  let stale=false;
+  try { return {socket:await connect(addr.endpoint),stale}; }
   catch (error) {
     if (!['ENOENT','ECONNREFUSED'].includes(error.code)) throw error;
-    if (!start) return null;
-    if (error.code==='ECONNREFUSED' && process.platform!=='win32') fs.unlinkSync(addr.endpoint);
+    if (!start) return {socket:null,stale};
+    if (error.code==='ECONNREFUSED' && process.platform!=='win32') { fs.unlinkSync(addr.endpoint); stale=true; }
   }
   await new Promise((resolve,reject)=>{
     const helper=fork(path.join(__dirname,'worker.cjs'),[],{
@@ -35,7 +37,7 @@ async function open(addr, start) {
     });
     helper.send(addr);
   });
-  return connect(addr.endpoint);
+  return {socket:await connect(addr.endpoint),stale};
 }
 
 class Sessions {
@@ -43,6 +45,7 @@ class Sessions {
     this.secret=secret;
     this.links=new Map();
     this.pending=new Map();
+    this.patience=10000;
   }
   async call(op,args,emit) {
     const {id,token}=args;
@@ -58,7 +61,7 @@ class Sessions {
     const task=(this.pending.get(id) || Promise.resolve()).catch(()=>{}).then(async()=>{
       if (op==='terminate') {
         if (token && this.links.get(id)?.token!==token) return false;
-        const socket=await open(addr,false);
+        const {socket}=await open(addr,false);
         if (!socket) return true;
         return new Promise((resolve,reject)=>{
           socket.setTimeout(5000,()=>socket.destroy());
@@ -68,18 +71,30 @@ class Sessions {
         });
       }
       if (op!=='start' || typeof token!=='string' || !token) throw Error('无效连接。');
-      const socket=await open(addr,true);
+      const {socket,stale}=await open(addr,true);
       const previous=this.links.get(id);
-      const record={socket,token,count:0};
+      const record={socket,token,count:0,emit};
       this.links.set(id,record);
-      previous?.socket.destroy();
+      // Tell a replaced view why it stopped instead of leaving it silent.
+      if (previous) {
+        previous.socket.destroy();
+        previous.emit(previous.token,{error:'此会话已在另一处重新连接。',exit:-1});
+      }
+      if (stale) emit(token,{notice:'之前的后台进程已意外结束，这是一个新启动的终端。'});
+      // A worker that accepts the connection but never answers must not hang the view.
+      const silent=setTimeout(()=>{
+        if (this.links.get(id)===record) emit(token,{error:'终端辅助进程没有响应。'});
+        socket.destroy();
+      },this.patience);
       socket.on('close',()=>{
+        clearTimeout(silent);
         if (this.links.get(id)===record) {
           this.links.delete(id);
           emit(token,{exit:-1});
         }
       });
       listen(socket,msg=>{
+        clearTimeout(silent);
         if (this.links.get(id)!==record) return;
         if (msg.exit!=null) this.links.delete(id);
         if ((msg.data || msg.replay) && ++record.count>=12) socket.pause();

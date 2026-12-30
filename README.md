@@ -12,12 +12,12 @@ The workspace UI is currently in Simplified Chinese. The steps below include the
 
 ## Build and launch
 
-Use Node.js 24, npm and Git. On macOS, install the Xcode command line tools in case a native module needs to compile. The first install downloads npm dependencies and the Electron runtime.
+Use Node.js 24 (22.12.0 or later), npm and Git. On macOS, install the Xcode command line tools in case a native module needs to compile. `npm ci` installs exactly what `package-lock.json` records. The Electron runtime, about 120 MB, downloads on the first `npm start`.
 
 ```sh
 git clone https://github.com/yinghuiwang/AgentTerminal.git
 cd AgentTerminal
-npm install
+npm ci
 npm start
 ```
 
@@ -45,8 +45,9 @@ To stop a session, right-click it and choose **停止并移除会话**. Closing 
 Install and sign in to each CLI separately. AgentTerm launches the executable directly. If a CLI is missing, check its location with `command -v` in your shell. Finder may provide a different PATH. AgentTerm also checks common Homebrew, npm, pnpm, nvm, Volta and Bun locations.
 
 - **Ask about a line.** In an agent session, use the comment button on a diff line. AgentTerm inserts the file path, line number and question into the terminal. Review the text before pressing Return.
-- **Separate parallel changes.** Select **新 Worktree** when creating a session in a repository with at least one commit. This checks out the current HEAD in a separate directory with a detached HEAD. Create a branch with `git switch -c my-feature` before committing. Removing a session leaves the worktree intact.
-- **Know what is running.** The indicator reports process state. The CLI controls its own prompts, approvals, model choice, account and billing.
+- **Separate parallel changes.** Select **新 Worktree** when creating a session in a repository with at least one commit. This checks out the current HEAD in a separate directory with a detached HEAD. You can name a branch in the same dialog. When you remove the session, AgentTerm shows uncommitted items and commits that no branch or tag refers to. It offers to delete the worktree only when nothing would be lost, and never forces a removal. **管理工作树** in the ⌘K palette lists worktrees left by earlier sessions.
+- **Stage part of a file.** Each hunk in the review panel has its own stage or unstage button.
+- **Know which session needs you.** For Claude Code, the sidebar shows working, waiting for input, waiting for approval and finished-unread, the toolbar counts waiting sessions, and a system notification appears when a session you aren't looking at needs you. AgentTerm passes its hooks on the command line for that session only and does not edit `~/.claude` or your project. Codex and Gemini CLI report a single "needs attention" state from terminal notifications. The CLI controls its own prompts, approvals, model choice, account and billing.
 
 ## Keyboard shortcuts
 
@@ -64,7 +65,7 @@ Install and sign in to each CLI separately. AgentTerm launches the executable di
 
 Run only trusted projects. Terminals, Git hooks and agent processes run with your macOS user permissions and may access the network. The folder picker limits the workspace file interface. It does not sandbox commands.
 
-AgentTerm stores project paths, session descriptors and layout in `~/Library/Application Support/AgentTerm Electron/workspace.sqlite`. Each session has a helper process that keeps a bounded output buffer in memory. Reconnecting restores recent output while that process lives. Rebooting ends the process. Shells and CLIs may keep their own histories.
+AgentTerm stores project paths, session descriptors and layout in `~/Library/Application Support/AgentTerm Electron/workspace.sqlite`. Each session has a helper process that mirrors the terminal screen in memory. Reconnecting restores the current screen, terminal modes and up to 5,000 lines of scrollback while that process lives. Assistant state is kept in that process and is not written to disk. Rebooting ends the process. Shells and CLIs may keep their own histories.
 
 ## Development
 
@@ -76,11 +77,14 @@ npm test
 npm run build
 npm run test:electron
 npm run package
+npm run test:packaged
 ```
+
+`test:packaged` runs after `package`. Without opening a window, it starts a real shell from the packed app in an isolated session namespace and checks reconnect and stop. After changing dependencies, run `npm install` and commit the updated lockfile.
 
 For setup, troubleshooting and manual checks, see the [developer handoff (Chinese)](Docs/HANDOFF.md). The [architecture and test notes (Chinese)](Docs/Delivery.md) and [contribution guide](CONTRIBUTING.md) cover implementation details and contributions.
 
-This preview supports file-level staging. Hunk staging, automated checkpoints and a unified approval inbox are still planned.
+Discarding a hunk, automated checkpoints and in-app approval of agent requests are still planned. Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions.
 
 The original [Swift preview](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152) is available for comparison. Its build scripts are separate from the Electron workflow.
 
