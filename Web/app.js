@@ -231,7 +231,7 @@ function status(){
   $('status').innerHTML=`<span class="row"><span class="dot on"></span>本地</span>
     ${s?pathBar(s):''}
     ${s?.base!==s?.project?'<span class="row">'+ic('box')+'Worktree</span>':''}
-    ${v?.git?.branch?`<span class="row clip">${ic('branch')}${esc(v.git.branch)}</span>`:''}
+    ${gitChip(v)}
     ${p?`<span class="row state s-${p.key}" title="${esc(tip(p))}">${ic(p.icon)}${p.label}</span>`:''}
     <span class="end"></span>${window.agentTermHasDrafts()?'<span class="mint">有未保存文件</span>':''}
     <span class="row">${ic('terminal')}${[...running.keys()].filter(live).length} 个已连接终端</span>
@@ -588,7 +588,7 @@ window.agentTermHasDrafts=()=>[...views.values()].some(v=>drafts(v).length>0);
 // only while their initiating view is still active.
 function tabs(v){
   const count=v.git?.files?.length;
-  const choices=[['file','文件','folder'],['edit','编辑器','edit'],['review','审阅','diff']];
+  const choices=[['file','文件','folder'],['edit','编辑器','edit'],['review','审阅','diff'],['git','Git','branch']];
   $('tabs').innerHTML=choices.map(([id,t,i])=>btn(id,t+(id==='review'&&count?' <span class="badge">'+count+'</span>':''),
     i,'tab '+(id===v.tab?'cur':''))).join('')+
     '<span class="end"></span>'+ib('zoom','expand',zoom?'还原面板':'展开面板')+ib('right','close','关闭面板');
@@ -605,6 +605,8 @@ function inspector(){
     renderTree(s,ticket);
   }else if(v.tab==='edit'){
     editor(s);
+  }else if(v.tab==='git'){
+    gitPanel(s);
   }else{
     panel.innerHTML=empty('正在读取 Git 状态…','branch');
     refreshGit(s,true);
@@ -1008,7 +1010,7 @@ function review(s){
   const v=workspace(s),git=v.git;
   const panel=$('panel');
   if(!git){panel.innerHTML=empty(v.gitError||'无法读取仓库','branch',btn('refresh','重试','refresh','linebtn'));return}
-  const refresh=`<div class="tools row">${ic('branch')}<span class="clip grow" title="${esc(git.branch)}">${esc(git.branch)}</span>${ib('refresh','refresh','刷新 Git 状态')}</div>`+scopeBar(v);
+  const refresh=gitRow(s,git)+scopeBar(v);
   if(v.scope){
     // Read-only: no staging, no commit. Inline comments still go to the terminal.
     const data=v.scoped?.session===s.id?v.scoped:null;
@@ -1501,16 +1503,17 @@ function results(){
     [s.title,s.agent,s.project,s.base,label(s.base)].some(text=>text.toLowerCase().includes(q)));
   const ops=split?[['newPair','新建并排 Shell','terminal']]:
     [['new','新建会话','plus'],['open','打开项目','folderPlus'],['inbox','等待处理的会话','inbox'],['file','浏览文件','folder'],
-     ['review','审阅更改','diff'],['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['legend','状态说明','info'],['help','使用指南','keyboard']];
+     ['review','审阅更改','diff'],...gitCommands(),['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['legend','状态说明','info'],['help','使用指南','keyboard']];
   $('results').innerHTML=choices.map(s=>btn((split?'pair:':'select:')+s.id,logo(agents.indexOf(s.agent))+
     `<span class="clip grow">${esc(s.title)}<small>${esc(label(s.base))} · ${agentNames[agents.indexOf(s.agent)]}${s.archived?' · 已归档':''}</small></span>
       ${phase(s).html}`,'','item')).join('')+
-    ops.filter(([,text])=>text.includes(q)).map(args=>btn(...args,'item')).join('')||smallNotice('无匹配结果');
+    ops.filter(([,label])=>label.toLowerCase().includes(q)).map(args=>btn(...args,'item')).join('')||smallNotice('无匹配结果');
 }
 function help(){
   show('使用指南',`<p class="dim">选择项目并启动本机 Shell 或已安装的 Agent CLI。终端直接接收输入，会话切换不会中断命令。</p>
     <p class="dim">退出应用后，终端可在后台继续运行。再次点击已有会话可重连，若进程已结束则重新启动。</p>
     <p class="dim">管理会话和项目：右键点击侧栏里的会话或项目，或点它右侧的「⋯」。会话可以重命名、置顶、复制、分屏、停止进程、归档、移除；项目可以改显示名、置顶、排序、关闭全部会话、从列表移除。这些操作都不会删除磁盘上的文件。移除工作树会话时会显示未提交的更改和未保存到分支的提交，只有干净的工作树才能一并删除。</p>
+    <p class="dim">「Git」标签可以管理分支、查看提交历史，以及获取、拉取和推送；状态栏的分支名可以点击。强制推送、硬重置和删除未合并分支都需要再次确认。</p>
     <p class="dim">底部状态栏的路径每一段都可以点击，在${finder}中打开对应的文件夹。</p>
     ${[['⌘ O','打开项目'],['⌘ N','新建会话'],['⌘ K','搜索与命令'],['⌘ B / ⌘ J','项目侧栏 / 工作面板'],['⌘ D','分屏 / 退出分屏'],['⌘ F','终端或编辑器内查找'],['⌘ S','保存当前文件'],['⌘ P','快速打开文件']].map(([k,t])=>'<div class="row item">'+t+'<kbd class="end">'+k+'</kbd></div>').join('')}
     <p class="dim tiny">审阅面板可按文件或按差异块暂存与取消暂存，也可丢弃未暂存的差异块。范围可切换为「上一轮」或某个检查点以来的改动。检查点时间线可把文件恢复到某个检查点，恢复和丢弃前都会先自动保存一个检查点。在 Agent 终端中，可通过审阅面板的行号按钮添加评论。评论只会填入输入区，请检查后再回车。</p>
@@ -1519,7 +1522,7 @@ function help(){
 async function dispatch(action,button){
   if(!ready)return;
   const [key,arg]=action.split(':'),i=Number(arg),s=active(),v=workspace(s);
-  if(dialog.open&&!['agent','mode','create','treeBranch'].includes(key))dialog.close();
+  if(dialog.open&&!['agent','mode','create','treeBranch'].includes(key)&&!gitKeeps(key))dialog.close();
   if(await manage(key,arg,button))return;
   switch(key){
     case 'dismiss':return;
@@ -1642,6 +1645,7 @@ async function dispatch(action,button){
       zoom=false;sizes();item.term.focus();item.term.write(line);
       return;
     }
+    default:return gitDispatch(key,arg,s,v);
   }
 }
 function run(action,button){
@@ -1762,6 +1766,665 @@ function editorRefresh(){
 }
 window.addEventListener('focus',editorRefresh);
 setInterval(editorRefresh,4500);
+// ==== Git panel: branches, history, sync =========================================
+// Everything between this line and "==== end of Git panel" belongs to the Git tab
+// (main process side: electron/git.cjs). The rest of this file only calls
+// gitChip, gitRow, gitPanel, gitCommands, gitKeeps and gitDispatch.
+// Names, messages and authors come from the repository and are always escaped.
+// Destructive operations are confirmed here and checked again in the main process.
+Object.assign(paths,{pull:'M12 4v13m-6-6 6 6 6-6M5 21h14',push:'M12 20V7m-6 6 6-6 6 6M5 3h14',
+  fetch:'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5M12 8v5l3 2',tag:'M3 4h8l10 10-7 7L4 11zM7.5 8h.1',back:'M15 6l-6 6 6 6'});
+function gitState(v){
+  return v.g||(v.g={view:'branches',data:null,error:'',filter:'',fold:{tags:true},items:[],detail:null,
+    log:{scope:'head',query:'',by:'message',commits:[],rows:[],lanes:[],more:false,error:'',token:null},
+    sync:{running:null,last:null,prune:false}});
+}
+const gitShort=oid=>String(oid||'').slice(0,7);
+function gitAgo(time){
+  if(!time)return '';
+  const gap=Math.max(0,Date.now()/1000-time);
+  for(const [size,unit] of [[31536000,' 年前'],[2592000,' 个月前'],[86400,' 天前'],[3600,' 小时前'],[60,' 分钟前']])
+    if(gap>=size)return Math.floor(gap/size)+unit;
+  return '刚刚';
+}
+const gitAb=(a,b)=>(a?`<span class="gitUp" title="领先上游 ${a} 个提交">↑${a}</span>`:'')+(b?`<span class="gitDown" title="落后上游 ${b} 个提交">↓${b}</span>`:'');
+const gitFact=(label,value,cls='')=>`<div class="row fact"><span class="dim">${label}</span><span class="end clip ${cls}">${value}</span></div>`;
+const gitFail=text=>{if($('gitError')?.isConnected&&dialog.open)$('gitError').textContent=text;else notify(text)};
+const gitWhere=head=>head.detached?'分离头指针 '+gitShort(head.oid):head.branch+(head.unborn?'（尚无提交）':'');
+
+// Status bar: the branch, how far it is from its upstream, and a running sync.
+function gitChip(v){
+  const sum=v?.gsum,name=sum?gitWhere(sum):v?.git?.branch;
+  if(!name)return '';
+  if(v.git)gitPulse(active());
+  const busy=v.g?.sync.running;
+  return `<button class="row gitChip" data-act="gitBranches" title="查看分支、历史与同步">${ic('branch')}<span class="clip">${esc(name)}</span>${sum?gitAb(sum.ahead,sum.behind):''}${busy?'<span class="mint">'+esc(busy.label)+'中…</span>':''}</button>`;
+}
+// Review panel: the branch row with ahead/behind and the sync buttons.
+const gitRowInfo=v=>v?.gsum?gitAb(v.gsum.ahead,v.gsum.behind)+(v.gsum.upstream?'':'<span class="dim tiny">无上游</span>'):'';
+function gitRow(s,git){
+  gitPulse(s);
+  return `<div class="tools row">${ic('branch')}<button class="clip gitName" data-act="gitBranches" title="${esc(git.branch)} · 查看分支">${esc(git.branch)}</button>
+    <span id="gitRowInfo" class="row grow">${gitRowInfo(workspace(s))}</span>${ib('gitPull','pull','拉取（仅快进）')}${ib('gitPush','push','推送')}
+    ${ib('gitCommitDlg','edit','更多提交选项：多行信息、修改上一次提交、提交后推送')}${ib('refresh','refresh','刷新 Git 状态')}</div>`;
+}
+async function gitPulse(s,force){
+  const v=workspace(s);
+  if(!v||v.gsumBusy||!force&&Date.now()-(v.gsumAt||0)<3000)return;
+  v.gsumBusy=true;
+  try{v.gsum=await request(s,'gitSummary')}catch{v.gsum=null}
+  v.gsumBusy=false;v.gsumAt=Date.now();
+  if(workspace(active())!==v)return;
+  status();
+  if(v.tab==='review'&&$('gitRowInfo'))$('gitRowInfo').innerHTML=gitRowInfo(v);
+}
+const gitCommands=()=>[['gitBranches','Git：分支','branch'],['gitHistory','Git：提交历史','history'],['gitSync','Git：同步与远端','fetch'],
+  ['gitFetch','Git：获取（fetch）','fetch'],['gitPull','Git：拉取（pull）','pull'],['gitPush','Git：推送（push）','push'],
+  ['gitCommitDlg','Git：提交…','check'],['gitNewBranch','Git：新建分支…','plus']];
+// Actions that validate inside an open dialog and close it themselves.
+const gitKeeps=key=>['gitCreate','gitCommitGo','gitPushGo','gitForceGo','gitResetGo','gitResetMode','gitUpApply'].includes(key);
+
+function gitPanel(s){
+  gitRender(s);
+  gitLoad(s);
+}
+const gitShown=(s,v)=>workspace(active())===v&&active()===s&&v.tab==='git'&&layout.inspector;
+async function gitLoad(s){
+  const v=workspace(s),g=gitState(v),token=g.loading=Symbol();
+  try{
+    const data=await request(s,'gitBranches');
+    if(g.loading!==token)return;
+    g.data=data;g.error='';v.gsum=data.head;v.gsumAt=Date.now();
+  }catch(error){
+    if(g.loading!==token)return;
+    g.data=null;g.error=message(error);
+  }
+  g.loading=null;
+  if(workspace(active())!==v)return;
+  status();
+  if(!gitShown(s,v))return;
+  gitRender(s);
+  if(g.data&&g.view==='history'&&!g.detail&&!g.log.commits.length&&!g.log.token&&!g.log.error)gitLogLoad(s,true);
+}
+function gitRender(s){
+  const v=workspace(s),g=gitState(v),panel=$('panel');
+  if(!gitShown(s,v))return;
+  if(!g.data){
+    panel.innerHTML=g.error?empty(g.error,'branch',btn('gitRefresh','重试','refresh','linebtn')):empty('正在读取仓库…','branch');
+    return;
+  }
+  const keep=$('gitScroll')?.scrollTop||0,focus=document.activeElement?.id;
+  panel.innerHTML=gitHead(g)+`<div class="gitSeg row">${[['branches','分支'],['history','历史'],['sync','同步']].map(([id,t])=>btn('gitView:'+id,t,'',g.view===id?'cur':'')).join('')}</div>`+
+    (g.view==='branches'?gitBranchesHtml(g):g.view==='history'?(g.detail?gitDetailHtml(g):gitHistoryHtml(g)):gitSyncHtml(g));
+  gitWire(s);
+  if($('gitScroll'))$('gitScroll').scrollTop=keep;
+  if(['gitFilter','gitQuery'].includes(focus)){const field=$(focus);field.focus();field.setSelectionRange?.(field.value.length,field.value.length)}
+}
+function gitHead(g){
+  const d=g.data,h=d.head,run=g.sync.running;
+  return `<div class="tools row gitTop">${ic('branch')}<strong class="clip ${h.detached?'gitWarn':''}" title="${h.detached?'不在任何分支上：新提交不属于任何分支，切换走之后只能通过 reflog 找回。可以从这里新建分支。':esc(h.branch)}">${esc(gitWhere(h))}</strong>
+    ${gitAb(h.ahead,h.behind)}<span class="clip dim grow tiny">${h.upstream?(h.gone?'上游已删除：':'→ ')+esc(h.upstream):h.detached?'':'无上游'}</span>
+    ${ib('gitFetch','fetch','获取（fetch）')}${ib('gitPull','pull','拉取（仅快进）')}${ib('gitPush','push','推送')}${ib('gitRefresh','refresh','刷新')}</div>
+    ${d.state?`<div class="gitBanner warn row"><span class="grow">${esc(d.state.label)}进行中。在「审阅」中解决冲突并暂存后提交${d.state.name==='rebase'?'，变基需在终端执行 git rebase --continue':''}，或中止回到操作之前。</span>${d.state.name==='bisect'?'':btn('gitAbort','中止','','linebtn')}</div>`:''}
+    ${run?`<div class="gitBanner row" id="gitRun">${gitRunHtml(run)}</div>`:''}`;
+}
+const gitRunHtml=run=>`<span class="dot on"></span><span>正在${esc(run.label)}… ${Math.round((Date.now()-run.since)/1000)} 秒</span><span class="clip grow dim mono tiny">${esc(run.line)}</span>${btn('gitCancel','取消','','linebtn')}`;
+
+// ---- Branches --------------------------------------------------------------------
+function gitBranchesHtml(g){
+  return `<div class="row gitBar"><div class="row field grow">${ic('search')}<input id="gitFilter" aria-label="筛选分支或标签" placeholder="筛选分支或标签" autocomplete="off" spellcheck="false"></div>${btn('gitNewBranch','新建分支','plus','linebtn')}</div>
+    <div class="grow scroll gitList" id="gitScroll"><div id="gitList">${gitBranchRows(g)}</div></div>`;
+}
+function gitBranchRows(g){
+  const d=g.data,q=g.filter.toLowerCase().trim(),hit=item=>!q||item.name.toLowerCase().includes(q);
+  g.items=[];
+  const add=(kind,item)=>g.items.push({kind,...item})-1;
+  const group=(key,label,list,row)=>{
+    const shown=list.filter(hit),closed=g.fold[key]&&!q;
+    return `<button class="groupLabel gitFold" data-act="gitFold:${key}">${ic(closed?'right':'down')}${label} · ${shown.length}</button>`+
+      (closed?'':shown.map(row).join('')||smallNotice(q?'没有匹配项':'没有'+label));
+  };
+  const line=(kind,item,icon,extra,second)=>`<button class="gitRef ${item.current?'selected':''}" data-act="gitRef:${add(kind,item)}" title="${esc(item.name)}">
+    ${ic(icon)}<span class="col grow"><span class="row"><span class="clip name">${esc(item.name)}</span>${extra}<span class="end dim tiny">${gitAgo(item.time)}</span></span>
+    <span class="clip dim tiny">${second}${esc(item.subject)}</span></span></button>`;
+  return group('local','本地分支',d.local,b=>line('branch',b,b.current?'check':'branch',
+      gitAb(b.ahead,b.behind)+(b.gone?'<span class="gitWarn tiny">上游已删除</span>':'')+(b.elsewhere?'<span class="dim tiny">在其他工作树</span>':''),
+      b.upstream?'→ '+esc(b.upstream)+' · ':''))+
+    group('remote','远程分支',d.remote,b=>line('remote',b,'monitor',(b.default?'<span class="gitTag">默认</span>':'')+(b.local?'<span class="dim tiny">已跟踪</span>':''),''))+
+    group('tags','标签',d.tags,t=>line('tag',t,'tag','',''))+(d.moreTags&&!g.fold.tags?smallNotice('仅显示最近的 200 个标签。'):'');
+}
+function gitRefMenu(s,i){
+  const it=gitState(workspace(s)).items[i];
+  if(!it)return;
+  form={git:it};
+  const rows=[],kind={branch:'本地分支',remote:'远程分支',tag:'标签'}[it.kind];
+  if(it.kind==='branch'&&!it.current)rows.push(btn('gitSwitch','切换到此分支','check','item'));
+  if(it.kind==='remote')rows.push(btn('gitTrack','检出为本地跟踪分支','check','item'));
+  rows.push(btn('gitHist','查看提交历史','history','item'),btn('gitNewBranch:ref','从这里新建分支…','plus','item'));
+  if(it.kind==='branch')rows.push(btn('gitRename','重命名…','edit','item'),btn('gitSetUp','设置上游…','monitor','item'),
+    btn('gitPushRef','推送此分支…','push','item'),...(it.current?[]:[btn('gitDelete','删除分支…','close','item red')]));
+  rows.push(btn('gitCopyName','复制名称','copy','item'));
+  show(it.name,`<p class="tiny dim selectable">${kind}${it.current?'（当前）':''} · ${esc(gitShort(it.oid))} · ${esc(it.subject)}</p>${rows.join('')}`);
+}
+const gitFrom=it=>it?({kind:it.kind==='commit'?'oid':it.kind,name:it.kind==='commit'?it.oid:it.name}):null;
+function gitNewBranch(s,it){
+  const v=workspace(s),head=gitState(v).data?.head||v.gsum;
+  form={git:it||null,from:gitFrom(it)};
+  show('新建分支',`<p class="tiny dim selectable">起点：${it?esc(it.kind==='commit'?'提交 '+gitShort(it.oid)+' '+(it.subject||''):it.name):'当前 HEAD'+(head?'（'+esc(gitWhere(head))+'）':'')}</p>
+    <input class="field" id="gitName" aria-label="分支名" placeholder="分支名，例如 feature/login" maxlength="200" autocomplete="off" spellcheck="false">
+    <label class="gitCheck row"><input type="checkbox" id="gitSwitchTo" checked>创建后切换到新分支</label>
+    ${it?.kind==='remote'?'<p class="tiny dim">新分支会以该远程分支为上游。</p>':''}
+    <p id="gitError" class="red tiny selectable"></p>${footer('gitCreate','创建分支')}`,'gitName');
+  $('gitSwitchTo').checked=true;
+  if(it?.kind==='remote')$('gitName').value=it.name.split('/').slice(1).join('/');
+}
+async function gitCreate(s){
+  const target=form,name=$('gitName').value.trim(),checkout=!!$('gitSwitchTo').checked;
+  if(!name)return gitFail('请填写分支名。');
+  try{
+    await request(s,'gitBranchCreate',{name,checkout,...(target.from?{from:target.from}:{})});
+    if(form===target&&dialog.open)dialog.close();
+    notify(checkout?'已创建并切换到 '+name:'已创建分支 '+name);
+  }catch(error){gitFail(message(error))}
+  gitAfter(s,checkout);
+}
+// Git decides whether a dirty worktree can travel along; nothing is stashed or discarded here.
+async function gitSwitch(s,target,extra={}){
+  const v=workspace(s),sum=await request(s,'gitSummary');
+  if(sum.dirty&&!confirm('工作区有 '+sum.dirty+' 项未提交的修改。\n\n切换时这些修改会原样带到目标分支；如果与目标分支冲突，Git 会拒绝切换并保持现状。AgentTerm 不会自动暂存（stash）或丢弃任何修改。\n\n继续切换？'))return;
+  if(v.file?.dirty&&!confirm('编辑器中有未保存的修改。切换后文件内容可能变化，保存时会提示冲突。继续？'))return;
+  try{
+    const head=await request(s,'gitCheckout',{target,...extra});
+    notify('已切换到 '+gitWhere(head));
+  }finally{gitAfter(s,true)}
+}
+async function gitDelete(s,it){
+  const info=await request(s,'gitPreflight',{action:'deleteBranch',name:it.name});
+  if(!confirm('删除本地分支「'+it.name+'」？\n\n远端的同名分支不受影响。如果它还有未合并的提交，Git 会拒绝删除。'))return;
+  const result=await request(s,'gitBranchDelete',{name:it.name}).finally(()=>gitAfter(s));
+  if(result.ok)return notify('已删除分支 '+it.name+'（原位于 '+gitShort(result.oid)+'）');
+  if(result.reason!=='unmerged'){show('无法删除分支',`<pre class="gitOut selectable">${esc(result.message)}</pre><div class="row footer">${btn('dismiss','关闭')}</div>`);return}
+  form={git:it,expect:info.oid};
+  show('分支尚未合并',`<pre class="gitOut selectable">${esc(result.message)}</pre>
+    <div class="facts">${gitFact('分支',esc(it.name))}${gitFact('当前位置',esc(gitShort(info.oid)))}
+    ${gitFact('只存在于此分支的提交',result.unique+' 个',result.unique?'red':'')}</div>
+    <p class="tiny ${result.unique?'red':'dim'}">${result.unique?'强制删除后，这 '+result.unique+' 个提交不再属于任何分支、远程分支或标签，只能在一段时间内通过 reflog 找回。':'这些提交仍被其他分支、远程分支或标签引用，强制删除不会丢失提交。'}</p>
+    <div class="row footer">${btn('dismiss','保留分支','','primary')}${btn('gitForceDelete','强制删除'+(result.unique?'（丢弃 '+result.unique+' 个提交）':''),'','danger')}</div>`);
+}
+async function gitForceDelete(s){
+  const target=form;
+  if(!target.git||!confirm('再次确认：强制删除分支「'+target.git.name+'」？'))return;
+  const result=await request(s,'gitBranchDelete',{name:target.git.name,force:true,expect:target.expect}).finally(()=>gitAfter(s));
+  notify('已强制删除 '+target.git.name+'。如需找回：git branch '+target.git.name+' '+result.oid);
+}
+function gitSetUp(s,it){
+  const d=gitState(workspace(s)).data;
+  form={git:it};
+  show('设置上游',`<p class="tiny dim">上游决定「拉取」「推送」默认对应的远程分支，以及领先和落后的计数。</p>
+    <select id="gitUpstream" aria-label="上游分支"><option value="">（不设置上游）</option>${d.remote.map(b=>`<option value="${esc(b.name)}" ${b.name===it.upstream?'selected':''}>${esc(b.name)}</option>`).join('')}</select>
+    ${d.remote.length?'':'<p class="tiny dim">还没有远程分支。推送此分支时可以同时设置上游。</p>'}
+    <p id="gitError" class="red tiny selectable"></p>${footer('gitUpApply','保存')}`);
+  $('gitUpstream').value=it.upstream||'';
+}
+async function gitUpApply(s){
+  const target=form,upstream=$('gitUpstream').value;
+  try{
+    await request(s,'gitUpstream',{branch:target.git.name,upstream});
+    if(form===target&&dialog.open)dialog.close();
+    notify(upstream?target.git.name+' 的上游已设为 '+upstream:'已取消 '+target.git.name+' 的上游');
+  }catch(error){gitFail(message(error))}
+  gitAfter(s);
+}
+
+// ---- History ---------------------------------------------------------------------
+function gitHistoryHtml(g){
+  const L=g.log,d=g.data;
+  const scopes=[['head','当前：'+gitWhere(d.head)],['all','全部分支'],...d.local.map(b=>['b:'+b.name,b.name]),
+    ...d.remote.map(b=>['r:'+b.name,b.name]),...d.tags.map(t=>['t:'+t.name,'标签 '+t.name])];
+  if(!scopes.some(([id])=>id===L.scope))L.scope='head';
+  return `<div class="gitBar col"><select id="gitScope" aria-label="历史范围">${scopes.map(([id,t])=>`<option value="${esc(id)}" ${id===L.scope?'selected':''}>${esc(t)}</option>`).join('')}</select>
+    <div class="row"><select id="gitBy" aria-label="筛选方式">${[['message','提交信息'],['author','作者'],['path','路径']].map(([id,t])=>`<option value="${id}" ${id===L.by?'selected':''}>${t}</option>`).join('')}</select>
+    <div class="row field grow">${ic('search')}<input id="gitQuery" aria-label="筛选提交" placeholder="回车筛选；路径为相对仓库根目录的文件或目录" autocomplete="off" spellcheck="false"></div></div></div>
+    <div class="grow scroll gitList" id="gitScroll"><div id="gitList">${gitLogRows(g)}</div></div>`;
+}
+function gitLogRows(g){
+  const L=g.log;
+  return L.rows.join('')+(L.token?smallNotice('正在读取提交…'):L.error?`<div class="emptyLabel red selectable">${esc(L.error)}</div>`:
+    L.more?btn('gitMore','加载更多','down','linebtn gitMore'):smallNotice(L.commits.length?'已到最早的提交 · 共 '+L.commits.length+' 个':L.query.trim()?'没有匹配的提交':'还没有提交'));
+}
+// One row of the graph. `lanes` holds, per column, the commit expected next.
+function gitGraph(lanes,c){
+  let col=lanes.indexOf(c.oid);
+  const started=col<0;
+  if(started){col=lanes.indexOf(null);if(col<0)col=lanes.length;lanes[col]=c.oid}
+  const before=lanes.slice(),outs=[];
+  lanes.forEach((oid,i)=>{if(i!==col&&oid===c.oid)lanes[i]=null});
+  lanes[col]=null;
+  // Git lists by date, so with skewed clocks a parent can come before its child.
+  // Such a parent is already drawn: no lane is kept waiting for it.
+  const seen=lanes.seen||(lanes.seen=new Set());
+  seen.add(c.oid);
+  c.parents.forEach((p,n)=>{
+    if(seen.has(p))return;
+    let at=lanes.indexOf(p);
+    if(at<0){at=n?lanes.indexOf(null):col;if(at<0)at=lanes.length;lanes[at]=p}
+    outs.push(at);
+  });
+  while(lanes.length&&lanes.at(-1)==null)lanes.pop();
+  const max=9,x=i=>7+Math.min(i,max)*11,h=38,mid=h/2,color=i=>['#68dfbe','#8fb8ff','#f2b65c','#d9a0ff','#ff8a90','#9fe08a'][i%6];
+  const path=(x1,y1,x2,y2,i)=>`<path stroke="${color(i)}" d="M${x1} ${y1}${x1===x2?'L'+x2+' '+y2:'C'+x1+' '+(y1+y2)/2+' '+x2+' '+(y1+y2)/2+' '+x2+' '+y2}"/>`;
+  const parts=[];
+  before.forEach((oid,i)=>{
+    if(oid==null||i===col&&started)return;
+    parts.push(oid===c.oid?path(x(i),0,x(col),mid,i):path(x(i),0,x(i),h,i));
+  });
+  outs.forEach(at=>parts.push(path(x(col),mid,x(at),h,at)));
+  const width=x(Math.max(before.length,lanes.length,1)-1)+7;
+  return `<svg class="gitGraph" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}" aria-hidden="true">${parts.join('')}<circle cx="${x(col)}" cy="${mid}" r="${c.parents.length>1?3:3.6}" fill="${c.parents.length>1?'#15161a':color(col)}" stroke="${color(col)}"/></svg>`;
+}
+const gitRefs=refs=>refs.map(r=>`<span class="gitTag ${r.kind}${r.head?' head':''}" title="${esc(r.name)}">${r.kind==='tag'?ic('tag'):''}${esc(r.name)}</span>`).join('');
+function gitLogRow(c,i,lanes){
+  return `<button class="gitCommit" data-act="gitOpen:${i}" title="${esc(c.subject)}">${lanes?gitGraph(lanes,c):''}<span class="col grow">
+    <span class="row">${gitRefs(c.refs)}<span class="clip">${esc(c.subject)||'（无提交信息）'}</span></span>
+    <span class="row dim tiny"><span class="clip">${esc(c.author)}</span><span>${gitAgo(c.time)}</span><span class="end mono">${esc(gitShort(c.oid))}</span></span></span></button>`;
+}
+async function gitLogLoad(s,reset){
+  const v=workspace(s),g=gitState(v),L=g.log;
+  if(L.token&&!reset)return;
+  if(reset)Object.assign(L,{commits:[],rows:[],lanes:[],more:false,error:''});
+  const token=L.token=Symbol(),query=L.query.trim();
+  const args={skip:L.commits.length,limit:150,...(L.scope==='all'?{all:true}:L.scope==='head'?{}:
+    {from:{kind:{b:'branch',r:'remote',t:'tag'}[L.scope[0]],name:L.scope.slice(2)}}),...(query?{query,by:L.by}:{})};
+  const paint=()=>{if(gitShown(s,v)&&g.view==='history'&&!g.detail)$('gitList').innerHTML=gitLogRows(g)};
+  paint();
+  try{
+    const page=await request(s,'gitLog',args);
+    if(L.token!==token)return;
+    // The graph needs every commit of the range, so a filtered list is drawn flat.
+    for(const c of page.commits)L.rows.push(gitLogRow(c,L.commits.push(c)-1,query?null:L.lanes));
+    L.more=page.more;
+  }catch(error){
+    if(L.token!==token)return;
+    L.error=message(error);
+  }
+  L.token=null;paint();
+}
+async function gitOpen(s,commit){
+  const v=workspace(s),g=gitState(v),d=g.detail={oid:commit.oid,subject:commit.subject,info:null,error:'',pick:0};
+  g.view='history';gitRender(s);
+  try{d.info=await request(s,'gitShow',{oid:commit.oid})}catch(error){d.error=message(error)}
+  if(g.detail!==d)return;
+  gitRender(s);
+  if(d.info?.files.length)gitFileDiff(s,0);
+}
+function gitDetailHtml(g){
+  const d=g.detail,c=d.info;
+  const top=`<div class="tools row">${btn('gitBack','返回','back','linebtn')}<span class="mono selectable">${esc(gitShort(d.oid))}</span>${ib('gitCopy','copy','复制完整哈希')}<span class="end"></span>${c?btn('gitActs','操作','more','linebtn'):''}</div>`;
+  if(!c)return top+(d.error?`<div class="emptyLabel red selectable">${esc(d.error)}</div>`:smallNotice('正在读取提交…'));
+  const when=new Date(c.time*1000).toLocaleString('zh-CN',{hour12:false});
+  return top+`<div class="gitMeta scroll"><pre class="gitMsg selectable">${esc(c.message)||'（无提交信息）'}</pre>
+    <div class="row wrap">${gitRefs(c.refs)}${c.pushed?'<span class="dim tiny">已在远程分支上</span>':'<span class="dim tiny">尚未推送</span>'}</div>
+    <div class="tiny dim selectable">${esc(c.author)} &lt;${esc(c.email)}&gt; · ${esc(when)}${c.committer!==c.author?' · 提交者 '+esc(c.committer):''}</div>
+    <div class="tiny dim row wrap"><span class="mono selectable">${esc(c.oid)}</span>${c.parents.map((p,n)=>btn('gitParent:'+n,(c.parents.length>1?'父提交 '+(n+1)+' ':'父提交 ')+esc(gitShort(p)),'','gitLink mono')).join('')}</div></div>
+    <div class="groupLabel">${c.parents.length>1?'相对第一个父提交的改动':'改动的文件'} · ${c.total}${c.total>c.files.length?'（仅列出前 '+c.files.length+' 个）':''}</div>
+    <div class="files scroll" id="gitFiles">${c.files.map((f,i)=>`<button class="file ${d.pick===i?'selected':''}" data-act="gitFile:${i}" title="${esc(f.path)}">
+      ${ic('file')}<span class="clip grow">${esc(f.path)}</span><span class="mono tiny">${f.add==null?'<span class="dim">二进制</span>':'<span class="green">+'+f.add+'</span> <span class="red">-'+f.del+'</span>'}</span>
+      <span class="mono ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span></button>`).join('')||smallNotice('此提交没有改动文件')}</div>
+    <div class="lines scroll grow" id="gitDiff"></div>`;
+}
+function gitDiffHtml(text){
+  const lines=text.split('\n');
+  if(lines.at(-1)==='')lines.pop();
+  if(!lines.some(line=>line.startsWith('@@ ')))return '  无可展示的文本差异（二进制文件，或只有文件模式变化）';
+  let from=0,to=0;
+  return '<div style="min-width:max-content">'+lines.slice(0,8000).map(line=>{
+    let cls='',num='';
+    const match=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+    if(match){from=Number(match[1]);to=Number(match[2]);cls='hunk'}
+    else if((from||to)&&['+','-',' '].includes(line[0])){
+      if(line[0]==='+'){cls='add';num=to++}else if(line[0]==='-'){cls='del';num=from++}else{num=to++;from++}
+    }
+    return `<div class="line ${cls}"><span class="num">${num}</span>${esc(line)}</div>`;
+  }).join('')+(lines.length>8000?'仅显示前 8000 行':'')+'</div>';
+}
+async function gitFileDiff(s,i){
+  const v=workspace(s),g=gitState(v),d=g.detail,file=d?.info?.files[i];
+  if(!file)return;
+  const y=$('gitFiles')?.scrollTop||0;
+  d.pick=i;gitRender(s);
+  if($('gitFiles'))$('gitFiles').scrollTop=y;
+  $('gitDiff').textContent='  正在读取差异…';
+  let html;
+  try{html=gitDiffHtml((await request(s,'gitShowDiff',{oid:d.oid,path:file.path})).text)}
+  catch(error){html='  '+esc(message(error))}
+  if(g.detail===d&&d.pick===i&&gitShown(s,v))$('gitDiff').innerHTML=html;
+}
+function gitCopy(text,label){
+  const field=document.createElement('textarea');
+  field.value=text;field.style.cssText='position:fixed;opacity:0';
+  (dialog.open?dialog:document.body)?.append(field);
+  field.select?.();
+  const ok=document.execCommand?.('copy');
+  field.remove();
+  notify(ok?'已复制 '+label:'无法复制，请手动选择文本');
+}
+function gitActs(s){
+  const g=gitState(workspace(s)),c=g.detail?.info,head=g.data?.head||workspace(s).gsum;
+  if(!c||!head)return;
+  form={git:{kind:'commit',oid:c.oid,subject:c.message.split('\n')[0]}};
+  const here=head.oid===c.oid,on=head.detached?'当前 HEAD':'「'+esc(head.branch)+'」';
+  show(gitShort(c.oid)+' '+form.git.subject,`<p class="tiny dim">当前位置：${esc(gitWhere(head))}${here?' · 就是此提交':''}</p>
+    ${btn('gitCopy','复制完整哈希','copy','item')}${btn('gitNewBranch:ref','从此提交新建分支…','plus','item')}
+    ${here?'':btn('gitDetach','检出此提交（分离头指针）…','monitor','item')}
+    ${btn('gitRevert','还原此提交（revert，生成反向提交）…','undo','item')}
+    ${here?'':btn('gitPick','拣选到'+on+'（cherry-pick）…','check','item')}
+    ${here&&!head.dirty?'':btn('gitResetOpen','将'+on+'重置到此提交…','history','item red')}`);
+}
+async function gitSequence(s,op){
+  const target=form.git,revert=op==='gitRevert';
+  const p=await request(s,'gitPreflight',{action:'pick',oid:target.oid});
+  if(!confirm((revert?'还原提交 ':'拣选提交 ')+gitShort(p.oid)+'「'+target.subject+'」？\n\n'+
+    (revert?'会在'+(p.detached?'当前 HEAD':'分支「'+p.branch+'」')+'上生成一个新的反向提交，原提交保留在历史中。':
+      '会把这个提交的改动作为一个新提交加到'+(p.detached?'当前 HEAD':'分支「'+p.branch+'」')+'上。')+
+    (p.merge?'\n这是一个合并提交，将以它的第一个父提交为基准。':'')+
+    (p.dirty?'\n\n工作区有 '+p.dirty+' 项未提交的修改；如果与这次操作冲突，Git 会拒绝执行并保持现状。':'')+
+    '\n\n出现冲突时仓库会停在中间状态，可以解决后提交，或中止回到操作之前。'))return;
+  const result=await request(s,op,{oid:p.oid,expectHead:p.head}).finally(()=>gitAfter(s,true));
+  if(result.ok)return notify(revert?'已还原，新提交 '+gitShort(result.oid):'已拣选，新提交 '+gitShort(result.oid));
+  gitStopped(s,result);
+}
+function gitStopped(s,result){
+  form={git:result.state};
+  show('需要处理冲突',`<pre class="gitOut selectable">${esc(result.message)}</pre>
+    <div class="row footer">${btn('dismiss','稍后处理')}${btn('review','去审阅面板','diff','linebtn')}${btn('gitAbort','中止并恢复','','primary')}</div>`);
+}
+async function gitAbort(s){
+  const state=(await request(s,'gitBranches')).state;
+  if(!state)return gitAfter(s);
+  if(!confirm('中止'+state.label+'？\n\n仓库会回到这次操作开始之前的状态，期间为解决冲突所做的修改将被丢弃。'))return;
+  await request(s,'gitAbort',{state:state.name}).finally(()=>gitAfter(s,true));
+  notify('已中止'+state.label);
+}
+async function gitResetOpen(s,mode='mixed',plan){
+  const target=form.git;
+  plan=plan||await request(s,'gitPreflight',{action:'reset',oid:target.oid});
+  form={git:target,plan,mode};
+  const where=plan.detached?'HEAD':plan.branch,hard=mode==='hard';
+  const help={soft:'只移动分支。被移出的提交的改动保留在暂存区，工作区不变。',mixed:'移动分支并清空暂存区。所有改动保留在工作区（未暂存）。',
+    hard:'移动分支，并把暂存区和工作区都恢复成目标提交的内容。未提交的修改会被丢弃。'}[mode];
+  show('重置到 '+gitShort(plan.oid),`<p class="tiny dim selectable">${esc(target.subject||'')}</p>
+    <div class="facts">${gitFact('将被移动',esc(plan.detached?'分离的 HEAD':'分支 '+plan.branch))}${gitFact('当前位置',esc(gitShort(plan.head)))}
+    ${gitFact('不再属于该分支的提交',plan.dropped+' 个',plan.dropped?'red':'')}${gitFact('未提交修改的文件',plan.dirtyTotal+' 个',hard&&plan.dirtyTotal?'red':'')}</div>
+    <div class="options">${[['soft','--soft'],['mixed','--mixed'],['hard','--hard']].map(([id,t])=>btn('gitResetMode:'+id,t,'',id===mode?'active':'')).join('')}</div>
+    <p class="tiny ${hard?'red':'dim'}">${help}</p>
+    ${plan.dropped?'<p class="tiny dim">被移出的提交仍可在一段时间内通过 reflog 找回；如果它们已经推送，本地将落后于远端。</p>':''}
+    ${hard?`${plan.dirtyTotal?`<p class="tiny red">以下 ${plan.dirtyTotal} 个文件的未提交修改将被丢弃：</p><div class="gitStaged scroll tiny selectable red">${plan.dirty.map(esc).join('<br>')}${plan.dirtyTotal>plan.dirty.length?'<br>…':''}</div>`:''}
+      <p class="tiny dim">重置前会把已跟踪文件的未提交修改备份为一个不属于任何分支的提交（refs/agentterm/reset-backup/…）。未跟踪的文件不受影响。</p>
+      <h4>输入 ${esc(where)} 以确认硬重置</h4><input class="field" id="gitConfirm" aria-label="确认" autocomplete="off" spellcheck="false">`:''}
+    <p id="gitError" class="red tiny selectable"></p>
+    <div class="row footer">${btn('dismiss','取消','',hard?'primary':'')}${btn('gitResetGo',hard?'丢弃修改并重置':'重置','',hard?'danger':'primary')}</div>`);
+}
+async function gitResetGo(s){
+  const target=form,{plan,mode}=target,hard=mode==='hard';
+  if(hard&&$('gitConfirm').value.trim()!==(plan.detached?'HEAD':plan.branch))return gitFail('输入的名称不一致。');
+  if(hard){
+    // Optional checkpoint from the review feature. Without it the backup ref made
+    // by the main process is the only safety net, and the dialog said so.
+    const failed=await api('checkpoint',{project:s.project,id:s.id,session:s.id,reason:'reset --hard'}).then(()=>'',error=>message(error));
+    if(failed&&!/不支持的操作/.test(failed)&&!confirm('无法创建检查点：'+failed+'\n\n仍然继续硬重置？'))return;
+  }
+  try{
+    const result=await request(s,'gitReset',{oid:plan.oid,mode,expectHead:plan.head,...(hard?{confirm:'hard:'+plan.oid}:{})});
+    if(form===target&&dialog.open)dialog.close();
+    notify('已重置到 '+gitShort(result.oid)+'。原位置 '+gitShort(result.previous)+
+      (result.backup?'\n未提交的修改已备份：git stash apply '+result.backup:''));
+  }catch(error){gitFail(message(error))}
+  gitAfter(s,true);
+}
+
+// ---- Commit ----------------------------------------------------------------------
+async function gitCommitDialog(s){
+  const v=workspace(s),p=await request(s,'gitPreflight',{action:'commit'});
+  if(active()!==s)return;
+  const who=p.identity,draft=(v.commit||'').split('\n');
+  form={git:'commit',pre:p};
+  show('提交',`<div class="tiny dim">${esc(gitWhere(p.head))} · 已暂存 ${p.staged.length} 个文件</div>
+    <div class="gitStaged scroll tiny selectable" id="gitStagedList">${p.staged.map(esc).join('<br>')||'没有已暂存的文件。可在「审阅」中暂存，或勾选下方的「修改上一次提交」只改提交信息。'}</div>
+    <input class="field" id="gitTitle" aria-label="提交标题" placeholder="标题（必填）" maxlength="300" autocomplete="off">
+    <textarea class="field" id="gitBodyText" aria-label="提交正文" rows="5" placeholder="正文（可选，可多行）" spellcheck="false"></textarea>
+    <div class="tiny selectable ${who.usable?'dim':'red'}">${who.usable?'提交身份：'+esc(who.name)+' &lt;'+esc(who.email)+'&gt;'+(who.configured?'':'<br><span class="gitWarn">尚未配置 user.name / user.email，这是 Git 根据系统账户推断的身份。</span>'):esc(p.help).replace(/\n/g,'<br>')}</div>
+    ${p.last?`<label class="gitCheck row"><input type="checkbox" id="gitAmend"><span class="clip">修改上一次提交（amend）：${esc(gitShort(p.last.oid))} ${esc(p.last.message.split('\n')[0])}</span></label>
+    <p id="gitAmendNote" class="tiny red" hidden>上一次提交已经推送到远端。修改后本地与远端的历史不再一致，只能强制推送，会影响其他已拉取该提交的人。</p>`:''}
+    <label class="gitCheck row"><input type="checkbox" id="gitThenPush">提交后推送</label>
+    <p id="gitError" class="red tiny selectable"></p>${footer('gitCommitGo','提交')}`,'gitTitle');
+  $('gitTitle').value=draft[0]||'';
+  $('gitBodyText').value=draft.slice(1).join('\n').replace(/^\n+/,'');
+  if(p.last)$('gitAmend').onchange=()=>{
+    const on=!!$('gitAmend').checked;
+    $('gitAmendNote').hidden=!(on&&p.last?.pushed);
+    if(on&&p.last&&!$('gitTitle').value.trim()){
+      const [title,...rest]=p.last.message.split('\n');
+      $('gitTitle').value=title;$('gitBodyText').value=rest.join('\n').replace(/^\n+/,'');
+    }
+  };
+}
+async function gitCommitGo(s){
+  const target=form,p=target.pre,v=workspace(s),button=dialog.querySelector('[data-act="gitCommitGo"]');
+  const title=$('gitTitle').value.trim(),body=$('gitBodyText').value.replace(/\s+$/,'');
+  const amend=!!p.last&&!!$('gitAmend').checked,push=!!$('gitThenPush').checked;
+  if(!title)return gitFail('请填写标题。');
+  if(!amend&&!p.staged.length)return gitFail('没有已暂存的文件。');
+  if(!p.identity.usable)return gitFail(p.help);
+  if(amend&&p.last.pushed&&!confirm('上一次提交已经推送到远端。\n\n修改它会改写历史，之后只能强制推送，并影响其他已拉取该提交的人。\n\n确定修改？'))return;
+  button.disabled=true;
+  try{
+    await request(s,'gitCommit',{message:title+(body?'\n\n'+body:''),stagedVersion:p.stagedVersion,amend,...(amend&&p.last.pushed?{allowPushed:true}:{})});
+    v.commit='';
+    if(form===target&&dialog.open)dialog.close();
+    notify(amend?'已修改上一次提交':'已提交至本地仓库');
+  }catch(error){
+    button.disabled=false;
+    gitFail(message(error));
+    if(/已变化/.test(message(error))&&form===target){
+      // The staged set moved under the dialog: show the new one and let the user confirm again.
+      target.pre=await request(s,'gitPreflight',{action:'commit'});
+      if(form===target&&dialog.open){
+        $('gitStagedList').innerHTML=target.pre.staged.map(esc).join('<br>')||'没有已暂存的文件。';
+        gitFail('暂存区或 HEAD 刚刚发生了变化，上方已更新为最新的暂存文件。请核对后再次点击提交。');
+      }
+    }
+    return gitAfter(s);
+  }
+  gitAfter(s);
+  if(push)return gitPush(s);
+}
+
+// ---- Sync ------------------------------------------------------------------------
+function gitSyncHtml(g){
+  const d=g.data,h=d.head,who=d.identity,last=g.sync.last;
+  return `<div class="grow scroll gitSync" id="gitScroll">
+    <div class="groupLabel">当前分支</div>
+    <div class="facts">${gitFact('分支',esc(gitWhere(h)),h.detached?'gitWarn':'')}${gitFact('上游',h.upstream?esc(h.upstream)+(h.gone?'（已删除）':''):'未设置')}
+    ${h.upstream&&!h.gone?gitFact('领先 / 落后',(h.ahead||0)+' / '+(h.behind||0)):''}${gitFact('未提交的修改',h.dirty+' 项')}</div>
+    <div class="row wrap">${btn('gitFetch','获取','fetch','linebtn')}${btn('gitPull','拉取','pull','linebtn')}${btn('gitPush','推送','push','linebtn')}${btn('gitCommitDlg','提交…','check','linebtn')}</div>
+    <label class="gitCheck row"><input type="checkbox" id="gitPrune">获取时清理远端已删除的分支（--prune）</label>
+    <p class="tiny dim">拉取默认只做快进（--ff-only）；无法快进时会让你选择变基或合并。${btn('gitForce','强制推送…','','gitLink red')}</p>
+    <div class="groupLabel">远端 · ${d.remotes.length}</div>
+    ${d.remotes.map(r=>`<div class="gitRemote"><strong>${esc(r.name)}</strong><div class="tiny dim selectable">${esc(r.fetch)}${r.push&&r.push!==r.fetch?'<br>推送：'+esc(r.push):''}</div></div>`).join('')||smallNotice('没有配置远端。请在终端运行 git remote add origin <地址>。')}
+    <div class="groupLabel">提交身份</div>
+    <div class="tiny selectable gitRemote ${who.usable?'':'red'}">${who.usable?esc(who.name)+' &lt;'+esc(who.email)+'&gt;'+(who.configured?'':'<br><span class="gitWarn">尚未配置 user.name / user.email，这是 Git 根据系统账户推断的身份。</span>'):'尚未配置。请在终端运行 git config --global user.name 与 user.email。'}</div>
+    ${last?`<div class="groupLabel">最近一次${esc(last.label)} · ${last.ok?'成功':'未完成'}</div><div class="tiny gitRemote ${last.ok?'':'red'} selectable">${esc(last.message)}</div>${last.output?`<pre class="gitOut selectable">${esc(last.output)}</pre>`:''}`:''}
+    <p class="tiny dim gitRemote">网络操作使用你系统里的 Git 配置（凭证助手、SSH agent）。AgentTerm 不保存、不读取也不传递凭证，需要输入密码时会失败并提示改在终端完成一次认证。Git 钩子（pre-commit、pre-push 等）按默认方式运行。</p></div>`;
+}
+function gitWire(s){
+  const v=workspace(s),g=gitState(v),L=g.log;
+  if(g.view==='branches'){
+    $('gitFilter').value=g.filter;
+    $('gitFilter').oninput=()=>{g.filter=$('gitFilter').value;$('gitList').innerHTML=gitBranchRows(g)};
+  }else if(g.view==='history'&&!g.detail){
+    const reload=()=>{L.scope=$('gitScope').value||'head';L.by=$('gitBy').value||'message';L.query=$('gitQuery').value;gitLogLoad(s,true)};
+    $('gitScope').value=L.scope;$('gitBy').value=L.by;$('gitQuery').value=L.query;
+    $('gitScope').onchange=$('gitBy').onchange=$('gitQuery').onchange=reload;
+    $('gitScroll').onscroll=()=>{
+      const box=$('gitScroll');
+      if(L.more&&!L.token&&box.scrollTop+box.clientHeight>box.scrollHeight-400)gitLogLoad(s);
+    };
+  }else if(g.view==='sync'){
+    $('gitPrune').checked=g.sync.prune;
+    $('gitPrune').onchange=()=>{g.sync.prune=!!$('gitPrune').checked};
+  }
+}
+// After anything that may have moved refs, the index or files.
+function gitAfter(s,files){
+  const v=workspace(s),g=gitState(v);
+  if(!v)return;
+  if(files){v.tree=new Map();v.loading=new Set()}
+  Object.assign(g.log,{commits:[],rows:[],lanes:[],more:false,error:'',token:null});
+  gitPulse(s,true);
+  refreshGit(s,true);
+  if(gitShown(s,v))gitLoad(s);else g.data=null;
+}
+// Fetch, pull and push run outside the disk queue in the main process. The
+// panel shows what is running, polls its last progress line and can cancel it.
+async function gitNet(s,op,args,label){
+  const v=workspace(s),g=gitState(v);
+  if(g.sync.running){notify('正在'+g.sync.running.label+'，请等待完成或先取消');return null}
+  const run=g.sync.running={label,since:Date.now(),line:''};
+  const paint=()=>{if(gitShown(s,v)&&$('gitRun')?.isConnected)$('gitRun').innerHTML=gitRunHtml(run)};
+  const timer=setInterval(()=>request(s,'gitProgress').then(p=>{if(p&&g.sync.running===run){run.line=p.line;paint()}},()=>{}),700);
+  status();gitRender(s);
+  let result;
+  try{result=await request(s,op,args)||{ok:false,reason:'error',message:'没有返回结果',output:''}}
+  catch(error){result={ok:false,reason:'error',message:message(error),output:''}}
+  clearInterval(timer);
+  g.sync.running=null;
+  g.sync.last={...result,label};
+  if(result.head)v.gsum=result.head;
+  notify(result.ok?result.message:label+'未完成：'+result.message);
+  gitAfter(s,op==='gitPull');
+  if(result.reason==='stopped')gitStopped(s,result);
+  return result;
+}
+async function gitPull(s,mode='ff'){
+  const result=await gitNet(s,'gitPull',{mode},{ff:'拉取',rebase:'拉取并变基',merge:'拉取并合并'}[mode]||'拉取');
+  if(result?.reason!=='diverged')return;
+  form={git:'pull'};
+  show('无法快进',`<p>${esc(result.message)}</p>
+    <p class="tiny dim">变基：把本地的提交改写到远端提交之后，历史保持线性。已经推送过的本地提交不建议变基。<br>合并：生成一个合并提交，不改写已有提交。<br>两种方式都可能产生冲突；冲突时仓库会停在中间状态，可以解决后继续，或中止回到拉取之前。</p>
+    <div class="row footer">${btn('dismiss','取消，稍后在终端处理')}${btn('gitPull:rebase','变基（rebase）','','linebtn')}${btn('gitPull:merge','合并（merge）','','linebtn')}</div>`);
+}
+async function gitPush(s,branch){
+  const plan=await request(s,'gitPreflight',{action:'push',...(branch?{branch}:{})});
+  if(!plan.setUpstream)return gitNet(s,'gitPush',{branch:plan.branch},'推送');
+  form={git:'push',plan};
+  show('推送并设置上游',`<p class="tiny dim">分支「${esc(plan.branch)}」${plan.upstream?'目前的上游是 '+esc(plan.upstream):'还没有上游'}。确认后会推送到下面的远端分支，并把它设为上游，之后可以直接拉取和推送。</p>
+    <h4>远端</h4><select id="gitRemote" aria-label="远端">${plan.remotes.map(name=>`<option value="${esc(name)}" ${name===plan.remote?'selected':''}>${esc(name)}</option>`).join('')}</select>
+    <h4>远端分支名</h4><input class="field" id="gitTo" aria-label="远端分支名" maxlength="200" autocomplete="off" spellcheck="false">
+    <p id="gitError" class="red tiny selectable"></p>${footer('gitPushGo','推送并设置上游')}`);
+  $('gitRemote').value=plan.remote;$('gitTo').value=plan.to;
+}
+async function gitPushGo(s){
+  const {plan}=form,remote=$('gitRemote').value,to=$('gitTo').value.trim();
+  if(!remote||!to)return gitFail('请选择远端并填写分支名。');
+  dialog.close();
+  return gitNet(s,'gitPush',{branch:plan.branch,remote,to,setUpstream:true},'推送');
+}
+async function gitForce(s){
+  const plan=await request(s,'gitPreflight',{action:'push'});
+  if(!plan.tracking)return notify('远端还没有分支 '+plan.remote+'/'+plan.to+'，直接推送即可，不需要强制。');
+  if(!plan.behind)return notify('远端没有本地缺少的提交，直接推送即可，不需要强制。');
+  const name=plan.remote+'/'+plan.to;
+  form={git:'force',plan};
+  show('强制推送',`<p class="red">强制推送会用本地的「${esc(plan.branch)}」覆盖远端的 ${esc(name)}。远端上不在本地历史里的提交会从这个分支消失，其他人基于它们的工作会受到影响，而且无法从这里撤销。</p>
+    <div class="facts">${gitFact('远端分支',esc(name))}${gitFact('远端的已知位置',esc(gitShort(plan.tracking)))}
+    ${gitFact('将从远端分支消失的提交',plan.behind+' 个','red')}${gitFact('将推送的本地提交',plan.ahead+' 个')}</div>
+    <p class="tiny dim">只使用 --force-with-lease，并固定在上面的已知位置：如果远端在你上次获取之后又有新的提交，Git 会拒绝这次推送。建议先「获取」，在历史中核对将被覆盖的提交。</p>
+    ${plan.protected?`<label class="gitCheck row red"><input type="checkbox" id="gitProtected">${esc(name)} 是默认分支，我确认要改写它的历史</label>`:''}
+    <h4>输入 ${esc(name)} 以确认</h4><input class="field" id="gitConfirm" aria-label="确认" autocomplete="off" spellcheck="false">
+    <p id="gitError" class="red tiny selectable"></p>
+    <div class="row footer">${btn('dismiss','取消','','primary')}${btn('gitForceGo','强制推送','','danger')}</div>`);
+}
+async function gitForceGo(s){
+  const {plan}=form,name=plan.remote+'/'+plan.to,typed=$('gitConfirm').value.trim();
+  if(typed!==name)return gitFail('输入的名称不一致。');
+  if(plan.protected&&!$('gitProtected').checked)return gitFail('请勾选对默认分支的确认。');
+  dialog.close();
+  return gitNet(s,'gitPush',{branch:plan.branch,remote:plan.remote,to:plan.to,force:true,confirm:typed,expect:plan.tracking,
+    ...(plan.protected?{confirmProtected:true}:{}),...(plan.setUpstream?{setUpstream:true}:{})},'强制推送');
+}
+function gitShow(s,view){
+  const v=workspace(s),g=gitState(v);
+  g.view=view;
+  if(view!=='history')g.detail=null;
+  if(v.tab!=='git'||!layout.inspector||pair)return changeTab('git');
+  gitRender(s);
+  if(view==='history'&&g.data&&!g.detail&&!g.log.commits.length&&!g.log.token)gitLogLoad(s,true);
+}
+async function gitDispatch(key,arg,s,v){
+  if(!key.startsWith('git'))return;
+  if(!s)return notify('请先选择会话');
+  const g=gitState(v),it=form?.git,i=Number(arg);
+  switch(key){
+    case 'git':return changeTab('git');
+    case 'gitBranches':return gitShow(s,'branches');
+    case 'gitHistory':return gitShow(s,'history');
+    case 'gitSync':return gitShow(s,'sync');
+    case 'gitView':return gitShow(s,['branches','history','sync'].includes(arg)?arg:'branches');
+    case 'gitRefresh':g.log.commits=[];g.log.rows=[];g.log.error='';gitPulse(s,true);return gitLoad(s);
+    case 'gitFold':g.fold[arg]=!g.fold[arg];return gitRender(s);
+    case 'gitRef':return gitRefMenu(s,i);
+    case 'gitNewBranch':return gitNewBranch(s,arg==='ref'?it:null);
+    case 'gitCreate':return gitCreate(s);
+    case 'gitSwitch':return it&&gitSwitch(s,{kind:'branch',name:it.name});
+    case 'gitTrack':return it&&gitSwitch(s,{kind:'remote',name:it.name});
+    case 'gitDetach':
+      if(!it||!confirm('检出提交 '+gitShort(it.oid)+'？\n\n这会进入「分离头指针」状态：HEAD 不在任何分支上，之后的新提交不属于任何分支，切换走之后只能通过 reflog 找回。\n如果想在这里继续开发，请改用「从此提交新建分支」。'))return;
+      return gitSwitch(s,{kind:'oid',name:it.oid},{detach:true});
+    case 'gitRename':{
+      if(!it)return;
+      const to=(await ask('将分支「'+it.name+'」重命名为',it.name))?.trim();
+      if(!to||to===it.name)return;
+      await request(s,'gitBranchRename',{name:it.name,to}).finally(()=>gitAfter(s));
+      return notify('已重命名为 '+to+(it.upstream?'。远端分支 '+it.upstream+' 不会随之改名':''));
+    }
+    case 'gitDelete':return it&&gitDelete(s,it);
+    case 'gitForceDelete':return gitForceDelete(s);
+    case 'gitSetUp':return it&&gitSetUp(s,it);
+    case 'gitUpApply':return gitUpApply(s);
+    case 'gitPushRef':return it&&gitPush(s,it.name);
+    case 'gitCopyName':return it&&gitCopy(it.name,it.name);
+    case 'gitHist':
+      if(!it)return;
+      g.log.scope={branch:'b:',remote:'r:',tag:'t:'}[it.kind]+it.name;g.log.query='';g.detail=null;g.log.commits=[];
+      return gitShow(s,'history');
+    case 'gitMore':return gitLogLoad(s);
+    case 'gitOpen':return g.log.commits[i]&&gitOpen(s,g.log.commits[i]);
+    case 'gitParent':return g.detail?.info?.parents[i]&&gitOpen(s,{oid:g.detail.info.parents[i]});
+    case 'gitBack':g.detail=null;gitRender(s);if(!g.log.commits.length&&!g.log.token)gitLogLoad(s,true);return;
+    case 'gitFile':return gitFileDiff(s,i);
+    case 'gitCopy':{const oid=it?.oid||g.detail?.oid;return oid&&gitCopy(oid,gitShort(oid))}
+    case 'gitActs':return gitActs(s);
+    case 'gitRevert':case 'gitPick':return it?.oid&&gitSequence(s,key==='gitPick'?'gitCherryPick':'gitRevert');
+    case 'gitResetOpen':return it?.oid&&gitResetOpen(s);
+    case 'gitResetMode':return form.plan&&gitResetOpen(s,['soft','mixed','hard'].includes(arg)?arg:'mixed',form.plan);
+    case 'gitResetGo':return form.plan&&gitResetGo(s);
+    case 'gitAbort':return gitAbort(s);
+    case 'gitCommitDlg':return gitCommitDialog(s);
+    case 'gitCommitGo':return form.pre&&gitCommitGo(s);
+    case 'gitFetch':return gitNet(s,'gitFetch',{prune:g.sync.prune},'获取');
+    case 'gitPull':return gitPull(s,['rebase','merge'].includes(arg)?arg:'ff');
+    case 'gitPush':return gitPush(s);
+    case 'gitPushGo':return form.plan&&gitPushGo(s);
+    case 'gitForce':return gitForce(s);
+    case 'gitForceGo':return form.plan&&gitForceGo(s);
+    case 'gitCancel':return request(s,'gitCancel').then(found=>{if(!found)notify('没有正在进行的同步')});
+  }
+}
+window.addEventListener('focus',()=>{
+  const s=active(),v=workspace(s);
+  if(!document.hidden&&s&&v?.tab==='git'&&layout.inspector&&!dialog.open&&!v.g?.sync.running&&!v.g?.detail)gitLoad(s);
+});
+// ==== end of Git panel ============================================================
 async function init(){
   const saved=await api('load');
   if(Array.isArray(saved.projects))projects=saved.projects.filter(p=>typeof p==='string'&&p.startsWith('/'));

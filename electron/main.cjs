@@ -10,6 +10,7 @@ const {workspace} = require('./workspace.cjs');
 const {Watcher} = require('./status.cjs');
 const {Auto} = require('./checkpoints.cjs');
 const {reveal} = require('./reveal.cjs');
+const {GitService} = require('./git.cjs');
 
 const mac = process.platform==='darwin';
 const smoke = !app.isPackaged && process.argv.includes('--smoke-test');
@@ -20,6 +21,9 @@ app.setName('AgentTerm');
 app.setPath('userData',home);
 
 let win, store, sessions, watcher, auto, closing=false, disk=Promise.resolve();
+// Branches, history and sync. Quick operations share the disk queue; network ones only lock their repository.
+const gitService=new GitService({directory:dir=>store.directory(dir),
+  enqueue:work=>{const job=disk.then(work);disk=job.catch(()=>{});return job;}});
 function valid(event) {
   return win && !win.isDestroyed() && event.sender===win.webContents &&
     event.senderFrame===win.webContents.mainFrame && event.senderFrame.url===pathToFileURL(index).href;
@@ -59,6 +63,8 @@ function alert({id,kind,count}) {
 function queued(op,args) {
   const job=disk.then(async()=>{
     const root=store.directory(args.project);
+    // Refused while a fetch, pull or push holds this repository.
+    await gitService.guard(root,op);
     const result=await workspace(root,path.join(home,'Worktrees'),op,args,store);
     return op==='worktree' ? store.authorize(result) : result;
   });
@@ -112,7 +118,9 @@ function installIPC() {
         return queued(op,args);
       // The window can only ask for a manual checkpoint; other reasons come from the main process.
       case 'checkpoint': return queued(op,{...args,reason:'manual'});
-      default: throw Error('不支持的操作。');
+      default:
+        if (gitService.has(op)) return gitService.call(op,args);
+        throw Error('不支持的操作。');
     }
   });
 }
@@ -173,6 +181,7 @@ async function launch() {
     await run(win,store,sessions);
     await require('../Tests/status-smoke.cjs').run(win,store,sessions);
     await require('../Tests/manage-smoke.cjs').run(win,store,sessions);
+    await require('../Tests/git-smoke.cjs').run(win,store);
     console.log('PASS Electron smoke');
     app.quit();
   }
@@ -195,6 +204,7 @@ else {
       }
       closing=true;
       auto.close();
+      gitService.close();
       await disk;
       sessions.detach();
       watcher.close();

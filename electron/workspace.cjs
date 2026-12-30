@@ -315,4 +315,5 @@ async function workspace(root, trees, op, args, store) {
     .catch(error => { throw Error('无法应用此差异块，暂存区或文件可能已变化，请刷新后重试。\n' + error.message); });
   return true;
 }
-module.exports = { workspace, git, digest, resolveFile, DIFF };
+// git, digest, resolveFile and DIFF serve checkpoints.cjs; status and branchName serve git.cjs.
+module.exports = { workspace, git, digest, resolveFile, DIFF, status, branchName };

@@ -311,3 +311,64 @@ dialog .options{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:1010px){.pending{font-size:0;gap:0}.pending::after{content:attr(data-n);font-size:12px}}
 
 .fact>.dim{flex:none}
+
+/* Git panel: branches, history and sync (Web/app.js "Git panel" region). */
+.gitChip{height:21px;padding:0 6px;gap:5px;font-size:11.5px;color:inherit;border-radius:5px;max-width:30%;min-width:0}
+.gitName{padding:2px 5px;font-weight:550;justify-content:flex-start;flex:0 1 auto}
+.gitUp,.gitDown{font:11px/1 var(--mono);padding:2px 4px;border-radius:4px;flex:none}
+.gitUp{color:var(--mint);background:#68dfbe14}
+.gitDown{color:#f2b65c;background:#f2b65c1c}
+.gitWarn{color:#f2b65c}
+.gitTop{border-bottom:1px solid var(--line)}
+.gitBanner{padding:7px 12px;gap:8px;font-size:12px;background:#1b2a28;border-bottom:1px solid var(--line);flex:none}
+.gitBanner.warn{background:#3a2f1c;color:#f6cf8e;align-items:flex-start}
+.gitBanner button{height:24px;font-size:12px;flex:none}
+.gitSeg{padding:8px 11px 0;gap:4px;flex:none}
+.gitSeg button{flex:1;height:28px;font-size:12.5px;color:#a9adba;background:#1d1f25;border:1px solid #2f323a}
+.gitSeg .cur{color:var(--mint);border-color:#3d6d63;background:#1d2b29}
+.gitBar{padding:8px 11px;gap:6px;flex:none}
+.gitBar .field{min-height:30px;padding:3px 9px;font-size:12.5px}
+.gitBar .field input{flex:1;padding:0;min-height:0}
+.gitBar select{min-height:30px;padding:3px 8px;font-size:12.5px}
+.gitBar .row select{width:auto;flex:none}
+.gitBar .linebtn{height:30px;font-size:12.5px;flex:none}
+.gitList{padding:0 9px 12px}
+.gitFold{width:100%;justify-content:flex-start;gap:5px;margin:6px 0 2px;padding:3px 4px}
+.gitFold .i{width:12px;height:12px}
+.gitRef,.gitCommit{width:100%;justify-content:flex-start;align-items:center;text-align:left;gap:9px;padding:5px 8px;border-radius:6px;font-size:12.5px;color:#c9cdd8;white-space:nowrap}
+.gitRef>.i{width:15px;height:15px;color:#8e95a6;flex:none}
+.gitRef.selected{background:#203633;color:#b9f3e3}
+.gitRef.selected>.i{color:var(--mint)}
+.gitRef .name{font-weight:550}
+.gitRef .col,.gitCommit .col{gap:1px}
+.gitCommit{padding:0 8px 0 2px;min-height:38px;gap:6px;border-radius:4px}
+.gitGraph{flex:none;overflow:visible}
+.gitGraph path{fill:none;stroke-width:1.6}
+.gitGraph circle{stroke-width:1.6}
+.gitTag{font-size:10.5px;line-height:16px;padding:0 5px;border-radius:4px;background:#2c2f38;color:#bfc4d0;max-width:120px;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.gitTag .i{width:10px;height:10px}
+.gitTag.branch{background:#203633;color:#92efd7}
+.gitTag.head{box-shadow:inset 0 0 0 1px #58b9a4}
+.gitTag.remote{background:#22304a;color:#a9c7ff}
+.gitTag.tag{background:#3a2f1c;color:#f2c57c}
+.gitTag.head:not(.branch){background:#3a2f1c;color:#f2b65c}
+.gitMore{margin:8px auto;display:flex;height:28px;font-size:12px}
+.gitMeta{padding:4px 13px 10px;max-height:30vh;flex:none;display:flex;flex-direction:column;gap:6px}
+.gitMsg{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+.gitLink{padding:1px 5px;height:auto;font-size:11.5px;color:#a9c7ff}
+.wrap{flex-wrap:wrap}
+#gitFiles{max-height:22vh}
+.gitSync{padding:4px 12px 14px}
+.gitSync .groupLabel{margin:14px 2px 6px}
+.gitSync .facts{margin:0 0 10px}
+.gitSync .linebtn{height:30px;font-size:12.5px}
+.gitRemote{padding:4px 2px;overflow-wrap:anywhere;line-height:1.7}
+.gitCheck{gap:7px;font-size:12.5px;margin:10px 0 2px;cursor:pointer;-webkit-user-select:none;user-select:none}
+.gitCheck input{width:14px;height:14px;flex:none;accent-color:var(--mint);appearance:auto;-webkit-appearance:checkbox}
+.gitOut{margin:6px 0;padding:8px 10px;background:#121317;border:1px solid #2a2c34;border-radius:7px;font-size:11.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto}
+.gitStaged{max-height:96px;margin:8px 0;padding:6px 9px;border:1px solid #32353e;border-radius:7px;line-height:1.7;overflow-wrap:anywhere}
+dialog textarea.field{resize:vertical;min-height:84px;margin-top:8px;font:12.5px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+dialog #gitTitle{margin-bottom:0}
+button.danger{background:#5a2229;color:#ffd0d3;border:1px solid #8c3a43;font-weight:600}
+button.danger:hover:not(:disabled){background:#74272f;color:white}
+@container(max-width:400px){#tabs .tab{padding:0 5px}}
