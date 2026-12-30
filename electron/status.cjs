@@ -162,8 +162,8 @@ function need(status) {
 
 // App side. Follows every session the app knows about, attached or not.
 class Watcher {
-  constructor(secret,{emit,alert,focused,gap=1500,cooldown=8000,retry=200}) {
-    Object.assign(this,{secret,emit,alert,focused,gap,cooldown,retry});
+  constructor(secret,{emit,alert,focused,turn,gap=1500,cooldown=8000,retry=200}) {
+    Object.assign(this,{secret,emit,alert,focused,turn,gap,cooldown,retry});
     this.links=new Map();
     this.states=new Map();
     this.visible=new Set();
@@ -206,8 +206,17 @@ class Watcher {
       write(link.socket,{op:'seen',turn:status.turn});
       status.unread=false;
     }
+    const before=this.states.get(id);
     this.states.set(id,status);
     this.emit(id,status);
+    // Subscription hook for checkpoints: a new turn starts when a hooked assistant
+    // leaves idle for working (a prompt was submitted), or when a fallback-only
+    // one is answered after asking for attention. Snapshots after a reconnect
+    // have no `before` and never count. The subscriber must not block or throw.
+    if (this.turn && before && status.state==='working' && before.state!=='working') {
+      const reason=status.source==='hook' ? before.state==='approval' ? '' : 'prompt' : before.state==='attention' ? 'resume' : '';
+      if (reason) try { this.turn(id,reason); } catch {}
+    }
     const kind=need(status), told=this.told.get(id) || {kind:'',at:0}, fresh=link.fresh;
     this.told.set(id,told);
     link.fresh=false;

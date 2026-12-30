@@ -47,13 +47,19 @@ async function save(root, args) {
   } finally { await fs.rm(temp, { force: true }); }
 }
 
-function git(cwd, args, accepted = [0], input = '') {
+// `extra` adds environment (a private index or object directory), or changes the
+// time and output limits. Checkpoints use it; nothing else needs it.
+function git(cwd, args, accepted = [0], input = '', extra = {}) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' };
-  for (const k of ['GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_COMMON_DIR','GIT_OBJECT_DIRECTORY','GIT_PREFIX','ELECTRON_RUN_AS_NODE']) delete env[k];
+  for (const k of ['GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_COMMON_DIR','GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES','GIT_PREFIX','ELECTRON_RUN_AS_NODE']) delete env[k];
+  Object.assign(env, extra.env);
   return new Promise((resolve, reject) => {
     const child = execFile('git', ['--literal-pathspecs', '--no-pager', '-c', 'color.ui=false',
-      '-c', 'core.quotePath=false', ...args], { cwd, env, encoding: 'buffer', maxBuffer: LIMIT,
-      timeout: 30000, windowsHide: true }, (error, out, err) => {
+      '-c', 'core.quotePath=false', ...args], { cwd, env, encoding: 'buffer', maxBuffer: extra.max || LIMIT,
+      timeout: extra.timeout || 30000, windowsHide: true }, (error, out, err) => {
+        if (error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return reject(Error('Git 输出过大，已中止。'));
+        if (error?.killed) return reject(Error('Git 操作超时，已中止。'));
         if (error && !accepted.includes(error.code))
           return reject(Error(err.toString().trim().slice(0,8192) || error.message));
         try { resolve(utf8(out)); } catch (e) { reject(e); }
@@ -166,6 +172,9 @@ async function branchName(root, name) {
 }
 
 // ---- Hunks ------------------------------------------------------------------
+// Fixed prefixes and context keep the patch independent of the user's diff.* configuration.
+const DIFF = ['diff','--no-color','--no-ext-diff','--no-textconv','--no-renames','--unified=3',
+  '--src-prefix=a/','--dst-prefix=b/'];
 function parsePatch(text) {
   const lines = text.split('\n');
   if (lines.at(-1) === '') lines.pop();
@@ -193,6 +202,7 @@ async function workspace(root, trees, op, args, store) {
   if (op === 'save') return save(root, args);
   if (await git(root, ['rev-parse','--show-prefix']) !== '\n') throw Error('请打开 Git 仓库根目录。');
   if (op === 'status') return status(root);
+  if (op.startsWith('checkpoint')) return require('./checkpoints.cjs').run(root, op, args, store);
   if (op === 'worktree') {
     const branch = args.branch == null || args.branch === '' ? '' : await branchName(root, args.branch);
     const base = (await git(root, ['rev-parse','--verify','HEAD^{commit}'])).trim();
@@ -249,13 +259,12 @@ async function workspace(root, trees, op, args, store) {
     await git(root, [...(op === 'stage' ? ['add'] : ['reset','-q']), '--', rel]);
     return true;
   }
-  if (op !== 'diff' && op !== 'hunk') throw Error('未知操作。');
-  // Fixed prefixes and context keep the patch independent of the user's diff.* configuration.
-  const diff = ['diff','--no-color','--no-ext-diff','--no-textconv','--no-renames','--unified=3',
-    '--src-prefix=a/','--dst-prefix=b/'];
+  if (op !== 'diff' && op !== 'hunk' && op !== 'discard') throw Error('未知操作。');
+  const discard = op === 'discard';
+  if (discard && args.staged) throw Error('参数错误。');
   const untracked = !args.staged && await git(root, ['ls-files','--others','--exclude-standard','--',rel]);
-  const text = untracked ? await git(root, [...diff,'--no-index','--','/dev/null',rel], [0,1])
-    : await git(root, [...diff,...(args.staged ? ['--cached'] : []),'--',rel]);
+  const text = untracked ? await git(root, [...DIFF,'--no-index','--','/dev/null',rel], [0,1])
+    : await git(root, [...DIFF,...(args.staged ? ['--cached'] : []),'--',rel]);
   const patch = parsePatch(text), version = digest((args.staged ? 'staged\0' : 'unstaged\0') + text);
   if (op === 'diff') return args.detail ? { text, version, hunks: patch ? patch.hunks.length : 0 } : text;
   // The UI names a hunk by position and by the digest of the diff it was looking
@@ -265,12 +274,24 @@ async function workspace(root, trees, op, args, store) {
   if (args.version !== version || !patch?.hunks[args.hunk]) throw stale;
   const { files } = await status(root, rel);
   if (!files.length || files.some(f => f.path !== rel)) throw Error('路径已变化或涉及多个文件。');
-  if (untracked) { await git(root, ['add','--',rel]); return true; } // a new file is one hunk
+  if (untracked) {
+    if (discard) throw Error('未跟踪的文件不支持按块丢弃。');
+    await git(root, ['add','--',rel]); return true; // a new file is one hunk
+  }
   const whole = patch.head.some(line => /^(new|deleted) file mode /.test(line));
   const head = whole ? patch.head : [patch.head[0], ...patch.head.filter(line => /^(---|\+\+\+) /.test(line))];
   const body = [...head, ...patch.hunks[args.hunk], ''].join('\n');
+  if (discard) {
+    // Reverting a hunk in the working tree loses work, so the whole directory is
+    // checkpointed first. The index, HEAD and the branch are not touched.
+    if (patch.head.some(line => line.startsWith('new file mode '))) throw Error('新文件不支持按块丢弃。');
+    const saved = await require('./checkpoints.cjs').run(root, 'checkpoint', { session: args.session, reason: 'discard' }, store);
+    await git(root, ['apply','--reverse','--whitespace=nowarn','-'], [0], body)
+      .catch(error => { throw Error('无法丢弃此差异块，文件可能已变化，请刷新后重试。\n' + error.message); });
+    return { checkpoint: saved.seq };
+  }
   await git(root, ['apply','--cached','--whitespace=nowarn',...(args.staged ? ['--reverse'] : []),'-'], [0], body)
     .catch(error => { throw Error('无法应用此差异块，暂存区或文件可能已变化，请刷新后重试。\n' + error.message); });
   return true;
 }
-module.exports = { workspace };
+module.exports = { workspace, git, digest, resolveFile, DIFF };

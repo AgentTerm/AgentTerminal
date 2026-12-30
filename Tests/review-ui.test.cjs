@@ -45,7 +45,8 @@ async function launch(sessions,handlers={}) {
     },
     mountTerminal(){return {focus(){},dispose(){},fit(){},write(){}};}
   });
-  const context={document,window,alert(text){window.alerted=text},confirm:()=>true,prompt:()=>null,innerWidth:1280,
+  const context={document,window,alert(text){window.alerted=text},
+    confirm(text){window.confirmed=text;return handlers.confirm ? handlers.confirm(text) : true},prompt:()=>null,innerWidth:1280,
     crypto,console,requestAnimationFrame:fn=>fn(),setInterval(){},setTimeout(){},clearTimeout(){}};
   const instrumented=source.replace('init().catch(e=>{','window.pending=init().catch(e=>{')
     .replace(/\}\)\(\);\s*$/,'window.test={dispatch,active,workspace,all:()=>sessions};})();');
@@ -256,4 +257,213 @@ test('hosts that return a plain diff string get no hunk buttons',async()=>{
   assert.ok(!t.node('diff').innerHTML.includes('data-act="hunk:'));
   await t.dispatch('hunk:0');
   assert.ok(!t.ops().includes('hunk'));
+});
+
+// ---- Checkpoints, scopes, restore and hunk discard ---------------------------
+const agent=(id=ids[0])=>({id,base,project:base,agent:'claude',title:'助手'});
+const twoHunks='diff --git a/a b.txt b/a b.txt\n--- a/a b.txt\t\n+++ b/a b.txt\t\n@@ -1 +1 @@\n-a\n+<b>\n@@ -20 +20 @@\n-c\n+d\n';
+const at=Date.UTC(2026,11,30,12,34,56);
+
+test('review scopes: the working tree, the last turn, or a chosen checkpoint; read-only with comments',async()=>{
+  let scoped={seq:4,time:at,reason:'prompt',skipped:0,files:[{path:'src/改 动.txt',kind:'M'},{path:'new <file>.txt',kind:'A'},{path:'gone.txt',kind:'D'}]};
+  const written=[];
+  const t=await launch([agent()],{diff:args=>args.detail?{text:twoHunks,version:'v1',hunks:2}:twoHunks,
+    checkpointFiles(){ if(!scoped)throw new Error('此会话还没有检查点。');return scoped; },
+    checkpointDiff:({path})=>({text:'@@ -3,2 +3,2 @@\n ctx\n-old '+path+'\n+new\n',version:'c1',seq:4}),
+    hunk(){throw new Error('must not be called')},stage(){throw new Error('must not be called')}});
+  t.window.mountTerminal=()=>({focus(){},dispose(){},fit(){},write(text){written.push(text)}});
+  t.window.agentTermPrompt=async()=>' 这里为什么改？\n';
+  await t.dispatch('select:'+ids[0]);
+  await t.dispatch('review');await settle();
+  let html=t.node('panel').innerHTML;
+  assert.ok(html.includes('data-act="scope:work"')&&html.includes('data-act="scope:last"')&&html.includes('data-act="timeline"'));
+  assert.ok(html.includes('data-act="checkpoint"'),'manual checkpoint button');
+  assert.match(html,/class="seg cur" data-act="scope:work"/);
+  assert.ok(html.includes('data-act="commit"')&&html.includes('data-act="stage"'));
+  assert.ok(!t.ops().includes('checkpointFiles'),'the working-tree scope asks for no checkpoint');
+
+  await t.dispatch('scope:last');await settle();
+  assert.deepEqual(t.last('checkpointFiles'),{project:base,session:ids[0],seq:0});
+  html=t.node('panel').innerHTML;
+  assert.match(html,/class="seg cur" data-act="scope:last"/);
+  assert.match(html,/自检查点 #4（\d\d-\d\d \d\d:\d\d:56 · 提交提示时）以来 · 3/);
+  assert.ok(html.includes('src/改 动.txt')&&html.includes('new &lt;file&gt;.txt')&&!html.includes('<file>'));
+  assert.equal((html.match(/data-act="diff:/g)||[]).length,3);
+  assert.ok(!html.includes('data-act="commit"')&&!html.includes('data-act="stage"'),'read-only: no staging or commit');
+  assert.ok(html.includes('data-act="restoreAsk:4"'));
+  assert.deepEqual(t.last('checkpointDiff'),{project:base,session:ids[0],seq:0,path:'src/改 动.txt'});
+  let diff=t.node('diff').innerHTML;
+  assert.ok(diff.includes('old src/改 动.txt')&&!diff.includes('data-act="hunk:')&&!diff.includes('data-act="discard:'));
+  assert.equal((diff.match(/data-act="comment:/g)||[]).length,3,'every diff line can still be quoted');
+  // Forged mutations do nothing while a checkpoint scope is shown.
+  await t.dispatch('hunk:0');await t.dispatch('discard:0');await t.dispatch('stage');await t.dispatch('commit');
+  assert.ok(!t.ops().some(op=>['hunk','discard','stage','unstage','commit'].includes(op)));
+  // Inline comment: quoted into the terminal as a draft, never with a Return.
+  await t.dispatch('comment:1');
+  assert.deepEqual(written,['请检查 src/改 动.txt:4（删除前），这里为什么改？']);
+  // Another file, a deleted one: no "open in editor".
+  await t.dispatch('diff:2');await settle();
+  assert.equal(t.last('checkpointDiff').path,'gone.txt');
+  assert.ok(!t.node('panel').innerHTML.includes('data-act="editDiff"'));
+
+  // A chosen checkpoint, e.g. from the timeline.
+  scoped={...scoped,seq:2,reason:'manual',skipped:3,files:[]};
+  await t.dispatch('scope:2');await settle();
+  assert.deepEqual(t.last('checkpointFiles'),{project:base,session:ids[0],seq:2});
+  html=t.node('panel').innerHTML;
+  assert.match(html,/class="seg cur" data-act="timeline"[^>]*>检查点 #2</);
+  assert.ok(html.includes('手动创建')&&html.includes('没有文件改动')&&html.includes('另有 3 个'));
+  // The periodic refresh asks again, because Git status cannot see edits on top of edits.
+  const asked=t.calls.filter(([op])=>op==='checkpointFiles').length;
+  await t.dispatch('refresh');await settle();
+  assert.equal(t.calls.filter(([op])=>op==='checkpointFiles').length,asked+1);
+
+  // No checkpoint yet: the reason and a way to create one.
+  scoped=null;
+  await t.dispatch('scope:last');await settle();
+  html=t.node('panel').innerHTML;
+  assert.ok(html.includes('此会话还没有检查点')&&html.includes('data-act="checkpoint"')&&!html.includes('id="diff"'));
+  // Back to the working tree: ordinary diff and staging again.
+  const before=t.calls.length;
+  await t.dispatch('scope:work');await settle();
+  assert.deepEqual(t.ops().slice(before),['status','diff']);
+  assert.ok(t.node('panel').innerHTML.includes('data-act="commit"'));
+  assert.ok(t.node('diff').innerHTML.includes('data-act="hunk:0"'));
+});
+
+test('creating a checkpoint by hand reports what happened and never sends a reason or path',async()=>{
+  let answer={seq:3,created:true,skipped:0};
+  const t=await launch([plain()],{checkpoint:()=>answer});
+  await t.dispatch('checkpoint');
+  assert.match(t.toast.textContent,/请先选择会话/);
+  assert.ok(!t.ops().includes('checkpoint'));
+  await t.dispatch('select:'+ids[2]);
+  await t.dispatch('checkpoint');
+  assert.deepEqual(t.last('checkpoint'),{project:base,session:ids[2]});
+  assert.equal(t.toast.textContent,'已创建检查点 #3');
+  answer={seq:3,created:false,skipped:2};
+  await t.dispatch('checkpoint');
+  assert.match(t.toast.textContent,/与检查点 #3 相同，未重复创建。2 个过大或属于嵌套仓库的未跟踪文件未纳入/);
+  // From the review panel the list is refreshed afterwards.
+  await t.dispatch('review');await settle();
+  const before=t.calls.length;
+  await t.dispatch('checkpoint');await settle();
+  assert.deepEqual(t.ops().slice(before,before+2),['checkpoint','status']);
+});
+
+test('timeline and restore: exact plan, separate list for new untracked files, explicit confirmation',async()=>{
+  const list=[{seq:3,time:at,reason:'restore',skipped:0,changed:0},{seq:2,time:at-60000,reason:'prompt',skipped:1,changed:14},
+    {seq:1,time:at-120000,reason:'discard',skipped:0,changed:null}];
+  const many=Array.from({length:11},(_,i)=>'src/file-'+i+'.txt');
+  let plan={seq:2,rewrite:many,create:['back <again>.txt'],remove:['staged new.txt'],fresh:['notes/草稿.md','tmp.log'],skipped:1,version:'p1'};
+  let fail='';
+  const t=await launch([plain()],{checkpoints:()=>({list,note:'有 1 个未跟踪文件过大'}),checkpointPlan:()=>plan,
+    checkpointRestore(){ if(fail)throw new Error(fail);return {seq:2,undo:4,rewritten:11,created:1,removed:3,kept:0}; }});
+  await t.dispatch('select:'+ids[2]);
+  await t.dispatch('review');await settle();
+  await t.dispatch('timeline');
+  assert.deepEqual(t.last('checkpoints'),{project:base,session:ids[2]});
+  let html=t.dialog.innerHTML;
+  assert.ok(t.dialog.open);
+  assert.ok(html.includes('#3 · 恢复前自动保存')&&html.includes('#2 · 提交提示时')&&html.includes('#1 · 丢弃差异块前自动保存'));
+  assert.ok(html.includes('与当前文件一致')&&html.includes('相对当前有 14 个文件不同')&&html.includes('改动数未知'));
+  assert.ok(html.includes('1 个文件未纳入')&&html.includes('有 1 个未跟踪文件过大'));
+  assert.match(html,/\d\d-\d\d \d\d:\d\d:56/);
+  assert.equal((html.match(/data-act="scope:\d/g)||[]).length,3);
+  assert.ok(!html.includes('data-act="restoreAsk:3"'),'nothing to restore when the files are identical');
+  assert.ok(html.includes('data-act="restoreAsk:2"')&&html.includes('data-act="restoreAsk:1"'));
+
+  // A forged restore without a confirmed plan does nothing.
+  await t.dispatch('restore');
+  assert.ok(!t.ops().includes('checkpointRestore'));
+
+  await t.dispatch('restoreAsk:2');
+  assert.deepEqual(t.last('checkpointPlan'),{project:base,session:ids[2],seq:2});
+  html=t.dialog.innerHTML;
+  assert.ok(t.dialog.open&&!t.ops().includes('checkpointRestore'),'nothing happens before the user confirms');
+  assert.ok(html.includes('恢复文件到检查点 #2'));
+  assert.match(html,/将改写 <b>11<\/b> 个文件，重新创建 <b>1<\/b> 个，删除 <b>3<\/b> 个/);
+  assert.ok(html.includes('将改写 · 11')&&html.includes('以及另外 3 个')&&!html.includes('file-9.txt'));
+  assert.ok(html.includes('将重新创建 · 1')&&html.includes('back &lt;again&gt;.txt')&&!html.includes('<again>'));
+  assert.ok(html.includes('将删除（已被 Git 跟踪） · 1')&&html.includes('staged new.txt'));
+  assert.ok(html.includes('将删除：检查点之后新增的未跟踪文件 · 2')&&html.includes('notes/草稿.md')&&html.includes('tmp.log'));
+  assert.ok(html.includes('id="dropFresh" checked'),'deleting new files is the default and can be switched off');
+  assert.ok(html.includes('不改动 HEAD、分支和暂存区')&&html.includes('不触碰被 .gitignore 忽略的文件')&&html.includes('恢复前会自动创建一个检查点'));
+  assert.ok(html.includes('data-act="restore"')&&html.includes('data-act="dismiss"'));
+  await t.dispatch('dismiss');
+  assert.ok(!t.ops().includes('checkpointRestore'));
+
+  await t.dispatch('restoreAsk:2');
+  const before=t.calls.length;
+  await t.dispatch('restore');await settle();
+  assert.deepEqual(t.last('checkpointRestore'),{project:base,session:ids[2],seq:2,version:'p1',keepFresh:false});
+  assert.deepEqual(t.ops().slice(before,before+2),['checkpointRestore','status'],'the panel refreshes afterwards');
+  assert.match(t.toast.textContent,/已恢复到检查点 #2：改写 11、重新创建 1、删除 3 个文件。如需撤销，在时间线恢复检查点 #4/);
+  await t.dispatch('restore');
+  assert.equal(t.calls.filter(([op])=>op==='checkpointRestore').length,1,'a confirmation is used once');
+
+  // Keeping the new untracked files.
+  await t.dispatch('restoreAsk:2');
+  t.node('dropFresh').checked=false;
+  await t.dispatch('restore');await settle();
+  assert.equal(t.last('checkpointRestore').keepFresh,true);
+  // Without new files there is no checkbox and nothing to keep.
+  plan={...plan,fresh:[],version:'p2'};
+  await t.dispatch('restoreAsk:2');
+  assert.ok(!t.dialog.innerHTML.includes('dropFresh')&&!t.dialog.innerHTML.includes('新增的未跟踪文件'));
+  await t.dispatch('restore');await settle();
+  assert.deepEqual([t.last('checkpointRestore').keepFresh,t.last('checkpointRestore').version],[false,'p2']);
+
+  // The main process refuses a plan that no longer matches: reported, panel refreshed.
+  fail='工作区在确认之后又有变化，请重新核对后再恢复。';
+  await t.dispatch('restoreAsk:2');
+  const mark=t.calls.length;
+  await assert.rejects(t.dispatch('restore'),/又有变化/);
+  await settle();
+  assert.deepEqual(t.ops().slice(mark,mark+2),['checkpointRestore','status']);
+  // Nothing to do: no dialog.
+  plan={seq:1,rewrite:[],create:[],remove:[],fresh:[],skipped:0,version:'p3'};
+  await t.dispatch('restoreAsk:1');
+  assert.ok(!t.dialog.open);
+  assert.match(t.toast.textContent,/与检查点 #1 一致，无需恢复/);
+  await t.dispatch('restoreAsk:x');
+  assert.equal(t.calls.filter(([op])=>op==='checkpointPlan').length,6,'a malformed number never reaches the main process');
+});
+
+test('discard a hunk: unstaged tracked files only, confirmed, named by position and version',async()=>{
+  let ok=true, files=[{path:'a b.txt',staged:true,unstaged:true,kind:'M'},{path:'new.txt',staged:false,unstaged:true,kind:'?'}], stale=false;
+  const t=await launch([plain()],{confirm:()=>ok,status:()=>({branch:'main',stagedVersion:'s1',files}),
+    diff:args=>args.detail?{text:twoHunks,version:'v7',hunks:2}:twoHunks,
+    discard(){ if(stale)throw new Error('差异已变化，请刷新后重试。');return {checkpoint:9}; }});
+  await t.dispatch('select:'+ids[2]);
+  await t.dispatch('review');await settle();
+  let html=t.node('diff').innerHTML;
+  assert.ok(html.includes('data-act="discard:0"')&&html.includes('data-act="discard:1"')&&html.includes('丢弃此块'));
+  ok=false;
+  await t.dispatch('discard:1');
+  assert.ok(!t.ops().includes('discard'),'cancelled in the confirmation');
+  assert.ok(t.window.confirmed.includes('a b.txt')&&t.window.confirmed.includes('自动创建检查点'));
+  ok=true;
+  const before=t.calls.length;
+  await t.dispatch('discard:1');await settle();
+  assert.deepEqual(t.last('discard'),{project:base,path:'a b.txt',hunk:1,version:'v7',session:ids[2]});
+  assert.deepEqual(t.ops().slice(before),['discard','status','diff']);
+  assert.match(t.toast.textContent,/已丢弃此差异块。丢弃前的状态保存在检查点 #9/);
+  await t.dispatch('discard:x');
+  assert.equal(t.calls.filter(([op])=>op==='discard').length,1);
+  // Untracked and staged entries offer no discard, and a forged one is ignored.
+  await t.dispatch('diff:1');await settle();
+  assert.ok(t.node('diff').innerHTML.includes('data-act="hunk:0"')&&!t.node('diff').innerHTML.includes('data-act="discard:'));
+  await t.dispatch('discard:0');
+  await t.dispatch('diff:2');await settle();
+  assert.ok(t.node('diff').innerHTML.includes('取消暂存此块')&&!t.node('diff').innerHTML.includes('data-act="discard:'));
+  await t.dispatch('discard:0');
+  assert.equal(t.calls.filter(([op])=>op==='discard').length,1);
+  // A stale diff is refused by the main process and the panel reloads.
+  await t.dispatch('diff:0');await settle();
+  stale=true;
+  const mark=t.calls.length;
+  await assert.rejects(t.dispatch('discard:0'),/差异已变化/);
+  await settle();
+  assert.deepEqual(t.ops().slice(mark),['discard','status','diff']);
 });

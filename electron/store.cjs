@@ -44,6 +44,8 @@ class Store {
     this.db.prepare('INSERT OR REPLACE INTO worktrees VALUES (?,?,?)').run(dir, base, origin);
   }
   tree(dir) { return this.db.prepare('SELECT base,origin FROM worktrees WHERE path=?').get(dir); }
+  // The directory a stored session works in: checkpoints are tied to it.
+  session(id) { return this.db.prepare('SELECT project,base FROM sessions WHERE id=?').get(id); }
   users(dir) { return this.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE project=?').get(dir).n; }
   forget(dir) {
     this.db.exec('BEGIN');

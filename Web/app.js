@@ -551,10 +551,17 @@ async function refreshGit(s,force=false){
   const v=workspace(s);
   if(!v||v.refreshing&&!force)return;
   const token=Symbol();v.refreshing=token;
-  const oldGit=v.git,oldError=v.gitError;
+  const oldGit=v.git,oldError=v.gitError,oldScoped=JSON.stringify(v.scoped);
   try{
     const data=await request(s,'status');
     if(v.refreshing!==token)return;
+    // A checkpoint scope lists what differs between that checkpoint and the files on disk.
+    // Git status cannot tell (a file may be modified before and after), so it is asked each time.
+    if(v.scope&&v.tab==='review'&&layout.inspector){
+      const scoped=await request(s,'checkpointFiles',{session:s.id,seq:v.scope.seq}).catch(error=>({error:message(error)}));
+      if(v.refreshing!==token)return;
+      v.scoped={...scoped,session:s.id};
+    }
     v.git=data;v.gitError='';
   }catch(error){
     if(v.refreshing!==token)return;
@@ -566,7 +573,7 @@ async function refreshGit(s,force=false){
     if(workspace(active())!==v)return;
     status();tabs(v);
     if(v.tab!=='review'||!layout.inspector||!$('panel').isConnected)return;
-    const changed=JSON.stringify(oldGit)!==JSON.stringify(v.git)||oldError!==v.gitError;
+    const changed=JSON.stringify(oldGit)!==JSON.stringify(v.git)||oldError!==v.gitError||!!v.scope&&oldScoped!==JSON.stringify(v.scoped);
     if(force||changed||!$('diff')){
       const focused=document.activeElement?.id==='commit';
       if(focused&&!force)return;
@@ -574,15 +581,50 @@ async function refreshGit(s,force=false){
     }else if(v.pick)showDiff(active(),true);
   }
 }
+const reasons={prompt:'提交提示时',resume:'继续运行时',manual:'手动创建',restore:'恢复前自动保存',discard:'丢弃差异块前自动保存'};
+const pad=n=>String(n).padStart(2,'0');
+function stamp(ms){
+  const d=new Date(ms);
+  return pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+}
+// Scope of the review panel: the working tree as Git sees it, or everything that
+// changed since a checkpoint (seq 0 = the latest one, i.e. the last turn).
+function scopeBar(v){
+  const seg=(act,label,on,title)=>`<button class="seg ${on?'cur':''}" data-act="${act}" title="${title}">${label}</button>`;
+  return `<div class="scope row">${seg('scope:work','工作区',!v.scope,'未暂存与已暂存的更改')}
+    ${seg('scope:last','上一轮',v.scope&&!v.scope.seq,'自上个检查点以来的改动')}
+    ${seg('timeline',v.scope?.seq?'检查点 #'+v.scope.seq:'指定检查点…',!!v.scope?.seq,'自某个检查点以来的改动')}
+    <span class="grow"></span>${ib('checkpoint','pin','创建检查点')}${ib('timeline','history','检查点时间线与恢复')}</div>`;
+}
 function review(s){
   const v=workspace(s),git=v.git;
   const panel=$('panel');
   if(!git){panel.innerHTML=empty(v.gitError||'无法读取仓库','branch',btn('refresh','重试','refresh','linebtn'));return}
+  const refresh=`<div class="tools row">${ic('branch')}<span class="clip grow" title="${esc(git.branch)}">${esc(git.branch)}</span>${ib('refresh','refresh','刷新 Git 状态')}</div>`+scopeBar(v);
+  if(v.scope){
+    // Read-only: no staging, no commit. Inline comments still go to the terminal.
+    const data=v.scoped?.session===s.id?v.scoped:null;
+    if(!data||data.error){
+      v.list=[];v.pick=null;
+      panel.innerHTML=refresh+empty(data?data.error:'正在比较检查点…','history',btn('checkpoint','创建检查点','pin','linebtn'));return
+    }
+    v.list=data.files.map(f=>({...f,scope:true}));
+    v.pick=v.list.find(f=>f.path===v.pick?.path)||v.list[0];
+    const label=`<div class="groupLabel">自检查点 #${data.seq}（${stamp(data.time)} · ${reasons[data.reason]||''}）以来 · ${v.list.length}</div>`+
+      (data.skipped?`<div class="groupLabel">另有 ${data.skipped} 个过大或属于嵌套仓库的未跟踪文件不在比较范围内</div>`:'');
+    if(!v.list.length){panel.innerHTML=refresh+label+empty('自此检查点以来没有文件改动','tick');return}
+    panel.innerHTML=refresh+`<div class="files scroll">${label}${v.list.map((f,i)=>`<button class="file ${v.pick===f?'selected':''}" data-act="diff:${i}" title="${esc(f.path)}">
+      ${ic('file')}<span class="clip grow">${esc(f.path)}</span><span class="mono ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span></button>`).join('')}</div>
+    <div class="bar row"><span class="clip grow" title="${esc(v.pick.path)}">${esc(basename(v.pick.path))}</span>
+      ${v.pick.kind!=='D'?ib('editDiff','file','在编辑器中打开'):''}${btn('restoreAsk:'+data.seq,'恢复到此检查点…','undo','linebtn')}</div>
+    <div class="lines scroll grow" id="diff"></div>`;
+    showDiff(s);
+    return;
+  }
   const files=git.files;
   const groups=[false,true].map(flag=>files.filter(f=>flag?f.staged:f.unstaged).map(f=>({...f,group:flag})));
   v.list=groups.flat();
   v.pick=v.list.find(f=>f.path===v.pick?.path&&f.group===v.pick.group)||v.list.find(f=>f.path===v.pick?.path)||v.list[0];
-  const refresh=`<div class="tools row">${ic('branch')}<span class="clip grow" title="${esc(git.branch)}">${esc(git.branch)}</span>${ib('refresh','refresh','刷新 Git 状态')}</div>`;
   if(!files.length){panel.innerHTML=refresh+empty('工作区没有更改','tick');return}
   const list=groups.map((group,i)=>group.length?
     `<div class="groupLabel">${i?'已暂存':'未暂存'} · ${group.length}</div>`+
@@ -606,7 +648,8 @@ async function showDiff(s,soft=false){
   let diff,detail={};
   try{
     // Electron answers {text,version,hunks}; the Swift host answers with plain text and gets no hunk buttons.
-    const data=await request(s,'diff',{path:f.path,staged:f.group,detail:true});
+    const data=f.scope?await request(s,'checkpointDiff',{session:s.id,seq:v.scope?.seq,path:f.path}):
+      await request(s,'diff',{path:f.path,staged:f.group,detail:true});
     if(typeof data==='string')diff=data;else{detail=data;diff=data.text}
   }catch(error){diff=message(error)}
   if(!panel.isConnected||v.pick!==f||soft&&v.lastDiff===diff&&v.diffVersion===detail.version)return;
@@ -622,7 +665,10 @@ async function showDiff(s,soft=false){
     const match=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
     if(match){
       from=Number(match[1]);to=Number(match[2]);cls='hunk';
-      if(detail.hunks)ref=btn('hunk:'+hunk++,f.group?'取消暂存此块':'暂存此块',f.group?'minus':'plus','hunkBtn');
+      // Discarding reverts the hunk on disk: unstaged, tracked files only.
+      if(detail.hunks&&!f.scope)ref=btn('hunk:'+hunk,f.group?'取消暂存此块':'暂存此块',f.group?'minus':'plus','hunkBtn')+
+        (f.group||f.kind==='?'?'':btn('discard:'+hunk,'丢弃此块','undo','hunkBtn danger'));
+      hunk++;
     }
     else if((from||to)&&['+','-',' '].includes(line[0])){
       if(line[0]==='+'){cls='add';num=to++}
@@ -640,26 +686,82 @@ async function showDiff(s,soft=false){
 }
 async function mutateGit(s,op,hunk){
   const v=workspace(s);
-  if(v.busy||!v.pick)return;
+  if(v.busy||!v.pick||v.scope)return;
   // A hunk is named by position plus the digest of the diff on screen. The main
   // process rebuilds the patch and refuses when that digest no longer matches.
   const args=op==='commit'?{message:v.commit.trim(),stagedVersion:v.git.stagedVersion}:
-    op==='hunk'?{path:v.pick.path,staged:v.pick.group,hunk,version:v.diffVersion}:{path:v.pick.path};
-  if(op==='hunk'){
+    op==='hunk'?{path:v.pick.path,staged:v.pick.group,hunk,version:v.diffVersion}:
+    op==='discard'?{path:v.pick.path,hunk,version:v.diffVersion,session:s.id}:{path:v.pick.path};
+  if(op==='hunk'||op==='discard'){
     if(!args.version||!Number.isInteger(hunk))return;
+    if(op==='discard'&&(v.pick.group||v.pick.kind==='?'||!confirm('丢弃此差异块？\n\n'+v.pick.path+' 中这一块未暂存的修改将从工作区撤销。\n丢弃前会自动创建检查点，可在检查点时间线中恢复。')))return;
   }else if(op==='commit'){
     if(!args.message)return notify('请填写提交信息');
     if(!confirm('提交下列已暂存文件？\n\n'+v.git.files.filter(f=>f.staged).map(f=>f.path).join('\n')+'\n\n'+args.message))return;
   }else op=v.pick.group?'unstage':'stage';
   v.busy=true;
   try{
-    await request(s,op,args);
+    const result=await request(s,op,args);
     if(op==='commit'){v.commit='';notify('已提交至本地仓库')}
+    if(op==='discard')notify('已丢弃此差异块。丢弃前的状态保存在检查点 #'+result.checkpoint);
     if(op==='stage')v.pick.group=true;
     if(op==='unstage')v.pick.group=false;
   }finally{
     v.busy=false;
     refreshGit(s,true);
+  }
+}
+// ---- Checkpoints -------------------------------------------------------------
+async function checkpoint(s){
+  const v=workspace(s);
+  const made=await request(s,'checkpoint',{session:s.id});
+  notify((made.created?'已创建检查点 #'+made.seq:'文件与检查点 #'+made.seq+' 相同，未重复创建')+
+    (made.skipped?'。'+made.skipped+' 个过大或属于嵌套仓库的未跟踪文件未纳入':''));
+  if(workspace(active())===v&&v.tab==='review'&&layout.inspector)refreshGit(s,true);
+}
+async function timeline(s){
+  const data=await request(s,'checkpoints',{session:s.id});
+  if(active()!==s)return;
+  const rows=data.list.map(item=>`<div class="cp row"><div class="col grow"><strong>#${item.seq} · ${reasons[item.reason]||''}</strong>
+    <span class="tiny dim">${stamp(item.time)} · ${item.changed==null?'改动数未知':item.changed?'相对当前有 '+item.changed+' 个文件不同':'与当前文件一致'}${item.skipped?' · '+item.skipped+' 个文件未纳入':''}</span></div>
+    ${btn('scope:'+item.seq,'查看差异','diff','linebtn')}${item.changed===0?'':btn('restoreAsk:'+item.seq,'恢复…','undo','linebtn')}</div>`).join('');
+  show('检查点时间线',`<p class="tiny dim">检查点保存此会话工作目录的完整文件状态（不含被 .gitignore 忽略的文件），存放在隐藏引用下，不进入分支历史。助手会话在提交提示时自动创建，每个会话保留最近 50 个。</p>
+    ${data.note?'<p class="tiny dim">'+esc(data.note)+'</p>':''}
+    <div class="cps scroll">${rows||smallNotice('此会话还没有检查点')}</div>
+    <div class="row footer">${btn('dismiss','关闭')}${btn('checkpoint','创建检查点','pin','primary')}</div>`);
+}
+// Restoring rewrites and deletes files, so the exact plan is shown first. The
+// main process recomputes it and refuses when it no longer matches `version`.
+async function restoreAsk(s,seq){
+  const plan=await request(s,'checkpointPlan',{session:s.id,seq});
+  if(active()!==s)return;
+  if(!plan.rewrite.length&&!plan.create.length&&!plan.remove.length&&!plan.fresh.length)
+    return notify('当前文件与检查点 #'+seq+' 一致，无需恢复');
+  form={restore:{session:s.id,seq,version:plan.version,fresh:plan.fresh.length}};
+  const names=(title,list,cls='')=>list.length?`<div class="groupLabel ${cls}">${title} · ${list.length}</div><div class="planList selectable">${
+    list.slice(0,8).map(file=>'<div class="clip" title="'+esc(file)+'">'+esc(file)+'</div>').join('')}${list.length>8?'<div class="dim">… 以及另外 '+(list.length-8)+' 个</div>':''}</div>`:'';
+  show('恢复文件到检查点 #'+seq,`<p class="tiny">将改写 <b>${plan.rewrite.length}</b> 个文件，重新创建 <b>${plan.create.length}</b> 个，删除 <b>${plan.remove.length+plan.fresh.length}</b> 个。</p>
+    <p class="tiny dim">只恢复文件：不改动 HEAD、分支和暂存区，不删除对话，不触碰被 .gitignore 忽略的文件。恢复前会自动创建一个检查点，之后可在时间线中恢复它来撤销。</p>
+    ${names('将改写',plan.rewrite)}${names('将重新创建',plan.create)}${names('将删除（已被 Git 跟踪）',plan.remove,'red')}
+    ${names('将删除：检查点之后新增的未跟踪文件',plan.fresh,'red')}
+    ${plan.fresh.length?`<label class="row tiny check"><input type="checkbox" id="dropFresh" checked>删除这 ${plan.fresh.length} 个新增的未跟踪文件（取消勾选则保留）</label>`:''}
+    ${plan.skipped?`<p class="tiny dim">${plan.skipped} 个过大或属于嵌套仓库的未跟踪文件不在检查点范围内，不会被改动。</p>`:''}
+    <div class="row footer">${btn('dismiss','取消')}${btn('restore','恢复文件','undo','primary danger')}</div>`);
+}
+async function restore(s){
+  const v=workspace(s),target=form.restore;
+  if(!target||target.session!==s.id||v.busy)return;
+  form={};
+  const keepFresh=target.fresh>0&&$('dropFresh').checked===false;
+  v.busy=true;
+  try{
+    const done=await request(s,'checkpointRestore',{session:s.id,seq:target.seq,version:target.version,keepFresh});
+    notify('已恢复到检查点 #'+done.seq+'：改写 '+done.rewritten+'、重新创建 '+done.created+'、删除 '+done.removed+' 个文件'+
+      (done.kept?'，保留 '+done.kept+' 个新增文件':'')+'。如需撤销，在时间线恢复检查点 #'+done.undo);
+  }finally{
+    v.busy=false;
+    v.tree=new Map();v.loading=new Set();
+    if(workspace(active())===v){if(v.tab==='review')refreshGit(s,true);else if(v.tab==='file')inspector()}
   }
 }
 
@@ -678,7 +780,7 @@ function results(){
     [s.title,s.agent,s.project,s.base].some(text=>text.toLowerCase().includes(q)));
   const ops=split?[['newPair','新建并排 Shell','terminal']]:
     [['new','新建会话','plus'],['open','打开项目','folderPlus'],['file','浏览文件','folder'],
-     ['review','审阅更改','diff'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['help','使用指南','keyboard']];
+     ['review','审阅更改','diff'],['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['help','使用指南','keyboard']];
   $('results').innerHTML=choices.map(s=>btn((split?'pair:':'select:')+s.id,logo(agents.indexOf(s.agent))+
     `<span class="clip grow">${esc(s.title)}<small>${esc(basename(s.base))} · ${agentNames[agents.indexOf(s.agent)]}</small></span>
       ${phase(s).html}`,'','item')).join('')+
@@ -688,7 +790,7 @@ function help(){
   show('使用指南',`<p class="dim">选择项目并启动本机 Shell 或已安装的 Agent CLI。终端直接接收输入，会话切换不会中断命令。</p>
     <p class="dim">退出应用后，终端可在后台继续运行。再次点击已有会话可重连，若进程已结束则重新启动。右键点击侧栏的会话可以停止并移除进程，磁盘上的文件会保留。移除工作树会话时会显示未提交的更改和未保存到分支的提交，只有干净的工作树才能一并删除。右键点击项目或在搜索中选择「管理工作树」可查看全部工作树。</p>
     ${[['⌘ O','打开项目'],['⌘ N','新建会话'],['⌘ K','搜索与命令'],['⌘ B / ⌘ J','项目侧栏 / 工作面板'],['⌘ D','分屏 / 退出分屏'],['⌘ F','终端内查找'],['⌘ S','保存当前文件']].map(([k,t])=>'<div class="row item">'+t+'<kbd class="end">'+k+'</kbd></div>').join('')}
-    <p class="dim tiny">审阅面板可按文件或按差异块暂存与取消暂存。在 Agent 终端中，可通过审阅面板的行号按钮添加评论。评论只会填入输入区，请检查后再回车。</p>`);
+    <p class="dim tiny">审阅面板可按文件或按差异块暂存与取消暂存，也可丢弃未暂存的差异块。范围可切换为「上一轮」或某个检查点以来的改动。检查点时间线可把文件恢复到某个检查点，恢复和丢弃前都会先自动保存一个检查点。在 Agent 终端中，可通过审阅面板的行号按钮添加评论。评论只会填入输入区，请检查后再回车。</p>`);
 }
 async function dispatch(action,button){
   if(!ready)return;
@@ -771,7 +873,18 @@ async function dispatch(action,button){
     }
     case 'editDiff':return readFile(s,v.pick.path);
     case 'stage':case 'commit':return mutateGit(s,key);
-    case 'hunk':return mutateGit(s,key,i);
+    case 'hunk':case 'discard':return mutateGit(s,key,i);
+    case 'scope':
+      if(!s)return notify('请先选择会话');
+      v.scope=arg==='work'?null:{seq:arg==='last'?0:i};
+      v.scoped=null;v.lastDiff=null;
+      if(v.tab!=='review'||!layout.inspector)return changeTab('review');
+      if(v.scope)review(s);
+      return refreshGit(s,true);
+    case 'checkpoint':if(s)return checkpoint(s);return notify('请先选择会话');
+    case 'timeline':if(s)return timeline(s);return notify('请先选择会话');
+    case 'restoreAsk':if(s&&Number.isInteger(i))return restoreAsk(s,i);return;
+    case 'restore':if(s)return restore(s);return;
     case 'trees':return manageTrees(projects[i]);
     case 'treeKeep':{
       const target=form;

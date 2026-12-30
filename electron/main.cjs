@@ -8,6 +8,7 @@ const {Store} = require('./store.cjs');
 const {Sessions} = require('./sessions.cjs');
 const {workspace} = require('./workspace.cjs');
 const {Watcher} = require('./status.cjs');
+const {Auto} = require('./checkpoints.cjs');
 
 const mac = process.platform==='darwin';
 const smoke = !app.isPackaged && process.argv.includes('--smoke-test');
@@ -17,7 +18,7 @@ const home = smoke ? fs.mkdtempSync(path.join(os.tmpdir(),'agentterm-ci-')) :
 app.setName('AgentTerm');
 app.setPath('userData',home);
 
-let win, store, sessions, watcher, closing=false, disk=Promise.resolve();
+let win, store, sessions, watcher, auto, closing=false, disk=Promise.resolve();
 function valid(event) {
   return win && !win.isDestroyed() && event.sender===win.webContents &&
     event.senderFrame===win.webContents.mainFrame && event.senderFrame.url===pathToFileURL(index).href;
@@ -52,8 +53,26 @@ function alert({id,kind,count}) {
   });
   note.show();
 }
+// Every disk and Git operation runs in this one queue, whether the window or an
+// assistant's status change asked for it.
+function queued(op,args) {
+  const job=disk.then(async()=>{
+    const root=store.directory(args.project);
+    const result=await workspace(root,path.join(home,'Worktrees'),op,args,store);
+    return op==='worktree' ? store.authorize(result) : result;
+  });
+  disk=job.catch(()=>{});
+  return job;
+}
 function watch() {
-  watcher=new Watcher(store.secret,{alert,focused:()=>!!win && !win.isDestroyed() && win.isVisible() && win.isFocused(),
+  // A submitted prompt checkpoints the session's directory. The watcher only
+  // schedules it: the work happens later in the disk queue, and a failure (not
+  // a repository, too large, directory gone) is silent.
+  auto=new Auto((id,reason)=>{
+    const project=store.session(id)?.project;
+    return project ? queued('checkpoint',{project,session:id,reason}) : null;
+  });
+  watcher=new Watcher(store.secret,{alert,turn:(id,reason)=>auto.note(id,reason),focused:()=>!!win && !win.isDestroyed() && win.isVisible() && win.isFocused(),
     emit:(id,status)=>{ if (win && !win.isDestroyed()) win.webContents.send('status',id,status); }});
 }
 
@@ -69,7 +88,13 @@ function installIPC() {
         return saved;
       }
       case 'view': return watcher.view(args.ids);
-      case 'store': return store.store(args.state);
+      case 'store': {
+        // Sessions that disappear from the stored list lose their checkpoint refs.
+        const before=store.load().sessions, result=store.store(args.state);
+        for (const old of before) if (!args.state.sessions.some(s=>s?.id===old.id))
+          queued('checkpointClear',{project:old.base,session:old.id}).catch(()=>{});
+        return result;
+      }
       case 'start': case 'input': case 'resize': case 'terminate':
         if (op==='start') { store.directory(args.project); watcher.watch(args.id); }
         return sessions.call(op,args,(token,packet)=>{
@@ -77,15 +102,12 @@ function installIPC() {
         });
       case 'list': case 'read': case 'save': case 'status': case 'stage':
       case 'unstage': case 'diff': case 'commit': case 'worktree': case 'hunk':
-      case 'trees': case 'treeStatus': case 'treeBranch': case 'treeRemove': {
-        const job=disk.then(async()=>{
-          const root=store.directory(args.project);
-          const result=await workspace(root,path.join(home,'Worktrees'),op,args,store);
-          return op==='worktree' ? store.authorize(result) : result;
-        });
-        disk=job.catch(()=>{});
-        return job;
-      }
+      case 'trees': case 'treeStatus': case 'treeBranch': case 'treeRemove':
+      case 'discard': case 'checkpoints': case 'checkpointFiles': case 'checkpointDiff':
+      case 'checkpointPlan': case 'checkpointRestore': case 'checkpointClear':
+        return queued(op,args);
+      // The window can only ask for a manual checkpoint; other reasons come from the main process.
+      case 'checkpoint': return queued(op,{...args,reason:'manual'});
       default: throw Error('不支持的操作。');
     }
   });
@@ -163,6 +185,7 @@ else {
         checking=false;return;
       }
       closing=true;
+      auto.close();
       await disk;
       sessions.detach();
       watcher.close();
