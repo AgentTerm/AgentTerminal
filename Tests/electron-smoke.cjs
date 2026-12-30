@@ -121,6 +121,7 @@ async function run(win,store,sessions) {
     await sessions.call('terminate',{id});
   }
   await require('./electron-terminal.cjs').run(win,store,sessions,project);
+  await require('./electron-blocks.cjs').run(win,store,sessions,project);
   await require('./electron-editor.cjs').run(win,store,sessions);
 }
 module.exports={run};

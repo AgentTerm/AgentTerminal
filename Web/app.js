@@ -126,7 +126,9 @@ const sortNames={manual:'手动排序',recent:'最近活动',state:'状态优先
 const label=p=>names.get(p)||basename(p);
 const alive=id=>live(id)||!running.has(id)&&states.has(id);
 // The directory the path bar follows. Switch this to the terminal's reported directory once one exists.
-const cwd=s=>s?.project||'';
+// The path bar follows the directory a shell reported (OSC 7) while it stays inside the project;
+// anything outside falls back to the project, which is the only tree 'reveal' may open.
+const cwd=s=>{const root=s?.project||'',at=s&&running.get(s.id)?.cwd;return at&&live(s.id)&&(at===root||at.startsWith(root+'/'))?at:root};
 const finder=/Win|Linux/.test(window.navigator?.platform||'')?'文件管理器':'访达';
 function span(ms){
   const m=Math.floor(Math.max(0,ms)/60000),h=Math.floor(m/60),d=Math.floor(h/24);
@@ -319,6 +321,12 @@ function sizes(){
     if(item?.host.clientWidth&&live(id))item.term?.fit();
   }));
 }
+// The directory a shell reported (OSC 7), relative to the project when inside it. Untrusted text: always escaped.
+function place(s,cwd){
+  if(cwd===s.project||cwd.startsWith(s.project+'/'))return basename(s.project)+cwd.slice(s.project.length);
+  const parts=cwd.split('/');
+  return parts.length>3?'…/'+parts.slice(-2).join('/'):cwd;
+}
 function heading(s){
   const item=running.get(s?.id);
   if(!item)return;
@@ -326,6 +334,7 @@ function heading(s){
   item.el.classList.toggle('focused',current===s.id);
   item.head.innerHTML=`<button class="sessionTitle grow" data-act="rename:${s.id}" title="重命名会话">
     ${logo(agents.indexOf(s.agent))}<strong class="clip">${esc(s.title)}</strong></button>
+    ${item.cwd&&liveNow?`<span class="cwd clip" title="当前目录：${esc(item.cwd)}">${esc(place(s,item.cwd))}</span>`:''}
     <span class="tag state s-${state.key}" title="${esc(tip(state))}">${ic(state.icon)}${state.label}</span>
     ${liveNow?'':ib('restart:'+s.id,'refresh','重新启动会话')}
     ${ib('new:'+projects.indexOf(s.base),'plus','新建会话')}
@@ -352,8 +361,25 @@ function start(s){
     heading(s);sidebar();status();toolbar();
     if(current===id&&layout.inspector)refreshGit(s);
   }
-  try{item.term=window.mountTerminal(item.host,s,exited)}
+  // Shell sessions report their directory and offer the output of a command block to an assistant.
+  const hooks={cwd(path){if(running.get(id)===item&&typeof path==='string'){item.cwd=path;heading(s);if(current===id)status()}},send:text=>share(text)};
+  try{item.term=window.mountTerminal(item.host,s,exited,hooks)}
   catch(e){exited(1);item.host.innerHTML=empty(message(e),'alert')}
+}
+// Block output becomes a draft in an assistant's input. It is never submitted for the user.
+function share(text,id){
+  const list=sessions.filter(o=>o.agent!=='shell'&&live(o.id)&&running.get(o.id).term);
+  const target=id?list.find(o=>o.id===id):list.length===1?list[0]:list.find(o=>o.id===current||o.id===pair);
+  if(typeof text!=='string'||!text)return;
+  if(!list.length)return notify('没有正在运行的助手会话。请先打开一个助手会话，再发送输出。');
+  if(!target){
+    form.share=text;
+    return show('发送到哪个助手会话？','<p class="tiny dim">输出会填入所选会话的输入区，不会自动回车。</p>'+
+      list.map(o=>btn('share:'+o.id,esc(o.title),'chat','item')).join(''));
+  }
+  if(target.id!==current&&target.id!==pair)select(target.id);
+  running.get(target.id).term.write(text,true);
+  notify('已填入「'+target.title+'」的输入区，检查后按回车发送');
 }
 function display(){
   toolbar();welcome();sizes();
@@ -1484,6 +1510,7 @@ async function dispatch(action,button){
     case 'create':return launch();
     case 'select':return select(arg);
     case 'next':return next();
+    case 'share':{const text=form.share;form.share='';return share(text,arg);}
     case 'close':if(arg||current)return remove(arg||current);return;
     case 'restart':
       if(!live(arg)){dispose(arg);display()}return;

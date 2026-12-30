@@ -119,8 +119,27 @@ main{display:flex;flex:1;min-height:0;overflow:hidden}
 .heading .tag{font-size:11px;border-radius:12px;padding:2px 7px;background:#282b31;color:#adb3bf}
 .heading .tag.live{background:#20342f;color:var(--mint)}
 .pair .focused .heading{box-shadow:inset 0 -2px #58b9a4}
-.term{position:relative;min-height:0;margin:12px 8px 10px 14px;overflow:hidden}
-.term .xterm{height:100%}
+.term{position:relative;min-height:0;margin:12px 8px 10px 4px;overflow:hidden}
+.term .xterm{height:100%;padding-left:10px;box-sizing:border-box}
+/* Command blocks of shell sessions: a status bar in the gutter, a tint on the selected block and its tools. */
+.blocks{position:absolute;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+.blocks[hidden],.blockTint[hidden],.blockBar[hidden],.blockTools[hidden]{display:none}
+.blockBar{position:absolute;left:2px;width:3px;border-radius:2px;background:#6b7180;box-shadow:inset 0 2px #111215,inset 0 -2px #111215}
+.blockBar.ok{background:#3f9c84}
+.blockBar.fail{background:var(--red)}
+.blockBar.run{background:#7db4ff;animation:pulse 1.1s ease-in-out infinite}
+.blockBar.current{left:1px;width:5px}
+.blockTint{position:absolute;left:0;right:0;background:#7db4ff14;box-shadow:inset 0 1px #7db4ff40,inset 0 -1px #7db4ff40}
+.blockTools{position:absolute;right:14px;z-index:7;display:flex;align-items:center;gap:2px;padding:2px 3px 2px 8px;
+  background:#202328f2;border:1px solid #444854;border-radius:7px;box-shadow:0 4px 16px #0006;font-size:11.5px;white-space:nowrap}
+.blockInfo{margin-right:6px;color:#aab0bf;font-variant-numeric:tabular-nums}
+.blockInfo.ok{color:var(--mint)}
+.blockInfo.fail{color:var(--red)}
+.blockInfo.run{color:#a1c9ff}
+.blockAct{height:22px;padding:0 7px;border-radius:5px;font-size:11.5px;color:#d5d8e0}
+.blockAct:disabled{opacity:.4}
+.heading .cwd{flex:0 1 auto;min-width:0;max-width:38%;font-size:11.5px;color:#8b90a0;font-family:Menlo,"SF Mono",monospace}
+@media(prefers-reduced-motion:reduce){.blockBar.run{animation:none}}
 #tabs{padding:0 10px;gap:4px}
 .tab{height:100%;color:#a9adba;padding:0 7px;gap:6px;border-radius:0;position:relative;font-weight:500}
 .tab.cur{color:var(--mint)}

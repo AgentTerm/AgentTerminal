@@ -30,3 +30,6 @@ DerivedData/
 
 # Agent worktrees and local tool state
 .claude/
+
+# zsh may write its completion cache next to the shell integration shims
+electron/shell/zsh/.zcompdump*

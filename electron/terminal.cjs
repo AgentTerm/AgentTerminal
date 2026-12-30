@@ -12,7 +12,8 @@ function size({cols, rows}) {
 function environment(link) {
   const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'AgentTerm', AGENTTERM: '1' };
   for (const key of ['ELECTRON_RUN_AS_NODE','NODE_CHANNEL_FD','TMUX','TMUX_PANE','TERM_SESSION_ID','COLUMNS','LINES',
-    'AGENTTERM_STATUS_SOCKET','AGENTTERM_STATUS_KEY']) delete env[key];
+    'AGENTTERM_STATUS_SOCKET','AGENTTERM_STATUS_KEY','AGENTTERM_SHELL_NONCE','AGENTTERM_SHELL_LOGIN',
+    'AGENTTERM_USER_ZDOTDIR']) delete env[key];
   // Only this session's hooks can report its state: the socket and key never leave this PTY's environment.
   if (link) { env.AGENTTERM_STATUS_SOCKET = link.endpoint; env.AGENTTERM_STATUS_KEY = link.key; }
   if (!windows) {
@@ -30,6 +31,32 @@ function environment(link) {
     env.LANG ||= 'en_US.UTF-8';
   }
   return env;
+}
+
+// Command markers for plain shell sessions (OSC 133, OSC 633;E and OSC 7). The scripts ship
+// with the app and are loaded through the environment and arguments of this one process:
+// no startup file of the user is created or changed. zsh reads our ZDOTDIR, whose files hand
+// over to the user's own in the normal order; bash reads ours with --rcfile, which then reads
+// the login files itself. AGENTTERM_SHELL_INTEGRATION=0 turns all of this off.
+const scripts = path.join(__dirname,'shell');
+function integrate(file,env,nonce) {
+  const plain = ['-l','-i'], name = path.basename(file);
+  if (windows || typeof nonce!=='string' || !/^[a-f0-9]{16,64}$/.test(nonce)) return plain;
+  if (/^(0|off|false|no)$/i.test(env.AGENTTERM_SHELL_INTEGRATION || '')) return plain;
+  const readable = item=>{ try { fs.accessSync(path.join(scripts,item),fs.constants.R_OK); return true; } catch { return false; } };
+  if (name==='zsh' && ['agentterm.zsh','zsh/.zshenv','zsh/.zprofile','zsh/.zshrc','zsh/.zlogin'].every(readable)) {
+    const own = path.join(scripts,'zsh');
+    if (env.ZDOTDIR!=null && path.resolve(env.ZDOTDIR)!==own) env.AGENTTERM_USER_ZDOTDIR = env.ZDOTDIR;
+    env.ZDOTDIR = own;
+    env.AGENTTERM_SHELL_NONCE = nonce;
+    return plain;
+  }
+  if (name==='bash' && readable('agentterm.bash')) {
+    env.AGENTTERM_SHELL_NONCE = nonce;
+    env.AGENTTERM_SHELL_LOGIN = '1';
+    return ['--rcfile',path.join(scripts,'agentterm.bash'),'-i'];
+  }
+  return plain;
 }
 
 // Session-scoped status reporting. Everything is passed on the command line or
@@ -78,11 +105,12 @@ function reporting(agent,file,options) {
 // and installs from before the rename only provide `cursor-agent`.
 const commands = {claude:['claude'], codex:['codex'], gemini:['gemini'], grok:['grok','cursor-agent']};
 
-function launch({agent, project, cols, rows}, link) {
+// `marks` is the per-session secret that lets a shell session report its command lines.
+function launch({agent, project, cols, rows}, link, marks) {
   if (agent !== 'shell' && !Object.hasOwn(commands, agent)) throw Error('不支持的终端类型。');
   const env = environment(link);
   const shell = windows ? 'powershell.exe' : process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash';
-  let file = shell, args = windows ? ['-NoLogo'] : ['-l','-i'];
+  let file = shell, args = windows ? ['-NoLogo'] : integrate(shell,env,agent==='shell' ? marks : undefined);
   if (agent !== 'shell') {
     if (windows) {
       args = ['-NoLogo','-NoProfile','-Command',commands[agent][0]];
@@ -137,4 +165,4 @@ function stop(terminal,done) {
     done();
   },450);
 }
-module.exports = { commands, launch, reporting, size, stop };
+module.exports = { commands, integrate, launch, reporting, size, stop };

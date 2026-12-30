@@ -2,6 +2,7 @@
 const { Terminal } = require('@xterm/headless');
 const { SerializeAddon } = require('@xterm/addon-serialize');
 const { Unicode11Addon } = require('@xterm/addon-unicode11');
+const { follow } = require('./blocks.cjs');
 
 // Private modes that xterm.js applies but the serialize add-on does not restore.
 const extra = new Set([12,1006,1016,2031,9001]);
@@ -15,7 +16,7 @@ function mirror(cols,rows,scrollback=5000,limit=4194304) {
   term.loadAddon(serializer);
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = '11';
-  let modes = new Set(), style = 0, graphics = false, backlog = 0;
+  let modes = new Set(), style = 0, graphics = false, backlog = 0, blocks = null, first = 0;
   const each = (params,apply)=>{ for (const p of params) apply(Array.isArray(p) ? p[0] : p); };
   // Observers return false so the built-in handlers still run.
   term.parser.registerCsiHandler({prefix:'?',final:'h'},params=>{
@@ -38,6 +39,8 @@ function mirror(cols,rows,scrollback=5000,limit=4194304) {
       if (text.length <= limit || !lines) break;
       lines >>= 1;
     }
+    // The first buffer line the snapshot contains. Command blocks are sent relative to it.
+    first = Math.max(0,term.buffer.normal.length-lines-term.rows);
     // The add-on leaves the cursor's attributes set before drawing the alternate screen.
     text = text.replace('\x1b[?1049h\x1b[H','\x1b[0m\x1b[?1049h\x1b[H');
     // An empty row before a wrapped one: the add-on's erase starts one cell late and leaves a "-".
@@ -69,6 +72,10 @@ function mirror(cols,rows,scrollback=5000,limit=4194304) {
       for (let i=0;i<bytes.length;i+=size) parts.push(bytes.subarray(i,i+size).toString('base64'));
       return parts;
     },
+    // Follow the command markers of a shell session (see blocks.cjs).
+    track(options) { blocks ||= follow(term,options); },
+    // Command blocks as of the last snapshot, or null for sessions that are not followed.
+    marks() { return blocks ? blocks.marks(first) : null; },
     dispose() { term.dispose(); }
   };
 }

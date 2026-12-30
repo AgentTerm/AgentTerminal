@@ -1,5 +1,7 @@
 'use strict';
 const net = require('node:net');
+const os = require('node:os');
+const { randomBytes } = require('node:crypto');
 const { listen, send } = require('./protocol.cjs');
 const { launch, size, stop } = require('./terminal.cjs');
 const { monitor } = require('./status.cjs');
@@ -63,6 +65,9 @@ function broker(key,finish,side,limits={}) {
       try { parts=screen.snapshot(); }
       catch { send(socket,{error:'无法恢复之前的终端画面，新的输出不受影响。'}); }
       for (const replay of parts) send(socket,{replay});
+      // Command blocks belong to the snapshot: they follow it and precede anything newer.
+      const shell=parts.length ? screen.marks() : null;
+      if (shell) send(socket,{shell});
       for (const batch of pending) send(socket,{data:batch.toString('base64')});
       send(socket,{ready:true});
       throttle();
@@ -114,9 +119,13 @@ function broker(key,finish,side,limits={}) {
           if (terminal) restore(socket,msg);
           else {
             screen=mirror(...size(msg));
-            terminal=launch(msg,status.open(msg.agent));
+            // Only plain shells report command blocks. The nonce authenticates their command lines.
+            const marks=msg.agent==='shell' ? randomBytes(16).toString('hex') : undefined;
+            if (marks) screen.track({nonce:marks,host:os.hostname()});
+            terminal=launch(msg,status.open(msg.agent),marks);
             terminal.onData(output);
             terminal.onExit(({exitCode,signal})=>{ if (!stopping) end(signal ? 128+signal : exitCode); });
+            if (marks) send(active,{shell:screen.marks()});
             send(active,{ready:true});
           }
         } catch(error) { end(127,error.message); }
