@@ -31,6 +31,8 @@ class Store {
         created INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE IF NOT EXISTS project_meta (path TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0);
+      -- Projects whose language servers may run. A missing row means off.
+      CREATE TABLE IF NOT EXISTS language_projects (path TEXT PRIMARY KEY);
     `);
     this.db.prepare("INSERT OR IGNORE INTO settings VALUES ('secret', ?)").run(randomBytes(32).toString('hex'));
     this.secret = this.db.prepare("SELECT value FROM settings WHERE key='secret'").get().value;
@@ -64,6 +66,13 @@ class Store {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+  // Language servers read and may run a project's build configuration, so each project opts in.
+  serves(dir) { return !!this.db.prepare('SELECT 1 AS yes FROM language_projects WHERE path=?').get(dir); }
+  serve(dir, on) {
+    this.directory(dir);
+    this.db.prepare(on ? 'INSERT OR IGNORE INTO language_projects VALUES (?)' : 'DELETE FROM language_projects WHERE path=?').run(dir);
+    return !!on;
   }
   // Authorised directories that are still the directories that were authorised.
   roots() {

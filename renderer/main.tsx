@@ -13,11 +13,13 @@ declare global {
     desktop: {
       onMenu: (callback:(action:string)=>void)=>void;
       onStatus: (callback:(id:string, status:unknown)=>void)=>void;
+      onLanguage: (callback:(root:string)=>void)=>void;
       onPacket: (callback:(token:string, packet:unknown)=>Promise<void>)=>void;
       invoke: (op:string,args:object)=>Promise<unknown>;
     };
     agentTermReceive: (token:string, packet:unknown)=>Promise<void>;
     agentTermStatus?: (id:string, status:unknown)=>void;
+    agentTermLanguage?: (root:string)=>void;
     agentTermEditorLoading?: Promise<void>;
   }
 }
@@ -116,6 +118,7 @@ window.desktop.onMenu(action=>{
   window.dispatchEvent(new CustomEvent('menu',{detail:action}));
 });
 window.desktop.onStatus((id,status)=>window.agentTermStatus?.(id,status));
+window.desktop.onLanguage(root=>window.agentTermLanguage?.(root));
 window.desktop.onPacket(async (token,event)=>{ await window.agentTermReceive(token,event); });
 
 async function boot() {

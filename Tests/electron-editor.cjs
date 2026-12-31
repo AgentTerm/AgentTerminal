@@ -83,6 +83,8 @@ function fixture(root) {
   const write=(name,text)=>fs.writeFileSync(path.join(root,name),text);
   write('notes.txt','第一行：你好，世界\nsecond line\n');
   write('win.txt','alpha\r\nbeta 中文\r\ngamma\r\n');
+  write('sem.c','struct Point { int x; };\nstatic int add(int first, int second) { int total = first + second; return total; }\n'+
+    'int main(void) { struct Point origin = {1}; return add(origin.x, 2); }\n');
   write('long.txt',Array.from({length:400},(_,n)=>'line '+(n+1)).join('\n')+'\n');
   write('sem.ts',[
     "import { missing } from './not-here';",
@@ -449,6 +451,45 @@ async function run(win,store,sessions) {
     await delay(200);
     assert.equal(await js('window.__pwned'),undefined,'nothing from previews or colorize executed');
     console.log('PASS Markdown and SVG previews render without executing content');
+
+    // 13b. Semantic highlighting from a language server installed on this machine (clangd).
+    // Off until the project opts in; switching it off again stops the server.
+    const clangd=['/usr/bin/clangd','/opt/homebrew/bin/clangd','/usr/local/bin/clangd'].find(file=>fs.existsSync(file));
+    if (!clangd || process.platform==='win32') console.log('SKIP language server highlighting: clangd is not installed');
+    else {
+      const servers=()=>{ try { return execFileSync('/usr/bin/pgrep',['-P',String(process.pid),'-f','clangd'],{encoding:'utf8'}).trim().split('\n').filter(Boolean); } catch { return []; } };
+      await openFromTree('sem.c');
+      await waitFor(async()=>(await call('text','#langChip'))==='启用语义高亮','the offer to switch language services on');
+      await delay(500);
+      assert.deepEqual(servers(),[],'no server before the project opts in');
+      assert.equal(await paint('first'),await paint('total'),'grammar alone cannot tell a parameter from a local');
+      await click('#langChip [data-act="languageAsk"]');
+      await waitFor(()=>call('has','dialog[open] [data-act="languageOn"]'),'language services dialog');
+      assert.match(await call('text','dialog[open]'),/clangd[^]*已安装[^]*只为可信的项目启用/,'the dialog names the server and the risk');
+      await shot('7-language-dialog');
+      await click('dialog[open] [data-act="languageOn"]');
+      const served=await waitFor(async()=>{
+        const p={first:await paint('first'),total:await paint('total'),add:await paint('add'),chip:await call('text','#langChip')};
+        return p.first&&p.total&&p.first!==p.total&&p.chip==='语义 · clangd' ? p : null;
+      },'semantic tokens from clangd',40000);
+      assert.match(served.first,/italic/,'parameters are italic: '+served.first);
+      assert.notEqual(served.add,served.total,'function vs variable');
+      assert.equal(servers().length,1,'one clangd for the project');
+      // An edit is followed: the new parameter gets the parameter colour without reopening the file.
+      await focusEditor();
+      starts();
+      await delay(150);
+      await type('static int twice(int value) { return value * 2; }\n');
+      await waitFor(async()=>{ const value=await paint('value'); return value&&value===served.first; },'tokens follow an edit',30000);
+      await shot('8-language-semantic');
+      key('z',['meta']);
+      await click('#langChip [data-act="languageAsk"]');
+      await waitFor(()=>call('has','dialog[open] [data-act="languageOff"]'),'switch off offered');
+      await click('dialog[open] [data-act="languageOff"]');
+      await waitFor(async()=>!servers().length&&(await call('text','#langChip'))==='启用语义高亮','server stopped with the switch',15000);
+      for (let i=0;i<4&&(await tab('sem.c'))?.dirty;i++) { key('z',['meta']); await delay(200); }
+      console.log('PASS clangd semantic tokens after opt-in, followed an edit, and stopped with the switch');
+    }
 
     // 14. A file at the size limit.
     const started=Date.now();

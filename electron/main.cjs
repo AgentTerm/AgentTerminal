@@ -6,7 +6,9 @@ const os = require('node:os');
 const {pathToFileURL} = require('node:url');
 const {Store} = require('./store.cjs');
 const {Sessions} = require('./sessions.cjs');
-const {workspace} = require('./workspace.cjs');
+const {workspace, resolveFile} = require('./workspace.cjs');
+const {Languages} = require('./lsp.cjs');
+const {environment} = require('./terminal.cjs');
 const {Watcher} = require('./status.cjs');
 const {Auto} = require('./checkpoints.cjs');
 const {reveal} = require('./reveal.cjs');
@@ -24,6 +26,9 @@ let win, store, sessions, watcher, auto, closing=false, disk=Promise.resolve();
 // Branches, history and sync. Quick operations share the disk queue; network ones only lock their repository.
 const gitService=new GitService({directory:dir=>store.directory(dir),
   enqueue:work=>{const job=disk.then(work);disk=job.catch(()=>{});return job;}});
+// Semantic highlighting from language servers installed on this machine, per project and only after opt-in.
+const languages=new Languages({enabled:dir=>store.serves(dir),environment:()=>environment(),
+  changed:root=>{ if (win && !win.isDestroyed()) win.webContents.send('language',root); }});
 function valid(event) {
   return win && !win.isDestroyed() && event.sender===win.webContents &&
     event.senderFrame===win.webContents.mainFrame && event.senderFrame.url===pathToFileURL(index).href;
@@ -116,6 +121,20 @@ function installIPC() {
       case 'discard': case 'checkpoints': case 'checkpointFiles': case 'checkpointDiff':
       case 'checkpointPlan': case 'checkpointRestore': case 'checkpointClear':
         return queued(op,args);
+      case 'languageStatus': return languages.status(store.directory(args.project));
+      case 'languageEnable': {
+        const base=store.directory(args.project), on=store.serve(base,args.on===true);
+        if (!on) await languages.disable(base);
+        return languages.status(base);
+      }
+      // The file must be a regular file inside the authorised directory; the server only ever sees that path.
+      case 'languageTokens': case 'languageClose': {
+        const root=store.directory(args.project), base=store.directory(args.base || args.project);
+        const {file,stat}=await resolveFile(root,args.path,op==='languageClose');
+        if (op==='languageClose') return languages.close({root,file});
+        if (!stat?.isFile() || typeof args.language!=='string') throw Error('无效的文件。');
+        return languages.tokens({root,base,file,language:args.language,text:args.text});
+      }
       // The window can only ask for a manual checkpoint; other reasons come from the main process.
       case 'checkpoint': return queued(op,{...args,reason:'manual'});
       default:
@@ -205,6 +224,7 @@ else {
       closing=true;
       auto.close();
       gitService.close();
+      await Promise.race([languages.shutdown(),new Promise(done=>setTimeout(done,3000))]);
       await disk;
       sessions.detach();
       watcher.close();
