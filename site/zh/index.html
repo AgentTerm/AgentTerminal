@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentTerm — 给编程助手的终端工作台</title>
+<meta name="description" content="AgentTerm 是开源的 macOS 终端工作台。并排运行编程助手和 Shell，重连仍在运行的会话，在同一个窗口里编辑文件、审阅差异、管理 Git。Apache-2.0，目前是 0.2 预览版，需从源码构建。">
+<meta name="theme-color" content="#121317">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://yinghuiwang.github.io/AgentTerminal/zh/">
+<link rel="alternate" hreflang="en" href="https://yinghuiwang.github.io/AgentTerminal/">
+<link rel="alternate" hreflang="zh-Hans" href="https://yinghuiwang.github.io/AgentTerminal/zh/">
+<link rel="alternate" hreflang="x-default" href="https://yinghuiwang.github.io/AgentTerminal/">
+<link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AgentTerm">
+<meta property="og:title" content="AgentTerm — 给编程助手的终端工作台">
+<meta property="og:description" content="左边让助手改代码，右边跑测试，改完在同一个窗口里审阅和提交。开源，在本机运行，不需要账号。">
+<meta property="og:url" content="https://yinghuiwang.github.io/AgentTerminal/zh/">
+<meta property="og:image" content="https://yinghuiwang.github.io/AgentTerminal/assets/brand/social-card.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="AgentTerm — The terminal workbench for coding agents">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AgentTerm — 给编程助手的终端工作台">
+<meta name="twitter:description" content="左边让助手改代码，右边跑测试，改完在同一个窗口里审阅和提交。开源，在本机运行，不需要账号。">
+<meta name="twitter:image" content="https://yinghuiwang.github.io/AgentTerminal/assets/brand/social-card.png">
+<link rel="preload" href="../assets/fonts/space-grotesk-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="AgentTerm 首页"><img src="../assets/brand/logo-horizontal.svg" width="123" height="28" alt="AgentTerm"></a>
+    <nav class="nav" aria-label="页面章节">
+      <a href="#features">功能</a>
+      <a href="#principles">原则</a>
+      <a href="#start">开始使用</a>
+      <a href="#status">当前状态</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <div class="header-actions">
+      <a class="lang" href="../index.html" hreflang="en" lang="en">English</a>
+      <a class="btn btn--ghost btn--small" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">GitHub<span class="visually-hidden"> 仓库</span></a>
+      <details class="menu">
+        <summary><span class="visually-hidden">页面章节</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <nav aria-label="页面章节">
+          <a href="#features">功能</a>
+          <a href="#principles">原则</a>
+          <a href="#start">开始使用</a>
+          <a href="#status">当前状态</a>
+          <a href="#faq">常见问题</a>
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap">
+    <div class="hero-split">
+      <div class="hero-main">
+        <p class="eyebrow">0.2 预览版 · 开源 · Apache-2.0</p>
+        <h1 id="hero-title"><span>给编程助手的</span><span>终端工作台</span></h1>
+      </div>
+      <div class="hero-side">
+        <p class="lede">左边让助手改代码，右边跑测试。改完后在同一个窗口里看差异、暂存和提交。AgentTerm 启动你本机已经装好的 CLI，会话在后台继续运行，随时可以重连。</p>
+        <div class="hero-cta">
+          <a class="btn btn--primary" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">在 GitHub 查看
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+          <a class="btn btn--ghost" href="#start">从源码构建</a>
+        </div>
+        <p class="hero-facts">macOS（Apple Silicon）· 界面目前为简体中文</p>
+      </div>
+    </div>
+    <figure class="stage">
+      <a class="shot" href="../assets/shots/hero.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/hero-1600.webp">
+    <img src="../assets/shots/hero-1600.png" width="1600" height="1000" fetchpriority="high" decoding="async" alt="AgentTerm 窗口：左侧是项目和会话列表，中间的助手会话在等待审批，右边的 Shell 刚跑完测试">
+  </picture>
+</a>
+      <figcaption>截图使用演示项目。图中助手面板的输出来自演示脚本，不是真实助手会话。</figcaption>
+    </figure>
+
+    <div class="strip">
+      <p class="strip-label">分屏时并排显示两个终端。只开一个终端时，旁边可以打开工作面板：文件、编辑器、审阅和 Git。</p>
+      <ul class="strip-list">
+        <li><figure><a class="shot" href="../assets/shots/editor.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/editor-1600.webp">
+    <img src="../assets/shots/editor-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="编辑器里的 TypeScript 文件，参数、接口和类用不同颜色显示">
+  </picture>
+</a><figcaption>编辑器</figcaption></figure></li>
+        <li><figure><a class="shot" href="../assets/shots/review.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/review-1600.webp">
+    <img src="../assets/shots/review-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="审阅面板：带语法着色的差异，每个差异块可以单独暂存或丢弃">
+  </picture>
+</a><figcaption>审阅</figcaption></figure></li>
+        <li><figure><a class="shot" href="../assets/shots/git-history.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/git-history-1600.webp">
+    <img src="../assets/shots/git-history-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Git 历史视图，提交列表左侧是分支图">
+  </picture>
+</a><figcaption>Git</figcaption></figure></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="agents">
+    <div class="wrap">
+      <p class="agents-label" id="agents-label"><b>可以在里面运行什么。</b>各 CLI 需要单独安装并登录，AgentTerm 直接启动本机的可执行文件。</p>
+      <ul class="agents-list" aria-labelledby="agents-label">
+        <li><div class="agent"><b>Claude Code</b><span>claude</span></div></li>
+        <li><div class="agent"><b>Codex</b><span>codex</span></div></li>
+        <li><div class="agent"><b>Grok Build</b><span>grok</span></div></li>
+        <li><div class="agent"><b>Gemini CLI</b><span>gemini</span></div></li>
+        <li><div class="agent"><b>Shell</b><span>/bin/zsh</span></div></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="features" aria-labelledby="features-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">功能</p>
+      <h2 id="features-title">让编程助手并排干活</h2>
+      <p>AgentTerm 的不同之处只有三点：并排跑多个助手；会话不随窗口关闭而结束；审阅和 Git 在同一处完成。</p>
+    </div>
+
+    <div class="features">
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">01</p>
+          <h3><span class="nb">并排运行</span><span class="nb">助手和 Shell</span></h3>
+          <p>一个窗口里并排放两个终端，一边是编程助手，一边是你自己的 Shell。两个会话共享项目文件，各自保留独立的环境变量。</p>
+          <ul class="points">
+            <li><kbd>⌘D</kbd> 进入或退出分屏，<kbd>⌘K</kbd> 搜索会话与命令。</li>
+            <li>每个窗格都可以是 Claude Code、Codex、Grok Build、Gemini CLI 或普通 Shell。</li>
+            <li>只用 Shell 时，不需要账号，也不需要安装任何助手。</li>
+          </ul>
+        </div>
+        <div class="diagram">
+          <svg viewBox="0 0 800 500" role="img" aria-label="示意图：一个窗口分成两个窗格，左边是助手，右边是 Shell。">
+            <g fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5">
+              <rect x="48" y="48" width="424" height="404" rx="12"/><rect x="488" y="48" width="264" height="404" rx="12"/>
+            </g>
+            <g font-family="JetBrains Mono, SF Mono, Menlo, monospace" font-size="14" fill="#989ca9">
+              <text x="72" y="84">claude</text><text x="512" y="84">zsh</text>
+            </g>
+            <g fill="rgba(255,255,255,0.07)">
+              <rect x="72" y="112" width="250" height="10" rx="5"/><rect x="72" y="138" width="330" height="10" rx="5"/><rect x="72" y="164" width="190" height="10" rx="5"/><rect x="72" y="216" width="300" height="10" rx="5"/><rect x="72" y="242" width="220" height="10" rx="5"/><rect x="72" y="268" width="340" height="10" rx="5"/><rect x="72" y="294" width="150" height="10" rx="5"/>
+              <rect x="512" y="112" width="170" height="10" rx="5"/><rect x="512" y="138" width="210" height="10" rx="5"/><rect x="512" y="164" width="120" height="10" rx="5"/><rect x="512" y="216" width="180" height="10" rx="5"/><rect x="512" y="242" width="140" height="10" rx="5"/><rect x="512" y="294" width="200" height="10" rx="5"/><rect x="512" y="320" width="110" height="10" rx="5"/>
+            </g>
+            <g fill="none" stroke="#68dfbe" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M74 384l18 18-18 18"/><path d="M514 418h28"/>
+            </g>
+            <rect x="110" y="397" width="200" height="10" rx="5" fill="rgba(255,255,255,0.12)"/>
+          </svg>
+        </div>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">02</p>
+          <h3><span class="nb">关掉窗口，</span><span class="nb">会话还在</span></h3>
+          <p>每个会话由独立的辅助进程持有。关闭窗口或退出应用后，正在运行的会话继续在后台运行。</p>
+          <ul class="points">
+            <li>重新打开后选中它，就能回到当前画面和最近 5000 行回滚。</li>
+            <li>重启电脑会结束这些进程。</li>
+            <li>会话菜单里有重命名、置顶、复制为新会话、归档、在分屏中打开，以及停止进程但保留会话。</li>
+          </ul>
+        </div>
+        <a class="shot" href="../assets/shots/session-menu.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/session-menu-1600.webp">
+    <img src="../assets/shots/session-menu-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="会话的管理菜单，包含重命名、置顶、归档和停止等操作">
+  </picture>
+</a>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">03</p>
+          <h3><span class="nb">看出哪个会话</span><span class="nb">在等你</span></h3>
+          <p>需要你处理的会话在侧栏带文字徽标：待审批、未读、有通知、异常。工具栏显示等待处理的数量，点开是按等待时长排序的列表。</p>
+          <ul class="points">
+            <li>你没在看的会话需要处理时，会发系统通知。</li>
+            <li>Claude Code 通过只对该会话生效的 hooks 上报，状态最完整。</li>
+            <li>Codex、Grok Build 和 Gemini CLI 目前只能识别终端通知，显示「在线」和「有通知」。</li>
+          </ul>
+        </div>
+        <div class="media-stack">
+          <a class="shot shot--dialog" href="../assets/shots/states.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/states-1600.webp">
+    <img src="../assets/shots/states-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="「等待处理」列表，列出三个需要你处理的会话和各自等待的时间">
+  </picture>
+</a>
+          <a class="shot" href="../assets/shots/states-legend.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/states-legend-1600.webp">
+    <img src="../assets/shots/states-legend-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="状态说明：每种会话状态的图标与含义">
+  </picture>
+</a>
+        </div>
+      </article>
+
+      <article class="feature feature--wide reveal">
+        <div class="feature-text">
+          <div class="feature-intro">
+            <p class="feature-num">04</p>
+            <h3><span class="nb">编辑器和</span><span class="nb">三层高亮</span></h3>
+            <p>编辑器是 Monaco，随应用离线提供，可以同时打开多个标签。目前只接了语义高亮，跳转定义、悬停和诊断尚未接入。</p>
+          </div>
+          <dl class="deflist deflist--one">
+            <div><dt>语法高亮</dt><dd>约 80 种语言有语法高亮。</dd></div>
+            <div><dt>语义高亮：TypeScript 和 JavaScript</dt><dd>能区分参数、局部变量、类、接口、枚举、属性和方法。</dd></div>
+            <div><dt>语义高亮：语言服务器</dt><dd>C、C++、Objective-C、Swift、Go、Rust 和 Python 可以通过本机已安装的语言服务器获得语义高亮。语言服务器会读取项目的构建配置，所以默认关闭，按项目开启。</dd></div>
+          </dl>
+        </div>
+        <div class="gallery gallery--flip">
+          <a class="shot" href="../assets/shots/editor.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/editor-1600.webp">
+    <img src="../assets/shots/editor-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="编辑器里的 TypeScript 文件，参数、接口和类用不同颜色显示">
+  </picture>
+</a>
+          <a class="shot" href="../assets/shots/language-server.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/language-server-1600.webp">
+    <img src="../assets/shots/language-server-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="编辑器里的 C 文件，工具栏显示语义高亮来自本机的 clangd">
+  </picture>
+</a>
+          <a class="shot shot--dialog" href="../assets/shots/language-dialog.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/language-dialog-1600.webp">
+    <img src="../assets/shots/language-dialog-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="语言服务对话框，列出本机已安装的语言服务器，并提示只为可信项目启用">
+  </picture>
+</a>
+        </div>
+      </article>
+
+      <article class="feature feature--wide reveal">
+        <div class="feature-text">
+          <div class="feature-intro">
+            <p class="feature-num">05</p>
+            <h3><span class="nb">逐块审阅，</span><span class="nb">再决定提交什么</span></h3>
+            <p>审阅面板列出未暂存和已暂存的文件，差异行带语法着色。每个差异块可以单独暂存、取消暂存或丢弃。在助手会话里，点差异行上的评论按钮，路径、行号和你的问题会填入终端，等你检查后再按回车发送。</p>
+          </div>
+          <dl class="deflist">
+            <div><dt>分支</dt><dd>「Git」标签里可以查看本地分支、远程分支和标签，新建、切换、重命名、删除分支。</dd></div>
+            <div><dt>历史</dt><dd>带分支图的提交列表，可按提交信息、作者或路径筛选。</dd></div>
+            <div><dt>同步</dt><dd>获取、拉取和推送，拉取默认仅快进。</dd></div>
+            <div><dt>凭证</dt><dd>AgentTerm 不保存、不读取、不传递 Git 凭证，沿用你已有的 credential helper 和 SSH agent。</dd></div>
+          </dl>
+        </div>
+        <div class="gallery">
+          <a class="shot" href="../assets/shots/review.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/review-1600.webp">
+    <img src="../assets/shots/review-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="审阅面板：带语法着色的差异，每个差异块可以单独暂存或丢弃">
+  </picture>
+</a>
+          <a class="shot" href="../assets/shots/git-history.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/git-history-1600.webp">
+    <img src="../assets/shots/git-history-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Git 历史视图，提交列表左侧是分支图">
+  </picture>
+</a>
+          <a class="shot" href="../assets/shots/git-branches.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/git-branches-1600.webp">
+    <img src="../assets/shots/git-branches-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Git 分支视图，列出本地分支和远程分支">
+  </picture>
+</a>
+        </div>
+        <p class="after">删除未合并的分支、硬重置和强制推送都需要再次确认，强制推送只使用 <code>--force-with-lease</code>。</p>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">06</p>
+          <h3><span class="nb">每一轮之前</span><span class="nb">都有检查点</span></h3>
+          <p>助手每开始一轮，AgentTerm 自动保存一个检查点，你也可以手动创建。</p>
+          <ul class="points">
+            <li>审阅范围可以切换为「上一轮」或某个检查点以来的改动。</li>
+            <li>检查点时间线可以把文件恢复到某个检查点。恢复和丢弃之前会先再存一个检查点。</li>
+            <li>检查点存在仓库的 <code>refs/agentterm/checkpoints/</code> 下，不改动 HEAD、暂存区和工作区，也不会被推送。</li>
+          </ul>
+        </div>
+        <a class="shot shot--dialog" href="../assets/shots/checkpoints.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/checkpoints-1600.webp">
+    <img src="../assets/shots/checkpoints-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="检查点时间线，列出三个检查点，可以查看差异或恢复">
+  </picture>
+</a>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">07</p>
+          <h3>每条命令是一个块</h3>
+          <p>在 Shell 会话（zsh 和 bash）里，每条命令的输出是一个块，左侧色条表示成功、失败或运行中。</p>
+          <ul class="points">
+            <li>悬停可以看到退出码和耗时。</li>
+            <li>可以复制命令、复制输出、重新运行或发给助手。</li>
+            <li>「重新运行」和「发给助手」只填入输入，不会替你按回车。</li>
+          </ul>
+        </div>
+        <a class="shot" href="../assets/shots/blocks.png" data-zoom>
+  <picture>
+    <source type="image/webp" srcset="../assets/shots/blocks-1600.webp">
+    <img src="../assets/shots/blocks-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Shell 里每条命令是一个块，失败的命令显示退出码和复制、重新运行等按钮">
+  </picture>
+</a>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">08</p>
+          <h3><span class="nb">给并行的改动</span><span class="nb">各自一个目录</span></h3>
+          <p>新建会话时选择「新 Worktree」，会话就在从当前 HEAD 检出的独立目录里工作，可以同时为它创建分支。</p>
+          <ul class="points">
+            <li>移除会话时，AgentTerm 会列出未提交的项和未被任何分支或标签引用的提交。</li>
+            <li>只有不会丢失内容时才提供删除，并且从不强制删除。</li>
+          </ul>
+        </div>
+        <div class="diagram">
+          <svg viewBox="0 0 800 500" role="img" aria-label="示意图：两个会话各自从 HEAD 检出到独立的工作树目录。">
+            <g fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="2" stroke-linecap="round">
+              <path d="M72 250h196"/><path d="M268 250c70 0 60-110 150-110"/><path d="M268 250c70 0 60 110 150 110"/>
+            </g>
+            <g fill="#18191d" stroke="rgba(255,255,255,0.22)" stroke-width="2"><circle cx="96" cy="250" r="8"/><circle cx="168" cy="250" r="8"/></g>
+            <circle cx="268" cy="250" r="10" fill="#68dfbe"/>
+            <g fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5">
+              <rect x="418" y="66" width="318" height="148" rx="12"/><rect x="418" y="286" width="318" height="148" rx="12"/>
+            </g>
+            <g font-family="JetBrains Mono, SF Mono, Menlo, PingFang SC, monospace" font-size="14" fill="#989ca9">
+              <text x="246" y="290">HEAD</text>
+              <text x="442" y="102">会话 1 · 工作树</text><text x="442" y="322">会话 2 · 工作树</text>
+              <text x="442" y="190">分离头指针</text><text x="442" y="410">你填写的分支</text>
+            </g>
+            <g fill="rgba(255,255,255,0.07)">
+              <rect x="442" y="124" width="220" height="10" rx="5"/><rect x="442" y="148" width="150" height="10" rx="5"/>
+              <rect x="442" y="344" width="190" height="10" rx="5"/><rect x="442" y="368" width="240" height="10" rx="5"/>
+            </g>
+          </svg>
+        </div>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+<section class="section" id="principles" aria-labelledby="principles-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">原则</p>
+      <h2 id="principles-title">几条原则</h2>
+    </div>
+    <div class="panes reveal">
+      <div class="pane">
+        <p class="tag">license</p>
+        <h3>开源，Apache-2.0</h3>
+        <p>全部源码在 GitHub 上，可以自己构建、阅读和修改。</p>
+      </div>
+      <div class="pane">
+        <p class="tag">local</p>
+        <h3>不需要账号，不做云协作</h3>
+        <p>AgentTerm 没有账号系统和服务端，项目路径、会话信息和布局保存在本机的一个 SQLite 文件里。</p>
+      </div>
+      <div class="pane">
+        <p class="tag">cli</p>
+        <h3>直接用你本机的 CLI</h3>
+        <p>AgentTerm 启动你已经安装并登录的可执行文件。提示、审批、模型选择、账号和计费仍由各 CLI 自己管理。</p>
+      </div>
+      <div class="pane">
+        <p class="tag">config</p>
+        <h3>不修改你的配置</h3>
+        <p>Shell 集成通过环境变量加载，不改你的 Shell 配置文件。助手的 hooks 只通过该会话的命令行参数传入，不修改 <code>~/.claude</code> 和项目目录。</p>
+      </div>
+    </div>
+    <div class="note reveal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21.5 20h-19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>
+      <p><b>请只打开你信任的项目。</b>终端、Git 钩子和助手进程以你的 macOS 用户权限运行，可能访问网络。终端命令没有沙箱隔离。</p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="start" aria-labelledby="start-title">
+  <div class="wrap">
+    <div class="start">
+      <div class="reveal">
+        <p class="kicker">开始使用</p>
+        <h2 class="h2" id="start-title">从源码构建</h2>
+        <ul class="reqs">
+          <li><span>系统</span><div>macOS，Apple Silicon（当前验证平台）。Windows 和 Linux 尚未验证。</div></li>
+          <li><span>Node.js</span><div>22.12.0 或更高，建议 24。另需 npm 和 Git。</div></li>
+          <li><span>编译工具</span><div>Xcode 命令行工具，供原生模块在需要时编译。</div></li>
+          <li><span>首次启动</span><div>Electron 运行时约 120 MB，在首次 <code>npm start</code> 时获取。</div></li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <p class="start-lead">目前没有安装包，需要从源码构建。四条命令：</p>
+        <div class="terminal">
+          <div class="terminal-bar"><span>zsh</span><button class="copy" type="button" data-copy="build-commands" data-done="已复制">复制</button></div>
+<pre><code id="build-commands" data-text="git clone https://github.com/yinghuiwang/AgentTerminal.git
+cd AgentTerminal
+npm ci
+npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTerminal.git</span>
+<span class="l">cd AgentTerminal</span>
+<span class="l">npm ci</span>
+<span class="l">npm start</span></code></pre>
+        </div>
+        <div class="start-links">
+          <a class="btn btn--ghost" href="https://github.com/yinghuiwang/AgentTerminal/blob/main/README.zh-CN.md#五分钟上手" rel="noopener">阅读上手指南</a>
+          <a class="btn btn--ghost" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">在 GitHub 查看</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="status" aria-labelledby="status-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">当前状态</p>
+      <h2 id="status-title">现在做到哪一步</h2>
+      <p>AgentTerm 目前是 0.2 预览版，基于 Electron。界面目前只有简体中文。</p>
+    </div>
+    <div class="status reveal">
+      <div class="status-col">
+        <h3><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11"/></svg>已测试</h3>
+        <ul>
+          <li><b>macOS Apple Silicon</b> 是当前验证平台。</li>
+          <li><b>语言服务器的语义高亮</b>：用本机的 clangd、gopls 和 SourceKit-LSP 测试过。</li>
+          <li><b>Git 同步</b>：用本地仓库测试过。</li>
+          <li><b>助手状态与通知</b>：用脚本模拟的助手测试过。</li>
+        </ul>
+      </div>
+      <div class="status-col">
+        <h3><svg class="pending" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>尚未完成</h3>
+        <ul>
+          <li><b>Windows 和 Linux</b>：尚未验证。</li>
+          <li><b>真实助手会话</b>：助手状态与通知尚未用它验收。</li>
+          <li><b>真实的 SSH 或 HTTPS 远端</b>：Git 同步尚未对它验收。</li>
+          <li><b>rust-analyzer 和 Python 的服务器</b>：尚未实测。</li>
+          <li><b>在应用内审批助手请求</b>：仍在规划中。现在看到「待审批」后，需要在该会话的终端里批准或拒绝。</li>
+          <li><b>经过签名和公证的安装包</b>：没有，需要从源码构建。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="faq" aria-labelledby="faq-title">
+  <div class="wrap">
+    <div class="faq">
+      <div class="reveal">
+        <p class="kicker">FAQ</p>
+        <h2 class="h2" id="faq-title">常见问题</h2>
+      </div>
+      <div class="faq-list reveal">
+        <details>
+          <summary>有安装包吗？</summary>
+          <p>还没有。目前没有经过签名和公证的发行包，需要按「从源码构建」的四条命令自己构建。</p>
+        </details>
+        <details>
+          <summary>需要注册账号吗？AgentTerm 会联网吗？</summary>
+          <p>不需要账号。AgentTerm 没有账号系统和服务端。你在终端里运行的命令、Git 操作和各个助手 CLI 会按它们自己的方式访问网络。</p>
+        </details>
+        <details>
+          <summary>它自带模型或助手吗？</summary>
+          <p>不带。AgentTerm 启动你本机已经安装并登录的 CLI。模型选择、账号和计费由各 CLI 管理。只使用 Shell 时，不需要安装任何助手。</p>
+        </details>
+        <details>
+          <summary>退出应用后，正在运行的助手会停吗？</summary>
+          <p>不会。关闭窗口或退出应用会保留正在运行的会话，重新打开后可以重连。要停止会话，在它的菜单里选「停止并移除」。重启电脑会结束这些进程。</p>
+        </details>
+        <details>
+          <summary>它会改我的 Shell 配置或助手配置吗？</summary>
+          <p>不会。Shell 集成通过环境变量加载，启动前设置 <code>AGENTTERM_SHELL_INTEGRATION=0</code> 可以关闭。助手的 hooks 只通过该会话的命令行参数传入。AgentTerm 会在你的仓库里写两类私有引用（检查点和硬重置前的备份），它们都不会被推送。</p>
+        </details>
+        <details>
+          <summary>支持 Windows 和 Linux 吗？界面有英文吗？</summary>
+          <p>当前只在 macOS Apple Silicon 上验证过，Windows 和 Linux 尚未验证。界面目前只有简体中文。</p>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="closing-title">
+  <div class="wrap">
+    <div class="closing reveal">
+      <div>
+        <h2 class="h2" id="closing-title">多个助手，一个工作台</h2>
+        <p>源码、问题反馈和贡献指南都在 GitHub。</p>
+      </div>
+      <a class="btn btn--primary" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">在 GitHub 查看
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img src="../assets/brand/logo-horizontal.svg" width="105" height="24" alt="AgentTerm" loading="lazy">
+        <span>给编程助手的终端工作台</span>
+      </div>
+      <ul class="footer-links">
+        <li><a href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">GitHub</a></li>
+        <li><a href="https://github.com/yinghuiwang/AgentTerminal/blob/main/LICENSE" rel="noopener">许可证</a></li>
+        <li><a href="https://github.com/yinghuiwang/AgentTerminal/blob/main/NOTICE" rel="noopener">第三方声明</a></li>
+        <li><a href="https://github.com/yinghuiwang/AgentTerminal/blob/main/CONTRIBUTING.md" rel="noopener">贡献指南</a></li>
+        <li><a href="../index.html" hreflang="en" lang="en">English</a></li>
+      </ul>
+    </div>
+    <div class="legal">
+      <p>AgentTerm 采用 Apache License 2.0。内置的 xterm.js、Monaco Editor、marked 和 DOMPurify 保留各自的许可声明。本站使用的 Space Grotesk、Inter 和 JetBrains Mono 字体采用 SIL Open Font License 1.1。</p>
+      <p>Claude Code、Codex、Grok Build、Gemini CLI 及其他第三方名称是其各自所有者的商标。AgentTerm 是独立的开源项目，与这些公司和产品没有隶属、赞助或认可关系。第三方助手 CLI 需要单独安装。</p>
+      <p>© 2026 AgentTerm contributors</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

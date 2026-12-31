@@ -1,6 +1,9 @@
-# AgentTerm
+<h1><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/logo-horizontal.svg">
+  <img src="brand/logo-horizontal-on-light.svg" alt="AgentTerm" height="44">
+</picture></h1>
 
-English · [简体中文](README.zh-CN.md)
+English · [简体中文](README.zh-CN.md) · [Website](https://yinghuiwang.github.io/AgentTerminal/)
 
 **An Electron terminal workspace for running coding agents side by side, reconnecting to live shells, and reviewing Git changes.**
 
@@ -79,7 +82,7 @@ None of these actions delete files on disk.
 
 ## Editor and highlighting
 
-The editor is Monaco, bundled for offline use. About 80 languages get syntax highlighting, chosen by extension or common file name such as Dockerfile, Makefile or `.zshrc`. TypeScript and JavaScript also get semantic highlighting, which tells parameters, locals, classes, interfaces, enums, properties and methods apart. Other languages have syntax highlighting only, and no language server is connected. Diff lines in the review panel use the same grammars. Markdown and SVG files can be previewed. Previews run no scripts and load nothing remote.
+The editor is Monaco, bundled for offline use. About 80 languages get syntax highlighting, chosen by extension or common file name such as Dockerfile, Makefile or `.zshrc`. TypeScript and JavaScript also get semantic highlighting, which tells parameters, locals, classes, interfaces, enums, properties and methods apart. C, C++, Objective-C, Swift, Go, Rust and Python get semantic highlighting from a language server already installed on your machine: clangd, SourceKit-LSP, gopls, rust-analyzer and basedpyright. AgentTerm neither downloads nor bundles them. A language server reads the project's build configuration and may run parts of it, so the feature is off by default. Turn it on per project with **启用语义高亮** in the editor toolbar, and turn it off there at any time. Other languages have syntax highlighting only. Only semantic highlighting is connected so far. Go to definition, hover and diagnostics are not. Diff lines in the review panel use the same grammars. Markdown and SVG files can be previewed. Previews run no scripts and load nothing remote.
 
 ## Git
 
@@ -135,7 +138,7 @@ npm run test:packaged
 
 For setup, troubleshooting and manual checks, see the [developer handoff (Chinese)](Docs/HANDOFF.md). The [architecture and test notes (Chinese)](Docs/Delivery.md) and [contribution guide](CONTRIBUTING.md) cover implementation details and contributions.
 
-In-app approval of agent requests is still planned. Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions. Git sync has been tested against local repositories, not yet against real SSH or HTTPS remotes.
+In-app approval of agent requests is still planned. Language-server highlighting has been tested with the local clangd, gopls and SourceKit-LSP, not yet with rust-analyzer or a Python server. Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions. Git sync has been tested against local repositories, not yet against real SSH or HTTPS remotes.
 
 The original [Swift preview](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152) is available for comparison. Its build scripts are separate from the Electron workflow.
 

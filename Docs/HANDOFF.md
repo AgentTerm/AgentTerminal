@@ -45,7 +45,7 @@ npm start
 
 第二轮改动于 2026-12-30 在本机 Apple Silicon、Node.js 22.12.0 上验证：`npm ci`、类型检查、`npm test`（67 项和 3 个脚本）、`npm run test:electron`（10 项）、`npm run package` 和 `npm run test:packaged` 全部通过。`test:packaged` 不打开窗口，覆盖打包产物里的 Shell 启动、重连和停止。打包后的窗口仍未启动过。
 
-第三轮改动于 2026-12-30 在同一台机器上验证：类型检查、`npm test`（169 项和 3 个脚本）、`npm run build`、`npm run test:electron`（41 行 PASS）、`npm run package` 和 `npm run test:packaged` 全部通过。设置 `AGENTTERM_SHOTS=<目录>` 运行 `test:electron` 会在隔离配置下生成界面截图。`test:electron` 会短暂改写系统剪贴板并在结束后恢复文本内容。
+第三轮改动于 2026-12-30 在同一台机器上验证：类型检查、`npm test`（183 项和 3 个脚本）、`npm run build`、`npm run test:electron`（42 行 PASS）、`npm run package` 和 `npm run test:packaged` 全部通过。设置 `AGENTTERM_SHOTS=<目录>` 运行 `test:electron` 会在隔离配置下生成界面截图。`test:electron` 会短暂改写系统剪贴板并在结束后恢复文本内容。
 
 迁移基线在本机 Apple Silicon 上做了两轮验证。
 
@@ -136,6 +136,7 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 | 界面、分屏、审阅 | [renderer/main.tsx](../renderer/main.tsx)、[Web/app.js](../Web/app.js)、[构建脚本](../Scripts/build-ui.mjs) | React 负责骨架、欢迎页和输入框。主要交互仍在共享 JS 中。Electron 入口是 [renderer/index.html](../renderer/index.html)，旧版使用 Web/index.html |
 | 会话状态、会话与项目菜单、路径栏 | [Web/app.js](../Web/app.js) 的 `phases` 表、`manage()`、`sessionItems`、`projectItems`、`cwd()`，[reveal.cjs](../electron/reveal.cjs)，[测试](../Tests/manage.test.cjs) | 状态名称与图标只在 `phases` 一处定义。右键菜单依赖 `.prow` 内的 `data-act="fold:<序号>"` 和 `.srow` 内的 `.session[data-act^="select:"]`。`manage()` 在 `dispatch` 的 switch 之前运行，新动作名不要与它重复。`reveal` 只接受已授权项目本身、其上级目录和子目录中真实存在的目录，拒绝文件、程序包、URL 和网络路径，带扩展名的目录只在上级中选中 |
 | 编辑器与高亮 | [renderer/editor.ts](../renderer/editor.ts)、[ts.worker.ts](../renderer/ts.worker.ts)、[构建脚本](../Scripts/build-ui.mjs) 的 `slimMonaco`、[测试](../Tests/electron-editor.cjs) | Monaco 是懒加载分块，加载前或失败时 `window.agentTermEditor` 不存在，`app.js` 退回 textarea。CSP 只多了 `worker-src 'self'`，不要放开 `blob:` 或 `unsafe-eval`。`slimMonaco` 依赖 Monaco 内部文件结构，升级后构建会明确报错。给其他语言接语义高亮或 LSP 的位置是 `registerDocumentSemanticTokensProvider`。审阅差异的着色在 `app.js` 的 `tint()`，调用 `colorize(text,path)` |
+| 语言服务（语言服务器的语义高亮） | [lsp.cjs](../electron/lsp.cjs)、[renderer/editor.ts](../renderer/editor.ts) 的 `servedTokens`、[Web/app.js](../Web/app.js) 的 Language services 区段、[测试](../Tests/lsp.test.cjs) | 窗口不直接与语言服务器通信，只向主进程要某个文件的语义标记。主进程按「目录 + 服务器」各起一个进程，工作树有自己的实例。每个项目须单独启用（`language_projects` 表），未启用时不得启动任何进程。服务器发来的请求只给无害的应答，不执行命令、不应用编辑。新增语言在 `SERVERS` 表加一行，并在 `editor.ts` 的 `served` 里加语言标识；服务器自定义的标记类型在 `typeAlias` 里映射。没有使用 Monaco 自带的 `monaco-lsp-client`：它把打开文档的地址转成小写，且不能指定项目根目录和启动选项。要接跳转定义、悬停或诊断，在 `Server` 上加对应请求即可 |
 | 检查点与按块丢弃 | [checkpoints.cjs](../electron/checkpoints.cjs)、[main.cjs](../electron/main.cjs) 的 `Auto`、[测试](../Tests/checkpoints.test.cjs) | 检查点用私有 `GIT_INDEX_FILE` 生成，写在 `refs/agentterm/checkpoints/<会话>/<序号>`，不得改动 HEAD、暂存区和工作区。恢复与丢弃前先存一个检查点。窗口只能请求手动检查点 |
 | Git 分支、历史、同步 | [git.cjs](../electron/git.cjs)、[Web/app.js](../Web/app.js) 的 Git panel 区段、[测试](../Tests/git.test.cjs)、[界面测试](../Tests/git-ui.test.cjs) | 新操作要同步白名单、`READ` / `WRITE` / `plans` 表和测试。所有名称先校验，再解析成对象 ID 或全限定引用。网络操作不进磁盘队列，但持有仓库锁，期间同仓库的写操作被拒绝；新增的只读操作要加入 `PASSIVE`。不传 `--no-verify`，不处理凭证，强制推送只有带固定期望值的 `--force-with-lease` |
 | 命令分块 | [electron/shell/](../electron/shell)、[blocks.cjs](../electron/blocks.cjs)、[bridge.js](../Web/bridge.js) 的 `makeBlocks`、[测试](../Tests/blocks.test.cjs) | 只对 Shell 会话注入。脚本为自行编写，标记约定参考 VS Code 与 WezTerm（均为 MIT），不得复制 Ghostty、kitty 的脚本。状态机在 worker 和界面各一份，须保持一致。终端输出不可信，命令文本要带会话 nonce 才接受。长输出块依赖 xterm 内部的 `onTrim`。脚本必须能被 Shell 直接读取，启用 asar 时要加入 asarUnpack |
@@ -170,6 +171,7 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 | 获取或推送提示需要交互式认证 | 在终端对该仓库执行一次相同的 git 命令，让 credential helper 或 SSH agent 记住，再回应用重试。主机密钥未知时先在终端连接一次 |
 | 暂存或提交时提示正在同步 | 同一仓库有获取、拉取或推送在进行时，会改仓库的操作被直接拒绝。等它结束或在 Git 面板取消 |
 | Shell 提示符异常或没有命令分块 | 用 `AGENTTERM_SHELL_INTEGRATION=0` 启动应用确认是否与集成有关。分块只支持 zsh 和 bash，ssh、tmux 和嵌套 Shell 内没有分块 |
+| 编辑器工具栏显示「未安装 …」或「… 已停止」 | 前者表示本机找不到对应的语言服务器，安装后重新打开文件。后者把鼠标停在上面看原因，点击可重试；五分钟内连续退出三次后会暂停重试。gopls 需要项目里有 `go.mod`，clangd 没有 `compile_commands.json` 时只能按默认参数解析，SourceKit-LSP 在大型包上首次索引较慢 |
 | 编辑器是纯文本框、没有高亮 | Monaco 分块未加载。运行 `npm run build` 后检查 `ui-dist/assets` 下是否有 editor 和三个 worker 文件，并看开发者工具里有无 CSP 报错 |
 | 授权失效或 Git 面板为空 | 目录移动或被替换后重新选择并确认信任。用 `git rev-parse --show-toplevel` 核对仓库根目录，普通文件夹可编辑但没有 Git 审阅 |
 
@@ -179,6 +181,6 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 
 1. **人工验收。** 执行上文的真实助手验收、第三轮手动验收和中文输入法验收，记录系统、架构、输入法和 CLI 版本。手动打开一次打包后的应用。GitHub Actions 的 macOS 运行器恢复后，确认 `npm ci`、Electron 下载步骤和 `test:packaged` 通过。
 2. **助手状态补全。** 在官方更新日志核实 Claude Code 各 hook 事件的版本门槛。Codex 目前只有「需要关注」，其 hooks 需要用户先在 `/hooks` 中信任，可评估引导用户信任后接入。Grok Build（命令 `grok`，改名前的安装只有 `cursor-agent`）已可启动，没有注入任何参数，状态只走终端通知兜底，且未用真实会话验证它是否发出通知序列。实验开关 `AGENTTERM_CODEX_HOOKS=1` 未经验证。
-3. **已交付功能的补全。** 位图图片预览。blame、从文件树跳到文件历史、标签与远端管理、变基冲突后继续、历史列表虚拟滚动。fish 的命令分块，以及设置界面里的集成开关。CSS 与 HTML 的语言服务，其他语言的语义高亮需要接 LSP。界面资源因 TypeScript 语言服务增加约 12 MB，可评估是否值得。
+3. **已交付功能的补全。** 位图图片预览。blame、从文件树跳到文件历史、标签与远端管理、变基冲突后继续、历史列表虚拟滚动。fish 的命令分块，以及设置界面里的集成开关。CSS 与 HTML 的语言服务。语言服务器目前只用于语义高亮，可继续接跳转定义、悬停和诊断；rust-analyzer 与 Python 服务器尚未实测；没装服务器的语言可评估用 tree-sitter 兜底。界面资源因 TypeScript 语言服务增加约 12 MB，可评估是否值得。
 4. **终端。** 真实助手长会话下若出现掉帧，再评估仅对聚焦终端启用 WebGL 渲染。等 xterm 6.1.0 正式版后统一升级。
 5. **扩展平台与发行。** Linux、Windows 需要独立验证 PTY、路径、重连和打包，新增的可靠性测试在 Windows 上全部跳过。macOS 公开分发前准备 Developer ID 签名与公证，并评估 asar 与 `ELECTRON_RUN_AS_NODE` 的取舍。Dockview、ACP 结构化通道与应用内审批、沙箱和自动更新均未交付。

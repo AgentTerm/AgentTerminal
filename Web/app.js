@@ -74,10 +74,9 @@ const live=id=>running.has(id)&&running.get(id).code==null;
 const request=(s,op,args={})=>api(op,{project:s.project,...args});
 const empty=(text,icon='folder',action='')=>`<div class="empty scroll">${ic(icon)}${esc(text)}${action?'<br>'+action:''}</div>`;
 const smallNotice=text=>`<div class="emptyLabel">${esc(text)}</div>`;
-const mark=`<svg class="mark" viewBox="0 0 84 84" aria-hidden="true">
-<defs><linearGradient id="a" x1="0%" y1="0%" x2="80%" y2="100%"><stop stop-color="#b5ffe2"/><stop offset="1" stop-color="#57d4b4"/></linearGradient></defs>
-<rect x="5" y="5" width="74" height="74" rx="20" fill="url(#a)"/>
-<g stroke="#11342a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M23 26l16 16-16 16M44 57h17"/><path opacity=".5" d="M43 26l11 11"/></g></svg>`;
+// Brand mark (brand/logo-mark.svg): two side-by-side panes sharing one ">_" prompt.
+const markArt=`<path fill="#75eac9" d="M17 4H33a3 3 0 0 1 3 3V57a3 3 0 0 1-3 3H17A13 13 0 0 1 4 47V17A13 13 0 0 1 17 4Z"/><path fill="#3fb898" d="M43 4H47a13 13 0 0 1 13 13V47a13 13 0 0 1-13 13H43a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/><path d="M15 21l11 11-11 11M45.5 43h9" fill="none" stroke="#0d322a" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+const mark=`<svg class="mark" viewBox="0 0 64 64" aria-hidden="true">${markArt}</svg>`;
 function notify(text){
   $('toast').textContent=text;
   $('toast').hidden=false;
@@ -240,7 +239,7 @@ function status(){
 }
 function toolbar(){
   const count=waiting().length;
-  $('toolbar').innerHTML=`<div class="brand row"><svg viewBox="0 0 26 26" width="25" height="25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.1"><path d="M4 5l8 8-8 8M14 20h8"/><path d="M13 5l5 5" opacity=".6"/></svg><span>AgentTerm</span></div>
+  $('toolbar').innerHTML=`<div class="brand row"><svg viewBox="2 2 60 60" width="24" height="24" aria-hidden="true">${markArt}</svg><span>AgentTerm</span></div>
     <div class="vline"></div>${ib('left','panelL','项目侧栏  ⌘B')}
     <button data-act="search" class="find">${ic('search')}<span>搜索会话或命令</span><kbd class="end">⌘ K</kbd></button>
     <span class="end"></span>${count?`<button class="pending" data-act="inbox" data-n="${count}" title="查看需要你处理的会话">${ic('inbox')}${count} 个会话等待处理</button>`:''}
@@ -579,7 +578,7 @@ const opened=v=>v?v.files||(v.files=[]):[];
 const drafts=v=>opened(v).filter(f=>f.dirty);
 const textOf=f=>f.doc?f.doc.text():f.text;
 function forget(project){
-  for(const f of opened(views.get(project)))f.doc?.dispose();
+  for(const f of opened(views.get(project))){unserve(project,f);f.doc?.dispose()}
   views.delete(project);
 }
 window.agentTermHasDrafts=()=>[...views.values()].some(v=>drafts(v).length>0);
@@ -692,6 +691,7 @@ function closeFile(s,index){
   if(f.dirty&&!confirm('关闭 '+f.path+'？\n未保存的修改将丢失。'))return;
   endCompare(f);
   files.splice(index,1);
+  unserve(s.project,f);
   f.doc?.dispose();
   if(v.file===f){
     v.file=files[Math.min(index,files.length-1)]||null;
@@ -717,6 +717,74 @@ function notice(f){
   else if(f.gone)bar.innerHTML=`${ic('alert')}<span class="grow">无法读取磁盘上的文件，标签页保留最后读到的内容。${esc(f.gone)}</span>`;
   bar.hidden=!f.stale&&!f.gone;
 }
+// ==== Language services: semantic highlighting from servers installed on this machine ====
+// (main process side: electron/lsp.cjs). The editor asks for tokens whenever it wants to
+// repaint; the text travels along only when it changed since the last answer. Nothing runs
+// until the user switches the service on for the project, because a language server reads
+// the project's build configuration and may run parts of it.
+const langHome=s=>s.base||s.project;
+function serve(s,v,f){
+  if(!f.doc.serve||!api)return;
+  const language=f.doc.info().language,lang=f.lang={state:'',server:'',sent:0,tries:0};
+  f.doc.serve(async()=>{
+    const version=f.doc.version(),ask=text=>request(s,'languageTokens',{base:langHome(s),path:f.path,language,text});
+    let reply=await ask(lang.sent===version?undefined:f.doc.text()).catch(error=>({state:'failed',message:message(error)}));
+    if(reply.state==='resync')reply=await ask(f.doc.text()).catch(error=>({state:'failed',message:message(error)}));
+    if(f.lang!==lang)return null;
+    lang.sent=['ok','empty','retry'].includes(reply.state)?version:0;
+    const was=lang.state+lang.server;
+    Object.assign(lang,{state:reply.state,server:reply.server||'',note:reply.message||'',installed:reply.installed});
+    if(was!==lang.state+lang.server&&shownFile(v,f)&&$('langChip'))$('langChip').innerHTML=langChip(f);
+    // Still indexing, or the text moved on while the server was answering: ask again shortly, a few times.
+    if(reply.state==='retry'||reply.state==='empty'){if(lang.tries++<6)setTimeout(()=>f.lang===lang&&f.doc?.refresh(),1200)}
+    else lang.tries=0;
+    return reply.state==='ok'?reply:null;
+  });
+}
+function unserve(project,f){
+  if(!f.lang)return;
+  const used=f.lang.sent||['ok','empty','retry'].includes(f.lang.state);
+  f.lang=null;
+  if(used)api('languageClose',{project,path:f.path}).catch(()=>{});
+}
+const langNames={clangd:'clangd','sourcekit-lsp':'SourceKit-LSP',gopls:'gopls','rust-analyzer':'rust-analyzer',python:'basedpyright / Pyright'};
+const langBtn=(act,text,cls,title)=>`<button class="linebtn ${cls}" data-act="${act}" title="${title}">${text}</button>`;
+function langChip(f){
+  const lang=f.lang,name=esc(langNames[lang?.server]||lang?.server||'');
+  switch(lang?.state){
+    case 'ok':case 'empty':case 'retry':return langBtn('languageAsk','语义 · '+name,'langOn',`语义高亮来自本机的 ${name}。点击管理语言服务。`);
+    case 'off':return lang.installed?langBtn('languageAsk','启用语义高亮','',`本机已安装 ${name}，启用后可提供语义高亮。`):
+      `<span class="dim tiny" title="安装 ${name} 后可为此语言提供语义高亮。">未安装 ${name}</span>`;
+    case 'missing':return `<span class="dim tiny" title="语言服务已启用，但在本机没有找到 ${name}。">未安装 ${name}</span>`;
+    case 'unsupported':return `<span class="dim tiny" title="${name} 没有提供语义高亮。">${name} 不提供语义高亮</span>`;
+    case 'large':return '<span class="dim tiny">文件过大，未做语义高亮</span>';
+    case 'failed':return langBtn('languageRetry',name+' 已停止','gitWarn',`${esc(lang.note||'语言服务器已停止。')} 点击重试。`);
+    default:return '';
+  }
+}
+async function languageAsk(s){
+  const info=await request({project:langHome(s)},'languageStatus');
+  const rows=info.servers.map(item=>`<div class="row item"><span class="grow">${esc(langNames[item.id]||item.id)} <small class="dim">${esc(item.languages.join('、'))}</small></span>
+    <span class="${item.installed?'':'dim'}">${item.running?'运行中':item.installed?'已安装':'未安装'}</span></div>`).join('');
+  show('语言服务',`<p class="dim">语言服务使用本机已安装的语言服务器，为 TypeScript 和 JavaScript 以外的语言提供语义高亮。应用不下载也不内置这些程序。</p>
+    ${rows}
+    <p class="dim tiny">语言服务器会读取项目的构建配置，并可能执行其中的内容（例如 Swift 包清单、Go 工具链、Rust 构建脚本），权限与你在终端里运行它们相同。请只为可信的项目启用。启用只对这一个项目生效，服务器在最后一个相关文件关闭约两分钟后停止。</p>
+    <div class="row footer">${btn('dismiss','关闭')}${info.enabled?btn('languageOff','为此项目停用','','danger'):btn('languageOn','为此项目启用','','primary')}</div>`);
+}
+async function languageSet(s,on){
+  await request({project:langHome(s)},'languageEnable',{on});
+  notify(on?'已为此项目启用语言服务':'已为此项目停用语言服务');
+  for(const [project,v] of views)if(sessions.some(item=>item.project===project&&langHome(item)===langHome(s)))
+    for(const f of opened(v))if(f.doc?.serve){
+      // Start from a clean slate: the server either is new or is gone.
+      if(f.lang)Object.assign(f.lang,{sent:0,tries:0,state:''});
+      f.doc.refresh();
+    }
+  inspector();
+}
+// A server finished indexing and asks for its tokens to be requested again.
+window.agentTermLanguage=root=>{for(const f of opened(views.get(root)))f.doc?.refresh?.()};
+// ==== end of language services ============================================================
 function changed(v,f){
   const was=f.dirty;
   f.dirty=f.doc.dirty();
@@ -744,11 +812,12 @@ function editor(s){
     if(f.dirty)f.doc.touch();
     f.doc.onchange=()=>changed(v,f);
     f.text=f.base=undefined;
+    serve(s,v,f);
   }
   const kind=monaco?previewKind(f.path):'',preview=!!kind&&!!f.preview,compare=!!monaco&&!!f.compare&&!!f.stale;
   panel.innerHTML=`<div class="ftabs row" id="ftabs"></div>
     <div class="tools row"><span class="clip grow" title="${esc(f.path)}">${esc(f.path)}</span>
-    ${kind?btn('preview',preview?'编辑':'预览','','linebtn'):''}
+    <span id="langChip" class="row">${langChip(f)}</span>${kind?btn('preview',preview?'编辑':'预览','','linebtn'):''}
     ${ib('reload','refresh','从磁盘重新读取')}${btn('save','保存','','linebtn')}</div>
     <div class="notice row" id="stale" hidden></div>
     <div class="grow editor" id="editorHost">${monaco?'':`<div id="gutter"></div>
@@ -1504,7 +1573,7 @@ function results(){
     [s.title,s.agent,s.project,s.base,label(s.base)].some(text=>text.toLowerCase().includes(q)));
   const ops=split?[['newPair','新建并排 Shell','terminal']]:
     [['new','新建会话','plus'],['open','打开项目','folderPlus'],['inbox','等待处理的会话','inbox'],['file','浏览文件','folder'],
-     ['review','审阅更改','diff'],...gitCommands(),['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['legend','状态说明','info'],['help','使用指南','keyboard']];
+     ['review','审阅更改','diff'],...gitCommands(),['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['languageAsk','语言服务（语义高亮）','edit'],['legend','状态说明','info'],['help','使用指南','keyboard']];
   $('results').innerHTML=choices.map(s=>btn((split?'pair:':'select:')+s.id,logo(agents.indexOf(s.agent))+
     `<span class="clip grow">${esc(s.title)}<small>${esc(label(s.base))} · ${agentNames[agents.indexOf(s.agent)]}${s.archived?' · 已归档':''}</small></span>
       ${phase(s).html}`,'','item')).join('')+
@@ -1619,6 +1688,9 @@ async function dispatch(action,button){
       if(v.scope)review(s);
       return refreshGit(s,true);
     case 'checkpoint':if(s)return checkpoint(s);return notify('请先选择会话');
+    case 'languageAsk':if(s)return languageAsk(s);return notify('请先选择会话');
+    case 'languageOn':case 'languageOff':if(s)return languageSet(s,key==='languageOn');return;
+    case 'languageRetry':{const f=v?.file;if(f?.lang){Object.assign(f.lang,{sent:0,tries:0});f.doc.refresh()}return}
     case 'timeline':if(s)return timeline(s);return notify('请先选择会话');
     case 'restoreAsk':if(s&&Number.isInteger(i))return restoreAsk(s,i);return;
     case 'restore':if(s)return restore(s);return;

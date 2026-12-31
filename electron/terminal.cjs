@@ -165,4 +165,4 @@ function stop(terminal,done) {
     done();
   },450);
 }
-module.exports = { commands, integrate, launch, reporting, size, stop };
+module.exports = { commands, environment, integrate, launch, reporting, size, stop };

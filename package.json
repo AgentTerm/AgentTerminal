@@ -16,6 +16,7 @@
     "start": "npm run build && electron .",
     "test": "node --experimental-sqlite --test Tests/*.test.cjs && node Tests/Bridge.cjs && node Tests/Web.cjs && node Tests/Xterm.cjs",
     "test:electron": "npm run build && electron . --smoke-test",
+    "shots": "npm run build && electron . --site-shots=site/assets/shots",
     "package": "npm run build && electron-builder --dir",
     "test:packaged": "node Tests/packaged-smoke.cjs"
   },
@@ -45,7 +46,7 @@
     "asar": false,
     "files": ["electron/**/*", "ui-dist/**/*", "LICENSE", "NOTICE", "Web/vendor/LICENSE*", "package.json"],
     "afterPack": "./Scripts/prepare-pty.cjs",
-    "mac": { "category": "public.app-category.developer-tools", "identity": null },
+    "mac": { "icon": "brand/icon.icns", "category": "public.app-category.developer-tools", "identity": null },
     "linux": { "category": "Development" }
   }
 }

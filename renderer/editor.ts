@@ -72,8 +72,16 @@ export interface EditorDocument {
   touch(): void;
   load(text: string): void;
   info(): { line: number; column: number; lines: number; eol: 'LF' | 'CRLF'; language: string };
+  /** Counts every change, undo included. Tells a token source whether its copy of the text is current. */
+  version(): number;
+  /** Tokens for this document come from `source` (a language server behind IPC). Null detaches it. */
+  serve(source: TokenSource | null): void;
+  /** Ask the token source again, e.g. after the server finished indexing. */
+  refresh(): void;
   dispose(): void;
 }
+/** Semantic tokens in the LSP wire format with the server's own legend, or null when there are none. */
+export type TokenSource = ()=>Promise<{ types: string[]; modifiers: string[]; data: number[] } | null>;
 export interface AgentTermEditor {
   oncursor?: ()=>void;
   create(path: string, text: string): EditorDocument;
@@ -208,6 +216,51 @@ const semantics: monaco.languages.DocumentSemanticTokensProvider = {
 };
 monaco.languages.registerDocumentSemanticTokensProvider(['typescript','javascript'], semantics);
 
+// Semantic tokens for languages served by a language server on this machine.
+// The main process owns the server; a document gets a source through serve().
+// Servers name their token types freely, so their legend is mapped onto this one,
+// which is what the theme below has rules for. Unknown types keep their grammar colour.
+const served = ['c','cpp','objective-c','swift','go','rust','python'];
+const servedTypes = ['namespace','type','class','enum','interface','struct','typeParameter','parameter','variable',
+  'property','enumMember','event','function','method','macro','decorator','comment','keyword'];
+const servedModifiers = ['readonly','static','async','declaration','defaultLibrary','local','deprecated','abstract'];
+const typeAlias: Record<string, string> = { typeAlias: 'type', builtinType: 'type', concept: 'interface', union: 'struct',
+  module: 'namespace', selfParameter: 'parameter', clsParameter: 'parameter', selfKeyword: 'keyword',
+  selfTypeKeyword: 'keyword', builtinConstant: 'enumMember', constParameter: 'typeParameter', lifetime: 'typeParameter',
+  attribute: 'decorator', builtinAttribute: 'decorator', derive: 'decorator', field: 'property', constant: 'variable' };
+const modifierAlias: Record<string, string> = { definition: 'declaration', functionScope: 'local', constant: 'readonly',
+  library: 'defaultLibrary', builtin: 'defaultLibrary' };
+const sources = new WeakMap<monaco.editor.ITextModel, TokenSource>();
+const servedChange = new monaco.Emitter<void>();
+const servedTokens: monaco.languages.DocumentSemanticTokensProvider = {
+  onDidChange: servedChange.event,
+  getLegend: ()=>({ tokenTypes: servedTypes, tokenModifiers: servedModifiers }),
+  async provideDocumentSemanticTokens(model) {
+    const source = sources.get(model);
+    if (!source || model.getValueLength() > semanticLimit) return null;
+    const version = model.getVersionId();
+    const reply = await source().catch(()=>null);
+    if (!reply || model.isDisposed() || model.getVersionId() !== version) return null;
+    const types = reply.types.map(name=>servedTypes.indexOf(typeAlias[name] ?? name));
+    const bits = reply.modifiers.map(name=>{ const at = servedModifiers.indexOf(modifierAlias[name] ?? name); return at < 0 ? 0 : 1 << at; });
+    // Tokens are relative to the previous one, so a dropped token hands its offset to the next.
+    const data: number[] = [];
+    let line = 0, column = 0, row = 0, start = 0;
+    for (let n = 0; n + 4 < reply.data.length; n += 5) {
+      row += reply.data[n]; start = reply.data[n] ? reply.data[n + 1] : start + reply.data[n + 1];
+      const type = types[reply.data[n + 3]] ?? -1;
+      if (type < 0 || !reply.data[n + 2]) continue;
+      let modifiers = 0;
+      for (let bit = 0, set = reply.data[n + 4]; set && bit < bits.length; bit++, set >>>= 1) if (set & 1) modifiers |= bits[bit];
+      data.push(row - line, row === line ? start - column : start, reply.data[n + 2], type, modifiers);
+      line = row; column = start;
+    }
+    return { data: new Uint32Array(data) };
+  },
+  releaseDocumentSemanticTokens() {}
+};
+monaco.languages.registerDocumentSemanticTokensProvider(served, servedTokens);
+
 monaco.editor.defineTheme('agentterm', {
   base: 'vs-dark', inherit: true,
   rules: [
@@ -226,7 +279,10 @@ monaco.editor.defineTheme('agentterm', {
     { token: 'property', foreground: 'd9c7a8' }, { token: 'property.readonly', foreground: 'cdb38a' },
     { token: 'function', foreground: '7db4ff' }, { token: 'method', foreground: '7db4ff' },
     { token: 'function.async', foreground: '7db4ff', fontStyle: 'underline' },
-    { token: 'method.static', foreground: '7db4ff', fontStyle: 'bold' }, { token: 'property.static', foreground: 'd9c7a8', fontStyle: 'bold' }
+    { token: 'method.static', foreground: '7db4ff', fontStyle: 'bold' }, { token: 'property.static', foreground: 'd9c7a8', fontStyle: 'bold' },
+    // Types that only language servers report.
+    { token: 'struct', foreground: '62dec3' }, { token: 'macro', foreground: 'ff9cc2' },
+    { token: 'event', foreground: 'ffd78f' }, { token: 'decorator', foreground: 'd8bdff' }
   ],
   colors: {
     'editor.background': '#121317', 'editor.foreground': '#e1e4eb',
@@ -309,6 +365,12 @@ class Doc implements EditorDocument {
       eol: this.model.getEOL() === '\r\n' ? 'CRLF' as const : 'LF' as const,
       language: this.model.getLanguageId() };
   }
+  version() { return this.model.getVersionId(); }
+  serve(source: TokenSource | null) {
+    if (source) sources.set(this.model, source); else sources.delete(this.model);
+    servedChange.fire();
+  }
+  refresh() { if (sources.has(this.model)) servedChange.fire(); }
   dispose() {
     if (shown === this) { leaveCompare(); editor?.setModel(null); shown = null; }
     this.model.dispose();

@@ -1,6 +1,9 @@
-# AgentTerm
+<h1><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/logo-horizontal.svg">
+  <img src="brand/logo-horizontal-on-light.svg" alt="AgentTerm" height="44">
+</picture></h1>
 
-[English](README.md) · 简体中文
+[English](README.md) · 简体中文 · [官网](https://yinghuiwang.github.io/AgentTerminal/)
 
 **一款基于 Electron 的终端工作台，支持并排运行编程助手、重连仍在运行的 Shell，以及审阅 Git 更改。**
 
@@ -79,7 +82,7 @@ Claude Code 用文字提问和完成一轮是同一个事件，所以没有单�
 
 ## 编辑器与代码高亮
 
-编辑器使用 Monaco，随应用离线提供。约 80 种语言按扩展名和常见文件名（Dockerfile、Makefile、`.zshrc` 等）做语法高亮。TypeScript 和 JavaScript 另有语义高亮，能区分参数、局部变量、类、接口、枚举、属性和方法。其余语言只有语法高亮，没有接入语言服务器。审阅面板的差异行使用同一套语法着色。Markdown 和 SVG 可以预览，预览不执行脚本，也不加载远程资源。
+编辑器使用 Monaco，随应用离线提供。约 80 种语言按扩展名和常见文件名（Dockerfile、Makefile、`.zshrc` 等）做语法高亮。TypeScript 和 JavaScript 另有语义高亮，能区分参数、局部变量、类、接口、枚举、属性和方法。C、C++、Objective-C、Swift、Go、Rust 和 Python 可以通过本机已安装的语言服务器获得语义高亮，分别对应 clangd、SourceKit-LSP、gopls、rust-analyzer 和 basedpyright。工作台不下载也不内置这些程序。语言服务器会读取项目的构建配置并可能执行其中的内容，所以默认关闭，需要在编辑器工具栏点「启用语义高亮」为每个项目单独开启，可随时停用。其余语言只有语法高亮。目前只接了语义高亮，跳转定义、悬停和诊断尚未接入。审阅面板的差异行使用同一套语法着色。Markdown 和 SVG 可以预览，预览不执行脚本，也不加载远程资源。
 
 ## Git 管理
 
@@ -135,7 +138,7 @@ npm run test:packaged
 
 接手开发时，先看[开发交接文档](Docs/HANDOFF.md)中的环境搭建、故障排查和手动验收步骤。实现细节和协作流程见[架构和测试记录](Docs/Delivery.md)与[贡献指南](CONTRIBUTING.md)。
 
-在应用内审批助手请求仍在规划中。助手状态与通知目前只用脚本模拟的助手测试过，尚未用真实助手会话验收。Git 同步只用本地仓库测试过，尚未对真实的 SSH 或 HTTPS 远端验收。
+在应用内审批助手请求仍在规划中。语言服务器的语义高亮用本机的 clangd、gopls 和 SourceKit-LSP 测试过，rust-analyzer 和 Python 的服务器尚未实测。助手状态与通知目前只用脚本模拟的助手测试过，尚未用真实助手会话验收。Git 同步只用本地仓库测试过，尚未对真实的 SSH 或 HTTPS 远端验收。
 
 [Swift 预览版](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152)保留用于对照，原有 Swift 脚本与 Electron 构建流程相互独立。
 
