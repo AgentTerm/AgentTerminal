@@ -1,5 +1,5 @@
 'use strict';
-const {app, BrowserWindow, dialog, ipcMain, Menu, session} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain, Menu, Notification, session, shell} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -7,6 +7,10 @@ const {pathToFileURL} = require('node:url');
 const {Store} = require('./store.cjs');
 const {Sessions} = require('./sessions.cjs');
 const {workspace} = require('./workspace.cjs');
+const {Watcher} = require('./status.cjs');
+const {Auto} = require('./checkpoints.cjs');
+const {reveal} = require('./reveal.cjs');
+const {GitService} = require('./git.cjs');
 
 const mac = process.platform==='darwin';
 const smoke = !app.isPackaged && process.argv.includes('--smoke-test');
@@ -16,7 +20,10 @@ const home = smoke ? fs.mkdtempSync(path.join(os.tmpdir(),'agentterm-ci-')) :
 app.setName('AgentTerm');
 app.setPath('userData',home);
 
-let win, store, sessions, closing=false, disk=Promise.resolve();
+let win, store, sessions, watcher, auto, closing=false, disk=Promise.resolve();
+// Branches, history and sync. Quick operations share the disk queue; network ones only lock their repository.
+const gitService=new GitService({directory:dir=>store.directory(dir),
+  enqueue:work=>{const job=disk.then(work);disk=job.catch(()=>{});return job;}});
 function valid(event) {
   return win && !win.isDestroyed() && event.sender===win.webContents &&
     event.senderFrame===win.webContents.mainFrame && event.senderFrame.url===pathToFileURL(index).href;
@@ -33,30 +40,87 @@ async function chooseProject() {
   return ok.response===1 ? store.authorize(dir) : '';
 }
 
+// Assistant state arrives from the detached workers, so it is also known for
+// sessions this window has not attached to. Alerts never carry terminal content.
+const notes=new Set();
+function alert({id,kind,count}) {
+  if (smoke || !Notification.isSupported()) return;
+  const title=kind!=='many' && store.load().sessions.find(s=>s.id===id)?.title.slice(0,60) || 'AgentTerm';
+  const body={approval:'待审批：助手在等你批准或拒绝',done:'本轮已结束，等你查看',attention:'有新通知',many:count+' 个会话等待处理'}[kind];
+  const note=new Notification({title,body});
+  notes.add(note);
+  note.on('close',()=>notes.delete(note));
+  note.on('click',()=>{
+    notes.delete(note);
+    if (!win || win.isDestroyed()) return;
+    win.show();win.focus();
+    win.webContents.send('menu','select:'+id);
+  });
+  note.show();
+}
+// Every disk and Git operation runs in this one queue, whether the window or an
+// assistant's status change asked for it.
+function queued(op,args) {
+  const job=disk.then(async()=>{
+    const root=store.directory(args.project);
+    // Refused while a fetch, pull or push holds this repository.
+    await gitService.guard(root,op);
+    const result=await workspace(root,path.join(home,'Worktrees'),op,args,store);
+    return op==='worktree' ? store.authorize(result) : result;
+  });
+  disk=job.catch(()=>{});
+  return job;
+}
+function watch() {
+  // A submitted prompt checkpoints the session's directory. The watcher only
+  // schedules it: the work happens later in the disk queue, and a failure (not
+  // a repository, too large, directory gone) is silent.
+  auto=new Auto((id,reason)=>{
+    const project=store.session(id)?.project;
+    return project ? queued('checkpoint',{project,session:id,reason}) : null;
+  });
+  watcher=new Watcher(store.secret,{alert,turn:(id,reason)=>auto.note(id,reason),focused:()=>!!win && !win.isDestroyed() && win.isVisible() && win.isFocused(),
+    emit:(id,status)=>{ if (win && !win.isDestroyed()) win.webContents.send('status',id,status); }});
+}
+
 function installIPC() {
   ipcMain.on('ack',(event,id,token)=>{if(valid(event)) sessions.ack(id,token);});
   ipcMain.handle('workspace',async (event,op,args)=>{
     if (!valid(event) || !args || typeof args!=='object') throw Error('来源或参数错误。');
     switch(op) {
       case 'openProject': return chooseProject();
-      case 'load': return store.load();
-      case 'store': return store.store(args.state);
+      case 'load': {
+        const saved=store.load();
+        watcher.sync(saved.sessions.map(s=>s.id));
+        return saved;
+      }
+      case 'view': return watcher.view(args.ids);
+      // Opens a folder in the file manager. The smoke test records the request instead of opening a window.
+      case 'reveal': return reveal(args.path,[...store.roots(),path.join(home,'Worktrees')],
+        smoke ? {open:async dir=>{(global.revealed ||= []).push(dir);return '';},show(dir){(global.revealed ||= []).push(dir);}} : shell);
+      case 'store': {
+        // Sessions that disappear from the stored list lose their checkpoint refs.
+        const before=store.load().sessions, result=store.store(args.state);
+        for (const old of before) if (!args.state.sessions.some(s=>s?.id===old.id))
+          queued('checkpointClear',{project:old.base,session:old.id}).catch(()=>{});
+        return result;
+      }
       case 'start': case 'input': case 'resize': case 'terminate':
-        if (op==='start') store.directory(args.project);
+        if (op==='start') { store.directory(args.project); watcher.watch(args.id); }
         return sessions.call(op,args,(token,packet)=>{
           if (valid(event)) event.sender.send('packet',args.id,token,packet);
         });
-      case 'list': case 'read': case 'save': case 'status': case 'stage':
-      case 'unstage': case 'diff': case 'commit': case 'worktree': {
-        const job=disk.then(async()=>{
-          const root=store.directory(args.project);
-          const result=await workspace(root,path.join(home,'Worktrees'),op,args);
-          return op==='worktree' ? store.authorize(result) : result;
-        });
-        disk=job.catch(()=>{});
-        return job;
-      }
-      default: throw Error('不支持的操作。');
+      case 'list': case 'read': case 'save': case 'files': case 'status': case 'stage':
+      case 'unstage': case 'diff': case 'commit': case 'worktree': case 'hunk':
+      case 'trees': case 'treeStatus': case 'treeBranch': case 'treeRemove':
+      case 'discard': case 'checkpoints': case 'checkpointFiles': case 'checkpointDiff':
+      case 'checkpointPlan': case 'checkpointRestore': case 'checkpointClear':
+        return queued(op,args);
+      // The window can only ask for a manual checkpoint; other reasons come from the main process.
+      case 'checkpoint': return queued(op,{...args,reason:'manual'});
+      default:
+        if (gitService.has(op)) return gitService.call(op,args);
+        throw Error('不支持的操作。');
     }
   });
 }
@@ -70,13 +134,17 @@ function menu() {
     credits:'Run coding agents side by side, reconnect to live shells, and review Git changes.\n并排运行编程助手、重连终端并审阅 Git 更改。'});
   const about={label:'About AgentTerm',click:()=>app.showAboutPanel()};
   const quit={label:'退出并保留后台会话', role:'quit'};
+  // Undo, redo and select all go to the window as actions so that a click reaches the code
+  // editor, which keeps its own history. The shortcut is shown but not registered: the key
+  // itself still goes straight to whichever field has the keyboard.
+  const edit=(label,key,action)=>({...command(label,key,action),registerAccelerator:false});
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{label:'AgentTerm',submenu:[about,{role:'hide'},quit]}] : []),
     {label:'会话',submenu:[command('打开项目…','O','open'),command('新建会话…','N','new'),
       command('重命名…','Shift+R','rename'),command('移除会话…','Shift+W','close'),{role:'close'},
       ...(mac ? [] : [about,quit])]},
-    {label:'编辑',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},
-      {role:'copy'},{role:'paste'},{role:'selectAll'},command('保存文件','S','save'),command('终端内查找','F','find')]},
+    {label:'编辑',submenu:[edit('撤销','Z','undo'),edit('重做','Shift+Z','redo'),{type:'separator'},{role:'cut'},
+      {role:'copy'},{role:'paste'},edit('全选','A','selectAll'),command('保存文件','S','save'),command('终端内查找','F','find')]},
     {label:'显示',submenu:[command('搜索会话','K','search'),command('项目侧栏','B','left'),
       command('工作面板','J','right'),command('并排显示','D','split'),command('项目文件','Shift+E','file'),
       command('审阅更改','Shift+G','review'),{role:'togglefullscreen'}]}
@@ -86,6 +154,7 @@ function menu() {
 async function launch() {
   store=new Store(home);
   sessions=new Sessions(store.secret);
+  watch();
   session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
   session.defaultSession.setPermissionCheckHandler(()=>false);
   installIPC();
@@ -99,6 +168,7 @@ async function launch() {
   web.on('will-navigate',event=>event.preventDefault());
   web.on('will-attach-webview',event=>event.preventDefault());
   web.on('render-process-gone',()=>{sessions.detach();if (!closing) win.loadFile(index);});
+  win.on('focus',()=>watcher.look());
   win.on('close',event=>{
     if (closing) return;
     event.preventDefault();
@@ -109,6 +179,9 @@ async function launch() {
   if (smoke) {
     const {run}=require('../Tests/electron-smoke.cjs');
     await run(win,store,sessions);
+    await require('../Tests/status-smoke.cjs').run(win,store,sessions);
+    await require('../Tests/manage-smoke.cjs').run(win,store,sessions);
+    await require('../Tests/git-smoke.cjs').run(win,store);
     console.log('PASS Electron smoke');
     app.quit();
   }
@@ -130,8 +203,11 @@ else {
         checking=false;return;
       }
       closing=true;
+      auto.close();
+      gitService.close();
       await disk;
       sessions.detach();
+      watcher.close();
       store.close();
       app.quit();
     });

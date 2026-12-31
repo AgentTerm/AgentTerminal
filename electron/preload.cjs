@@ -1,7 +1,14 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
-const allowed = new Set(['openProject','load','store','list','read','save','status','diff','stage',
-  'unstage','commit','worktree','start','input','resize','terminate']);
+const allowed = new Set(['openProject','load','store','list','read','save','files','status','diff','stage',
+  'unstage','commit','worktree','start','input','resize','terminate','view',
+  'hunk','trees','treeStatus','treeBranch','treeRemove','reveal','discard','checkpoint','checkpoints',
+  'checkpointFiles','checkpointDiff','checkpointPlan','checkpointRestore','checkpointClear',
+  // electron/git.cjs: branches, history and sync
+  'gitSummary','gitBranches','gitLog','gitShow','gitShowDiff','gitPreflight','gitCheckout','gitBranchCreate',
+  'gitBranchRename','gitBranchDelete','gitUpstream','gitCommit','gitReset','gitAbort','gitRevert','gitCherryPick',
+  'gitFetch','gitPull','gitPush','gitCancel','gitProgress']);
+
 
 // Never expose Electron events, generic IPC channels, paths or shell execution.
 contextBridge.exposeInMainWorld('desktop',{
@@ -10,6 +17,7 @@ contextBridge.exposeInMainWorld('desktop',{
     return ipcRenderer.invoke('workspace',op,args);
   },
   onMenu: callback=>ipcRenderer.on('menu',(_event,action)=>callback(action)),
+  onStatus: callback=>ipcRenderer.on('status',(_event,id,status)=>callback(id,status)),
   onPacket: callback=>ipcRenderer.on('packet',async (_event,id,token,packet)=>{
     try { await callback(token,packet); }
     finally { if (packet.data || packet.replay) ipcRenderer.send('ack',id,token); }

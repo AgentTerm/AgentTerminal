@@ -6,6 +6,8 @@ Web/vendor/xterm.js and xterm.css
   @xterm/xterm 6.1.0-beta.304, MIT, see Web/vendor/LICENSE-xterm
 Web/vendor/addon-search.js
   @xterm/addon-search 0.17.0-beta.301, MIT, see Web/vendor/LICENSE-addon-search
+Web/vendor/addon-unicode11.js
+  @xterm/addon-unicode11 0.10.0-beta.301, MIT, see Web/vendor/LICENSE-addon-unicode11
   Upstream: https://github.com/xtermjs/xterm.js
   Offline copies from the corresponding open-source npm package directories
   in the local Cursor installation. External source-map comments removed.
@@ -14,7 +16,27 @@ Web/vendor/addon-search.js
 Electron preview
   Electron (MIT) and Chromium third-party notices ship with the runtime.
   React, React DOM and Scheduler (MIT) are bundled by the renderer build.
+  Monaco Editor 0.58.0 (MIT, Copyright Microsoft Corporation) is bundled by
+  the renderer build for the editor panel: editor core, grammars, and the
+  JSON and TypeScript/JavaScript language services, including the TypeScript
+  compiler (Apache-2.0). See ui-dist/vendor/LICENSE-monaco-editor and
+  ui-dist/vendor/NOTICES-monaco-editor for its third-party notices.
+  marked 14.0.0 (MIT) and DOMPurify 3.4.17 (used under Apache-2.0) render and
+  sanitise the Markdown preview. See ui-dist/vendor/LICENSE-marked and
+  ui-dist/vendor/LICENSE-dompurify.
   node-pty (MIT) runs the terminal worker. The package includes its license.
+  @xterm/headless 6.1.0-beta.303, @xterm/addon-serialize 0.15.0-beta.301 and
+  @xterm/addon-unicode11 0.10.0-beta.301 (MIT) mirror the screen in the worker
+  so that a reconnect restores it. The packages include their licenses.
   Upstream: https://github.com/electron/electron
             https://github.com/facebook/react
             https://github.com/microsoft/node-pty
+            https://github.com/microsoft/monaco-editor
+            https://github.com/markedjs/marked
+            https://github.com/cure53/DOMPurify
+
+Shell integration
+  The scripts under electron/shell were written for this project. Their
+  marker conventions (OSC 133, OSC 633, OSC 7 and the ZDOTDIR shim) follow
+  those documented by VS Code and WezTerm (both MIT). No code from either
+  project is included.

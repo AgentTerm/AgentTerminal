@@ -29,30 +29,44 @@ copy:'M9 9h12v12H9zM5 15H3V3h12v2',
 chevs:'M5 7l7 7 7-7M5 13l7 7 7-7',stop:'M6 6h12v12H6z',
 keyboard:'M2 5h20v14H2zM6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8',
 more:'M5 12h.1M12 12h.1M19 12h.1',pin:'M8 3h8m-7 0-1 8-3 4h14l-3-4-1-8m-3 12v9',play:'M6 4l14 8-14 8z',
-monitor:'M3 4h18v13H3zM12 17v4m-5 0h10'
+monitor:'M3 4h18v13H3zM12 17v4m-5 0h10',
+// Session state marks differ in shape, not only in colour.
+bell:'M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',spin:'M12 3a9 9 0 1 0 9 9',ring:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+radio:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',moon:'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+power:'M12 3v8M6.5 6.5a8 8 0 1 0 11 0',info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v6m0-9v.3',
+reveal:'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',sort:'M4 7h13M4 12h9M4 17h5M18 10v9m-3-3 3 3 3-3',
+filter:'M3 5h18l-7 8v6l-4-2v-4z',arrowDown:'M12 5v14m-6-6 6 6 6-6',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'
 };
 function ic(n){return '<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path '+(n==='more'?'stroke-width="3" ':'')+'d="'+paths[n]+'"/></svg>'}
 const ib=(a,i,t,c='')=>'<button class="icon '+c+'" data-act="'+a+'" title="'+t+'" aria-label="'+t+'">'+ic(i)+'</button>';
 const btn=(a,t,i='',c='')=>'<button class="'+c+'" data-act="'+a+'">'+(i?ic(i):'')+t+'</button>';
-const agentNames=['Claude Code','Codex','Gemini CLI','Shell'];
+const agentNames=['Claude Code','Codex','Gemini CLI','Shell','Grok Build'];
+// Display order. Indexes stay stable because Shell is the default choice at 3.
+const agentOrder=[0,1,4,2,3];
 function logo(n){
 let content=[
 Array.from({length:12},(_,j)=>'<path transform="rotate('+j*30+' 12 12)" d="M10.8 12L10.4 '+(j%3?1.3:0)+'h2.9L13 12Z"/>').join(''),
 Array.from({length:6},(_,j)=>'<path transform="rotate('+j*60+' 12 12)" fill="none" stroke="#d6d9e4" stroke-linejoin="round" stroke-width="1.6" d="M11.9 15.8 6.2 12.5V6.7a5.55 5.55 0 0 1 10.2-2.8"/>').join(''),
 '<path fill="#91a6ff" d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0"/>',
-'<path fill="none" stroke="#acb4c5" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5l7 7-7 7m9 0h7"/>'][n];
+'<path fill="none" stroke="#acb4c5" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5l7 7-7 7m9 0h7"/>',
+'<path fill="none" stroke="#e8eaf2" stroke-linecap="round" stroke-width="2.2" d="M5 19 19 5M8.5 8.5a6.5 6.5 0 0 0 7 7"/>'][n];
 return '<svg class="agent" viewBox="0 0 24 24" fill="#ed956f">'+content+'</svg>'}
 
 const api=window.api;
 const ask=(title,value)=>window.agentTermPrompt ? window.agentTermPrompt(title,value) : prompt(title,value);
-const agents=['claude','codex','gemini','shell'];
+const agents=['claude','codex','gemini','shell','grok'];
 const basename=path=>path.split('/').pop();
-const message=error=>error?.message||String(error);
+// Electron prefixes errors that crossed IPC; the user only needs the sentence after it.
+const message=error=>(error?.message||String(error)).replace(/^Error invoking remote method '[^']*': (?:Error: )?/,'');
 const root=$('deck'), dialog=$('dialog');
 const clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
-const running=new Map(),views=new Map();
-let projects=[],sessions=[],current='',pair='',layout={left:235,right:390,sidebar:true,inspector:true};
-let folded=new Set(),zoom=false,toastHandle,searchMode,form={},ready=false,renderID=0;
+const running=new Map(),views=new Map(),states=new Map();
+let projects=[],sessions=[],current='',pair='',layout={left:235,right:390,sidebar:true,inspector:true,sort:'manual'};
+let folded=new Set(),zoom=false,toastHandle,searchMode,form={},ready=false,renderID=0,viewing='';
+// Sidebar management state. names: project path -> display name; pins: pinned project paths.
+// Sessions carry pinned, archived, created and used themselves.
+let names=new Map(),pins=new Set(),filter='',shelf=false,navReady=false,saveHandle,drag='',menuOrigin;
+const seen=new Map(),acked=new WeakSet(),jobs=new Set();
 const active=()=>sessions.find(s=>s.id===current);
 const session=id=>sessions.find(s=>s.id===id);
 const workspace=s=>views.get(s?.project);
@@ -81,44 +95,202 @@ function footer(action,title){
 function store(){
   if(!ready)return;
   // Persist launch descriptors only. Never persist PTY data, commands, file contents or drafts.
-  api('store',{state:{projects,sessions,layout,folded:[...folded]}})
+  clearTimeout(saveHandle);
+  for(const s of sessions)if(s.created==null)s.created=s.used=Date.now();
+  api('store',{state:{projects,sessions,layout,folded:[...folded],names:Object.fromEntries(names),pins:[...pins]}})
     .catch(e=>notify('无法保存布局：'+message(e)));
 }
+function saveSoon(){
+  clearTimeout(saveHandle);
+  saveHandle=setTimeout(store,3000);
+}
+// Assistant state comes from the session's own worker (hooks, or notification
+// escape sequences as a fallback), so it is known before a terminal is attached.
+// Shell sessions only ever show whether their process is alive.
+// need: the user has to act, so the session is listed in the inbox. who: which sessions can show it.
+const phases={
+  approval:{label:'待审批',badge:'待审批',icon:'shield',need:true,who:'Claude Code',mean:'助手要执行某个操作，停下来等你批准或拒绝。不处理就不会继续。'},
+  failed:{label:'异常退出',badge:'异常',icon:'alert',need:true,who:'所有助手',mean:'助手进程以错误码退出。查看终端输出后可以重新启动；看过之后不再计入等待处理。'},
+  attention:{label:'有通知',badge:'有通知',icon:'bell',need:true,who:'Codex、Grok Build、Gemini CLI',mean:'终端发出了提醒。这类助手不上报细节：可能已完成，也可能在等你确认，需要打开看一眼。'},
+  done:{label:'已完成 · 未读',badge:'未读',icon:'tick',need:true,who:'Claude Code',mean:'助手结束了这一轮（完成了任务，或停下来等你回答），结果你还没看。打开会话即标为已读。'},
+  working:{label:'运行中',icon:'spin',who:'Claude Code',mean:'助手正在执行任务，不需要你操作。'},
+  read:{label:'已完成 · 已读',icon:'check',who:'Claude Code',mean:'上一轮已结束并且你已看过。助手空闲，随时可以输入下一条指令。'},
+  ready:{label:'空闲',icon:'ring',who:'Claude Code',mean:'助手已就绪，还没有收到指令。'},
+  online:{label:'在线',icon:'radio',who:'Shell、Codex、Grok Build、Gemini CLI',mean:'进程在运行，可以输入。Shell 和不上报状态的助手只能显示到这一步，无法判断是忙还是闲。'},
+  idle:{label:'后台',icon:'moon',who:'全部',mean:'进程在后台运行，这个窗口还没有连上它的画面。点击会话即可重连。'},
+  exit:{label:'已退出',icon:'stop',who:'全部',mean:'进程已结束，或连接已中断。会话记录保留，可以重新启动。'},
+  off:{label:'未运行',icon:'power',who:'全部',mean:'没有进程在运行。点击会话即启动。'}
+};
+// Most urgent first. Used by the "状态优先" order.
+const rank=['approval','failed','attention','done','working','online','idle','read','ready','exit','off'];
+const sortNames={manual:'手动排序',recent:'最近活动',state:'状态优先'};
+const label=p=>names.get(p)||basename(p);
+const alive=id=>live(id)||!running.has(id)&&states.has(id);
+// The directory the path bar follows. Switch this to the terminal's reported directory once one exists.
+// The path bar follows the directory a shell reported (OSC 7) while it stays inside the project;
+// anything outside falls back to the project, which is the only tree 'reveal' may open.
+const cwd=s=>{const root=s?.project||'',at=s&&running.get(s.id)?.cwd;return at&&live(s.id)&&(at===root||at.startsWith(root+'/'))?at:root};
+const finder=/Win|Linux/.test(window.navigator?.platform||'')?'文件管理器':'访达';
+function span(ms){
+  const m=Math.floor(Math.max(0,ms)/60000),h=Math.floor(m/60),d=Math.floor(h/24);
+  return m<1?'不到 1 分钟':h<1?m+' 分钟':d<1?h+' 小时'+(m%60?' '+m%60+' 分钟':''):d+' 天'+(h%24?' '+h%24+' 小时':'');
+}
+function phase(s){
+  const item=running.get(s.id),shell=s.agent==='shell',st=states.get(s.id),agent=shell?null:st;
+  let key='off',hint='没有进程在运行。点击重连或启动。';
+  if(item&&item.code!=null){
+    key=!shell&&item.code>0?'failed':'exit';
+    hint=item.code<0?'与进程的连接已中断。重新启动会话即可重连或新开进程。':
+      key==='failed'?'助手进程异常退出（退出码 '+item.code+'）。查看终端输出后可重新启动。':'进程已结束（退出码 '+item.code+'）。会话保留，可重新启动。';
+  }
+  else if(agent?.state==='approval'){key='approval';hint='等待你的审批'+(st.tool?'：'+st.tool:'')+'。批准或拒绝后助手才会继续。'}
+  else if(agent?.state==='attention'){key='attention';hint='终端发出了提醒。此助手不上报细节，可能已完成，也可能在等你确认，请打开查看。'}
+  else if(agent?.state==='input'){
+    key=st.unread?'done':st.turn?'read':'ready';
+    hint=st.unread?'本轮已结束，尚未查看。助手可能已完成，也可能在等你回答。':st.turn?'上一轮已结束且已查看。助手空闲，可随时输入下一条指令。':'助手已就绪，还没有收到指令。';
+  }
+  else if(agent?.state==='working'&&st.source==='hook'){key='working';hint='助手正在执行任务，不需要你操作。'}
+  else if(item||st){
+    key=item?'online':'idle';
+    hint=shell?'Shell 在运行，可以输入命令。不跟踪命令是否执行完。':
+      st?.state==='working'?'你已回应提醒，助手应在继续工作（由按键推断，此助手不上报状态）。':
+      s.agent==='claude'?'进程在运行，尚未收到助手状态。':'进程在运行。此助手不上报工作状态，无法判断是忙还是闲；有提醒时会显示「有通知」。';
+  }
+  if(!item&&st)hint+='进程在后台，点击会话重连画面。';
+  // A failure stops counting once it has been on screen.
+  if(key==='failed'&&(s.id===current||s.id===pair))acked.add(item);
+  const def=phases[key],need=key==='failed'?!acked.has(item):!!def.need;
+  // When this state began: the worker's clock when it reports one, otherwise since this window first saw it.
+  let mark=seen.get(s.id);
+  if(!mark||mark.key!==key)seen.set(s.id,mark={key,at:Date.now(),sure:!!mark||Date.now()-(s.created||0)<60000});
+  const exact=st?.since>0&&!['failed','exit','off'].includes(key);
+  const at=exact?st.since:mark.at,sure=exact||mark.sure;
+  return {key,label:def.label,badge:def.badge||'',hint,icon:def.icon,need,at,sure,
+    html:`<span class="state s-${key}" title="${esc(hint)}">${ic(def.icon)}${def.badge?'<b>'+def.badge+'</b>':''}</span>`};
+}
+// Full hover text: what the state means and for how long it has lasted.
+function tip(p){
+  const time=span(Date.now()-p.at);
+  return p.label+'：'+p.hint+(p.key==='off'&&!p.sure?'':'（'+(p.need?'已等待 ':'已持续 ')+(p.sure?'':'至少 ')+time+'）');
+}
+// Sessions that need the user, longest wait first.
+const inbox=()=>sessions.map(s=>({s,p:phase(s)})).filter(entry=>entry.p.need).sort((a,b)=>a.p.at-b.p.at);
+const waiting=()=>sessions.filter(s=>phase(s).need);
+function next(){
+  const list=waiting(),at=sessions.indexOf(active());
+  const target=list.find(s=>sessions.indexOf(s)>at&&s.id!==pair)||list.find(s=>s.id!==current&&s.id!==pair);
+  if(target)select(target.id);
+  else notify(list.length?'等待处理的会话已在当前视图中':'没有等待处理的会话');
+}
+function look(){
+  const ids=[current,pair].filter(Boolean);
+  if(viewing===ids.join())return;
+  viewing=ids.join();
+  for(const id of ids)session(id).used=Date.now();
+  if(ids.length){saveSoon();if(layout.sort==='recent')sidebar()}
+  // The main process clears "unread" for what is on screen while the window is focused.
+  api('view',{ids}).catch(()=>{});
+}
+window.agentTermStatus=(id,st)=>{
+  if(typeof id!=='string')return;
+  const before=states.get(id);
+  if(st&&typeof st==='object')states.set(id,st);else states.delete(id);
+  if(!ready)return;
+  // A change of state is activity, which the "最近活动" order follows.
+  if(session(id)&&(before?.state!==st?.state||before?.unread!==st?.unread))session(id).used=Date.now();
+  toolbar();sidebar();status();
+  const s=session(id);
+  if(s&&running.has(id))heading(s);
+};
+// Path segments from the root down: [{name,path}]. Anything that is not an absolute path yields nothing.
+function crumbs(path){
+  const text=String(path||''),win=/^[A-Za-z]:[\\/]/.test(text);
+  if(!win&&!text.startsWith('/'))return [];
+  const list=win?[]:[{name:'/',path:'/'}];
+  for(const name of text.split(win?/[\\/]+/:/\/+/).filter(Boolean)){
+    const parent=list.at(-1)?.path;
+    list.push({name,path:parent==null?name+'\\':win?parent.replace(/\\$/,'')+'\\'+name:(parent==='/'?'':parent)+'/'+name});
+  }
+  return list;
+}
+// Indexes to show. A long path keeps both ends and folds the middle into one -1.
+function trail(count,head=2,tail=2){
+  const all=Array.from({length:count},(_,i)=>i);
+  return count<=head+tail+1?all:[...all.slice(0,head),-1,...all.slice(-tail)];
+}
+function pathBar(s){
+  const list=crumbs(cwd(s));
+  if(!list.length)return '';
+  const [head,tail]=innerWidth>1400?[2,4]:innerWidth>1080?[2,3]:[1,2];
+  return `<nav class="crumbs row" aria-label="工作目录" title="${esc(cwd(s))}">${ic('folder')}${trail(list.length,head,tail).map(i=>i<0?
+    `<button class="crumb fold" data-act="crumbMenu" title="显示完整路径" aria-label="显示完整路径">…</button>`:
+    `<button class="crumb${i===list.length-1?' here':''}" data-act="crumb:${i}" title="在${finder}中打开 ${esc(list[i].path)}"><span class="clip">${esc(list[i].name)}</span></button>`).join('<span class="sep" aria-hidden="true">›</span>')}
+    ${ib('copyCwd','copy','复制完整路径')}</nav>`;
+}
 function status(){
-  const s=active(),v=workspace(s);
+  const s=active(),v=workspace(s),p=s&&phase(s);
   $('status').innerHTML=`<span class="row"><span class="dot on"></span>本地</span>
-    ${s?`<span class="path" title="${esc(s.project)}">${ic('folder')}<span class="clip">${esc(s.project)}</span></span>`:''}
+    ${s?pathBar(s):''}
     ${s?.base!==s?.project?'<span class="row">'+ic('box')+'Worktree</span>':''}
-    ${v?.git?.branch?`<span class="row clip">${ic('branch')}${esc(v.git.branch)}</span>`:''}
+    ${gitChip(v)}
+    ${p?`<span class="row state s-${p.key}" title="${esc(tip(p))}">${ic(p.icon)}${p.label}</span>`:''}
     <span class="end"></span>${window.agentTermHasDrafts()?'<span class="mint">有未保存文件</span>':''}
     <span class="row">${ic('terminal')}${[...running.keys()].filter(live).length} 个已连接终端</span>
     <span>UTF-8</span>`;
 }
 function toolbar(){
+  const count=waiting().length;
   $('toolbar').innerHTML=`<div class="brand row"><svg viewBox="0 0 26 26" width="25" height="25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.1"><path d="M4 5l8 8-8 8M14 20h8"/><path d="M13 5l5 5" opacity=".6"/></svg><span>AgentTerm</span></div>
     <div class="vline"></div>${ib('left','panelL','项目侧栏  ⌘B')}
     <button data-act="search" class="find">${ic('search')}<span>搜索会话或命令</span><kbd class="end">⌘ K</kbd></button>
-    <span class="end"></span>${ib('split','split',pair?'退出分屏':'并排显示两个会话',pair?'active':'')}
+    <span class="end"></span>${count?`<button class="pending" data-act="inbox" data-n="${count}" title="查看需要你处理的会话">${ic('inbox')}${count} 个会话等待处理</button>`:''}
+    ${ib('split','split',pair?'退出分屏':'并排显示两个会话',pair?'active':'')}
     ${ib('right','panelR','工作面板  ⌘J')}<span class="vline"></span>${ib('help','keyboard','快捷键与说明')}`;
 }
+const matches=(s,q)=>[s.title,agentNames[agents.indexOf(s.agent)],label(s.base)].some(text=>text.toLowerCase().includes(q));
+// Display order within one list: pinned first, then the chosen order, then the stored one.
+function ordered(list){
+  const by=layout.sort,key=by==='recent'?s=>-(s.used||s.created||0):by==='state'?s=>rank.indexOf(phase(s).key):()=>0;
+  return list.map((s,i)=>[s,i,key(s)]).sort((a,b)=>!!b[0].pinned-!!a[0].pinned||a[2]-b[2]||a[1]-b[1]).map(entry=>entry[0]);
+}
+const shown=()=>projects.map((_,i)=>i).sort((a,b)=>pins.has(projects[b])-pins.has(projects[a])||a-b);
+const visible=base=>ordered(sessions.filter(s=>s.base===base&&!s.archived));
+function sessionRow(s,shelved){
+  const p=phase(s),on=current===s.id?'selected':'';
+  return `<div class="srow ${on}" ${shelved?'':'draggable="true" data-drag="s:'+s.id+'"'}>
+    <button class="session ${on}" data-act="select:${s.id}" data-sid="${s.id}" title="${esc(s.title)} · ${esc(tip(p))} · 右键或 ⋯ 管理">
+      ${logo(agents.indexOf(s.agent))}<span class="clip grow">${esc(s.title)}${shelved?' <small>'+esc(label(s.base))+'</small>':''}</span>${s.pinned?ic('pin'):''}${s.base!==s.project?ic('box'):''}
+      ${p.html}</button>${ib('sessionMenu:'+s.id,'more','会话菜单','more')}</div>`;
+}
 function sidebar(){
-  $('nav').innerHTML=btn('new','新建会话<kbd class="end">⌘ N</kbd>','plus','linebtn')+
-    btn('open','打开项目<kbd class="end">⌘ O</kbd>','folderPlus');
-  $('navEnd').innerHTML=btn('help','使用指南','keyboard','grow')+ib('search','search','搜索会话或命令');
-  $('projects').innerHTML=`<div class="row label">项目<span class="end">${projects.length||''}</span></div>`+
-    (projects.length?projects.map((p,index)=>{
-      const list=sessions.filter(s=>s.base===p);
-      return `<div class="group"><div class="row" title="${esc(p)}">
-        <button class="folder grow" data-act="fold:${index}">${ic(folded.has(p)?'right':'down')}${ic('folder')}<span class="clip">${esc(basename(p))}</span></button>
-        ${list.length?'':ib('removeProject:'+index,'close','移出项目列表，不删除本地文件')}
-        ${ib('new:'+index,'plus','在项目中新建会话')}</div>
-        ${folded.has(p)?'':list.map(s=>{
-          const state=live(s.id)?'正在运行':running.has(s.id)?'已退出，点标题栏重启':'点击重连或启动';
-          return `<button class="session ${current===s.id?'selected':''}" data-act="select:${s.id}" title="${esc(s.title)} · ${state} · 右键管理">
-            ${logo(agents.indexOf(s.agent))}<span class="clip grow">${esc(s.title)}</span>${s.base!==s.project?ic('box'):''}
-            <span class="dot ${live(s.id)?'on':running.get(s.id)?.code?'fail':''}"></span></button>`;
-        }).join('')||btn('new:'+index,'新建会话','plus','session tiny')}</div>`;
-    }).join(''):smallNotice('打开一个本地目录，项目和会话会显示在这里。'));
+  if(!navReady){
+    navReady=true;
+    $('nav').innerHTML=btn('new','新建会话<kbd class="end">⌘ N</kbd>','plus','linebtn')+
+      btn('open','打开项目<kbd class="end">⌘ O</kbd>','folderPlus')+
+      `<label class="row field filter">${ic('filter')}<input id="filter" placeholder="按名称过滤会话" aria-label="按名称过滤会话" autocomplete="off" spellcheck="false" maxlength="60"></label>`;
+    $('filter').oninput=event=>{filter=event.target.value;sidebar()};
+  }
+  const q=filter.trim().toLowerCase(),count=waiting().length;
+  $('navEnd').innerHTML=`<button class="grow ${count?'hot':''}" data-act="inbox" title="需要你处理的会话">${ic('inbox')}等待处理${count?'<span class="badge end">'+count+'</span>':''}</button>`+
+    ib('legend','info','状态说明')+ib('help','keyboard','使用指南')+ib('search','search','搜索会话或命令');
+  const groups=shown().map(index=>{
+    const p=projects[index],all=sessions.filter(s=>s.base===p&&!s.archived),hit=q?all.filter(s=>matches(s,q)):all;
+    if(q&&!hit.length&&!label(p).toLowerCase().includes(q))return '';
+    const open=!!q||!folded.has(p),list=ordered(q&&hit.length?hit:all),needs=all.filter(s=>phase(s).need).length;
+    return `<div class="group"><div class="row prow" title="${esc(p)}" draggable="true" data-drag="p:${index}">
+      <button class="folder grow" data-act="fold:${index}" aria-expanded="${open}">${ic(open?'down':'right')}${ic('folder')}<span class="clip">${esc(label(p))}</span>${pins.has(p)?ic('pin'):''}</button>
+      ${!open&&needs?`<span class="state s-attention" title="${needs} 个会话等待处理">${ic('inbox')}<b>${needs}</b></span>`:!open&&all.length?`<span class="count" title="${all.length} 个会话">${all.length}</span>`:''}
+      ${ib('new:'+index,'plus','在项目中新建会话')}${ib('projectMenu:'+index,'more','项目菜单','more')}</div>
+      ${open?list.map(s=>sessionRow(s)).join('')||btn('new:'+index,'新建会话','plus','session tiny'):''}</div>`;
+  }).join('');
+  const gone=sessions.filter(s=>s.archived&&(!q||matches(s,q))),openShelf=shelf||!!q;
+  $('projects').innerHTML=`<div class="row label">项目<span class="count">${projects.length||''}</span><span class="end"></span>
+    ${ib('sortMenu','sort','会话排序：'+sortNames[layout.sort])}</div>`+
+    (!projects.length?`<div class="emptyLabel">还没有项目。<br>打开一个本地目录作为项目，再在其中并排启动助手或 Shell 会话。<br>${btn('open','打开项目','folderPlus','linebtn')}</div>`:
+      groups||gone.length?groups:`<div class="emptyLabel">没有匹配「${esc(filter.trim())}」的会话或项目。<br>${btn('clearFilter','清除过滤','close','linebtn')}</div>`)+
+    (gone.length?`<div class="group shelf"><div class="row prow"><button class="folder grow" data-act="shelf" aria-expanded="${openShelf}">
+      ${ic(openShelf?'down':'right')}${ic('archive')}<span class="clip">已归档</span></button><span class="count">${gone.length}</span></div>
+      ${openShelf?gone.map(s=>sessionRow(s,true)).join(''):''}</div>`:'');
 }
 function welcome(){
   const existing=projects.length>0;
@@ -130,7 +302,7 @@ function welcome(){
     <p>${existing?'选择左侧会话继续工作，或创建一个新会话。':'把终端、编码助手和代码审阅放在同一个工作区。'}</p>
     ${btn(existing?'new':'open',existing?'新建会话':'打开本地项目',existing?'plus':'folderPlus','primary')}
     <div class="caption row">快速启动<span class="grow" style="height:1px;background:var(--line)"></span></div>
-    <div class="cards">${agentNames.map((name,i)=>btn('quick:'+i,logo(i)+'<span>'+name+'</span>'+ic('right'),'','card')).join('')}</div>
+    <div class="cards">${agentOrder.map(i=>btn('quick:'+i,logo(i)+'<span>'+agentNames[i]+'</span>'+ic('right'),'','card')).join('')}</div>
     <div class="hint">使用本机安装的命令行工具和各自的登录状态。</div>
     </div>`;
 }
@@ -150,16 +322,24 @@ function sizes(){
     if(item?.host.clientWidth&&live(id))item.term?.fit();
   }));
 }
+// The directory a shell reported (OSC 7), relative to the project when inside it. Untrusted text: always escaped.
+function place(s,cwd){
+  if(cwd===s.project||cwd.startsWith(s.project+'/'))return basename(s.project)+cwd.slice(s.project.length);
+  const parts=cwd.split('/');
+  return parts.length>3?'…/'+parts.slice(-2).join('/'):cwd;
+}
 function heading(s){
   const item=running.get(s?.id);
   if(!item)return;
-  const liveNow=live(s.id);
+  const liveNow=live(s.id),state=phase(s);
   item.el.classList.toggle('focused',current===s.id);
   item.head.innerHTML=`<button class="sessionTitle grow" data-act="rename:${s.id}" title="重命名会话">
     ${logo(agents.indexOf(s.agent))}<strong class="clip">${esc(s.title)}</strong></button>
-    <span class="tag ${liveNow?'live':''}">${liveNow?'运行中':'退出 '+esc(item.code)}</span>
+    ${item.cwd&&liveNow?`<span class="cwd clip" title="当前目录：${esc(item.cwd)}">${esc(place(s,item.cwd))}</span>`:''}
+    <span class="tag state s-${state.key}" title="${esc(tip(state))}">${ic(state.icon)}${state.label}</span>
     ${liveNow?'':ib('restart:'+s.id,'refresh','重新启动会话')}
     ${ib('new:'+projects.indexOf(s.base),'plus','新建会话')}
+    ${ib('sessionMenu:'+s.id,'more','会话菜单')}
     ${ib('close:'+s.id,'close','关闭并移除会话')}`;
 }
 function start(s){
@@ -173,17 +353,34 @@ function start(s){
   el.addEventListener('pointerdown',event=>{
     if(current===id||pair!==id||event.target.closest('button'))return;
     [current,pair]=[pair,current];
-    sidebar();heading(s);heading(session(pair));status();inspector();
+    sidebar();heading(s);heading(session(pair));status();inspector();look();
   });
   heading(s);
   function exited(code){
     if(running.get(id)!==item)return;
     item.code=code??1;
-    heading(s);sidebar();status();
+    heading(s);sidebar();status();toolbar();
     if(current===id&&layout.inspector)refreshGit(s);
   }
-  try{item.term=window.mountTerminal(item.host,s,exited)}
+  // Shell sessions report their directory and offer the output of a command block to an assistant.
+  const hooks={cwd(path){if(running.get(id)===item&&typeof path==='string'){item.cwd=path;heading(s);if(current===id)status()}},send:text=>share(text)};
+  try{item.term=window.mountTerminal(item.host,s,exited,hooks)}
   catch(e){exited(1);item.host.innerHTML=empty(message(e),'alert')}
+}
+// Block output becomes a draft in an assistant's input. It is never submitted for the user.
+function share(text,id){
+  const list=sessions.filter(o=>o.agent!=='shell'&&live(o.id)&&running.get(o.id).term);
+  const target=id?list.find(o=>o.id===id):list.length===1?list[0]:list.find(o=>o.id===current||o.id===pair);
+  if(typeof text!=='string'||!text)return;
+  if(!list.length)return notify('没有正在运行的助手会话。请先打开一个助手会话，再发送输出。');
+  if(!target){
+    form.share=text;
+    return show('发送到哪个助手会话？','<p class="tiny dim">输出会填入所选会话的输入区，不会自动回车。</p>'+
+      list.map(o=>btn('share:'+o.id,esc(o.title),'chat','item')).join(''));
+  }
+  if(target.id!==current&&target.id!==pair)select(target.id);
+  running.get(target.id).term.write(text,true);
+  notify('已填入「'+target.title+'」的输入区，检查后按回车发送');
 }
 function display(){
   toolbar();welcome();sizes();
@@ -195,7 +392,7 @@ function display(){
     if(!running.has(id))start(s);
     heading(s);
   }
-  sidebar();status();inspector();
+  sidebar();status();inspector();look();
   if(current&&workspace(active()).tab!=='review')refreshGit(active());
   requestAnimationFrame(()=>{if(!dialog.open&&!zoom)running.get(current)?.term?.focus()});
 }
@@ -213,27 +410,31 @@ async function openProject(index=3){
   folded.delete(path);
   store();sidebar();welcome();newSession(path,index);
 }
-function newSession(base,index=3){
+const detachedHelp='从已提交的 HEAD 创建独立工作树。默认处于分离头指针，其中的新提交不属于任何分支；可在下方填写分支名同时创建分支。移除会话时会先检查未提交的更改和未保存到分支的提交。';
+function newSession(base,index=3,tree=''){
   if(!base)return openProject(index);
-  form={base,agent:index,mode:0};
+  form={base,agent:index,mode:0,tree};
   show('新建会话',`<h4>项目</h4>
-    <select id="project" aria-label="项目">${projects.map((p,i)=>`<option value="${i}" ${p===base?'selected':''}>${esc(p)}</option>`).join('')}</select>
-    <h4>终端类型</h4><div class="options">${agentNames.map((name,i)=>btn('agent:'+i,logo(i)+name,'',i===index?'active':'')).join('')}</div>
-    <h4>运行位置</h4><div class="options">${btn('mode:0','当前目录','folder','active')}${btn('mode:1','新 Worktree','box')}</div>
+    <select id="project" aria-label="项目" ${tree?'disabled':''}>${projects.map((p,i)=>`<option value="${i}" ${p===base?'selected':''}>${esc(p)}</option>`).join('')}</select>
+    <h4>终端类型</h4><div class="options">${agentOrder.map(i=>btn('agent:'+i,logo(i)+agentNames[i],'',i===index?'active':'')).join('')}</div>
+    <h4>运行位置</h4>${tree?`<p class="tiny dim selectable">已有工作树 ${esc(tree)}</p>`:
+    `<div class="options">${btn('mode:0','当前目录','folder','active')}${btn('mode:1','新 Worktree','box')}</div>
     <p class="tiny dim" id="modeHelp">同一项目下的普通会话共享工作目录。</p>
+    <input class="field" id="branch" aria-label="同时创建分支" placeholder="可选：同时创建分支，留空则保持分离头指针" maxlength="200" autocomplete="off" spellcheck="false" hidden>`}
     <h4>会话名称</h4><input class="field" id="title" placeholder="可选，默认使用终端类型" maxlength="60" autocomplete="off">
     <p id="newError" class="red tiny selectable"></p>${footer('create','启动会话')}`,'title');
 }
 async function launch(){
   const base=projects[Number($('project').value)],agent=agents[form.agent];
-  const id=crypto.randomUUID(),name=$('title').value.trim(),isolated=form.mode===1;
+  const id=crypto.randomUUID(),name=$('title').value.trim(),isolated=form.mode===1&&!form.tree;
   const title=name||agentNames[form.agent]+' · '+(sessions.filter(s=>s.base===base&&s.agent===agent).length+1);
-  const button=dialog.querySelector('[data-act="create"]');
+  const button=dialog.querySelector('[data-act="create"]'),token=form;
   button.disabled=true;
   button.textContent='启动中…';
-  const token=form;
   try{
-    const project=isolated?await api('worktree',{project:base,name:id}):base;
+    const branch=isolated?($('branch')?.value||'').trim():'';
+    const project=token.tree?(await api('treeStatus',{project:base,tree:token.tree})).path:
+      isolated?await api('worktree',{project:base,name:id,...(branch?{branch}:{})}):base;
     sessions.unshift({id,base,project,agent,title});
     if(token===form&&dialog.open&&button.isConnected){dialog.close();select(id)}
     else{sidebar();notify('会话已加入项目列表')}
@@ -249,28 +450,146 @@ function dispose(id){
   item?.term?.dispose();
   item?.el.remove();
 }
-async function remove(id){
+// Stops the process and forgets the session. Files and worktrees stay on disk.
+async function drop(id){
   const s=session(id);
   if(!s)return;
-  const last=!sessions.some(other=>other!==s&&other.project===s.project);
-  const hasDraft=last&&workspace(s)?.file?.dirty;
-  if(!confirm('移除「'+s.title+'」？'+'\n此会话的前台或后台进程也将停止。'+(hasDraft?'\n此目录的未保存编辑将丢失。':'')+(s.base!==s.project?'\n工作树保留在 '+s.project:'\n不会删除本地文件。')))return;
   await api('terminate',{id});
-  if(last)views.delete(s.project);
+  if(!sessions.some(other=>other!==s&&other.project===s.project))forget(s.project);
   dispose(id);
   sessions=sessions.filter(entry=>entry.id!==id);
   if(current===id){current=pair||[...running.keys()][0]||'';pair=''}
   if(pair===id)pair='';
   zoom=false;store();display();
 }
-window.agentTermHasDrafts=()=>[...views.values()].some(v=>v.file?.dirty);
+const lastDraft=s=>!sessions.some(other=>other!==s&&other.project===s.project)&&drafts(workspace(s)).length>0;
+async function remove(id){
+  const s=session(id);
+  if(!s)return;
+  let unknown='';
+  if(s.base!==s.project){
+    // Worktree sessions get a status dialog instead of a blind confirmation.
+    const state=await api('treeStatus',{project:s.base,tree:s.project}).catch(error=>{unknown=message(error)});
+    if(session(id)!==s)return;
+    if(state)return treeDialog({id,base:s.base,tree:s.project},state);
+  }
+  if(!confirm('移除「'+s.title+'」？'+'\n此会话的前台或后台进程也将停止。'+(lastDraft(s)?'\n此目录的未保存编辑将丢失。':'')+
+    (s.base!==s.project?'\n无法检查工作树状态（'+unknown+'）。\n工作树保留在 '+s.project:'\n不会删除本地文件。')))return;
+  await drop(id);
+}
+const treeUsers=target=>sessions.filter(other=>other.project===target.tree&&other.id!==target.id).length;
+function treeSummary(st,users){
+  if(st.error)return '<span class="red">'+esc(st.error)+'</span>';
+  const parts=[st.detached?'分离头指针 '+esc(st.head.slice(0,7)):'分支 '+esc(st.branch)];
+  if(st.dirty)parts.push('<span class="red">'+st.dirty+' 项未提交</span>');
+  if(st.unreferenced)parts.push('<span class="red">'+st.unreferenced+' 个提交未保存到分支</span>');
+  if(users)parts.push(users+' 个会话使用中');
+  if(!st.dirty&&!st.unreferenced&&!users)parts.push('<span class="green">可安全删除</span>');
+  return parts.join(' · ');
+}
+// target: {base, tree, id?}. With an id the dialog also removes that session.
+function treeDialog(target,st){
+  const s=session(target.id),users=treeUsers(target);
+  const safe=!st.dirty&&!st.unreferenced&&!users;
+  form={...target,state:st};
+  const fact=(label,value,cls='')=>`<div class="row fact"><span class="dim">${label}</span><span class="end ${cls}">${value}</span></div>`;
+  const notes=[];
+  if(st.dirty)notes.push(`<p class="red">有 ${st.dirty} 项未提交的更改，不能删除此工作树。请在该目录中提交，或自行备份、丢弃这些更改，之后再从「管理工作树」清理。</p>`);
+  if(st.unreferenced)notes.push(`<p class="red">有 ${st.unreferenced} 个提交不属于任何分支或标签，删除工作树后只能通过 reflog 找回。请先创建分支保留它们。</p>
+    <div class="row"><input class="field grow" id="treeBranchName" aria-label="分支名" placeholder="新分支名，例如 agent/fix-login" maxlength="200" autocomplete="off" spellcheck="false">
+    ${btn('treeBranch','创建分支保留提交','branch','linebtn')}</div><p id="treeError" class="red tiny selectable"></p>`);
+  if(users)notes.push(`<p class="dim">还有 ${users} 个会话在使用此工作树，移除它们之后才能删除。</p>`);
+  if(safe)notes.push(`<p class="dim">工作树干净，所有提交都已被分支或标签引用，可以安全删除。${st.ignored?'其中 '+st.ignored+' 项被 .gitignore 忽略的文件或目录（如依赖、构建产物、本地配置）会一并删除。':''}${st.detached?'':'分支 '+esc(st.branch)+' 会保留。'}</p>`);
+  show(s?'移除「'+s.title+'」':'工作树',`<p class="tiny dim selectable">${esc(target.tree)}</p>
+    <div class="facts">${fact('所属项目',esc(basename(target.base)))}
+    ${fact('当前位置',st.detached?'分离头指针 '+esc(st.head.slice(0,7)):'分支 '+esc(st.branch))}
+    ${fact('未提交的更改',st.dirty+' 项',st.dirty?'red':'')}
+    ${fact('创建后新增的提交',st.ahead==null?'未记录创建基点':st.ahead+' 个')}
+    ${fact('未被分支或标签引用的提交',st.unreferenced+' 个',st.unreferenced?'red':'')}
+    ${fact('使用此工作树的其他会话',users+' 个')}</div>
+    <div class="tiny notes">${notes.join('')}
+    ${s?'<p class="dim">此会话的前台或后台进程将停止。'+(lastDraft(s)?'<span class="red">此目录的未保存编辑将丢失。</span>':'')+'</p>':''}</div>
+    <div class="row footer">${btn(s?'dismiss':'trees',s?'取消':'返回')}
+    ${s?btn('treeKeep','移除会话，保留工作树','',safe?'linebtn':'primary'):''}
+    ${safe?btn('treeDelete',s?'移除会话并删除工作树':'删除工作树','','primary'):''}</div>`,
+    st.unreferenced?'treeBranchName':'');
+}
+async function treeBranch(){
+  const target=form,name=$('treeBranchName').value.trim(),button=dialog.querySelector('[data-act="treeBranch"]');
+  if(!name){$('treeError').textContent='请填写分支名。';return}
+  button.disabled=true;
+  try{
+    const st=await api('treeBranch',{project:target.base,tree:target.tree,name});
+    if(form!==target||!dialog.open)return;
+    treeDialog(target,st);
+    notify('已创建分支 '+name);
+  }catch(error){
+    if(form===target&&button.isConnected){$('treeError').textContent=message(error);button.disabled=false}
+    else notify(message(error));
+  }
+}
+async function treeDelete(){
+  const target=form;
+  // The dialog may be stale: ask again, and the main process checks once more.
+  const st=await api('treeStatus',{project:target.base,tree:target.tree});
+  if(target.id&&!session(target.id))return;
+  if(st.dirty||st.unreferenced||treeUsers(target)){
+    treeDialog(target,st);
+    return notify('工作树状态已变化，请重新确认');
+  }
+  if(target.id){
+    await drop(target.id);
+    // Removal is refused while a stored session still points at the directory.
+    await api('store',{state:{projects,sessions,layout,folded:[...folded]}});
+  }
+  try{
+    await api('treeRemove',{project:target.base,tree:target.tree});
+    forget(target.tree);
+    notify('已删除工作树 '+target.tree);
+  }catch(error){
+    notify('未删除工作树：'+message(error)+'\n工作树保留在 '+target.tree);
+  }
+  if(!target.id)return manageTrees();
+}
+async function manageTrees(only){
+  const scope=projects.includes(only)?[only]:projects,token=form={trees:[]};
+  show('管理工作树',empty('正在检查工作树…','box'));
+  const found=await Promise.all(scope.map(base=>api('trees',{project:base}).then(
+    r=>({base,...r}),error=>({base,error:message(error),trees:[],others:[]}))));
+  if(form!==token||!dialog.open)return;
+  const list=token.trees=found.flatMap(r=>r.trees.map(st=>({base:r.base,tree:st.path,state:st})));
+  // Directories that no listed project claims. Without their repository nothing can be verified.
+  const ok=found.filter(r=>!r.error);
+  const stray=scope===projects&&ok.length?ok[0].others.filter(dir=>ok.every(r=>r.others.includes(dir))):[];
+  const rows=list.map((item,i)=>{
+    const users=treeUsers(item);
+    return `<div class="treeRow"><div class="tiny selectable">${esc(item.tree)}</div>
+      <div class="tiny dim">${esc(basename(item.base))} · ${treeSummary(item.state,users)}</div>
+      ${item.state.error?'':'<div class="row tiny"><span class="end"></span>'+btn('treeOpen:'+i,'新建会话','plus')+btn('treeInfo:'+i,'详情与清理','')+'</div>'}</div>`;
+  }).join('');
+  show('管理工作树',`<p class="tiny dim">AgentTerm 创建的工作树，包括会话已移除但目录仍在的。有未提交更改或未保存到分支的提交时不会提供删除。</p>
+    <div class="scroll" id="treeList">${rows||smallNotice(scope.length?'没有由 AgentTerm 创建的工作树。':'请先打开项目。')}
+    ${found.filter(r=>r.error).map(r=>smallNotice(basename(r.base)+'：'+r.error)).join('')}
+    ${stray.length?`<div class="emptyLabel selectable">另有 ${stray.length} 个目录不属于列表中的任何项目，重新打开其所属项目后可在此管理：<br>${stray.map(esc).join('<br>')}</div>`:''}</div>
+    <div class="row footer">${btn('dismiss','关闭')}</div>`);
+}
+// Editor tabs live with the working directory: `files` is the open list and
+// `file` the current one. Contents and drafts stay in memory only.
+const opened=v=>v?v.files||(v.files=[]):[];
+const drafts=v=>opened(v).filter(f=>f.dirty);
+const textOf=f=>f.doc?f.doc.text():f.text;
+function forget(project){
+  for(const f of opened(views.get(project)))f.doc?.dispose();
+  views.delete(project);
+}
+window.agentTermHasDrafts=()=>[...views.values()].some(v=>drafts(v).length>0);
 
 
 // One inspector state per physical worktree. In-flight requests update the DOM
 // only while their initiating view is still active.
 function tabs(v){
   const count=v.git?.files?.length;
-  const choices=[['file','文件','folder'],['edit','编辑器','edit'],['review','审阅','diff']];
+  const choices=[['file','文件','folder'],['edit','编辑器','edit'],['review','审阅','diff'],['git','Git','branch']];
   $('tabs').innerHTML=choices.map(([id,t,i])=>btn(id,t+(id==='review'&&count?' <span class="badge">'+count+'</span>':''),
     i,'tab '+(id===v.tab?'cur':''))).join('')+
     '<span class="end"></span>'+ib('zoom','expand',zoom?'还原面板':'展开面板')+ib('right','close','关闭面板');
@@ -287,6 +606,8 @@ function inspector(){
     renderTree(s,ticket);
   }else if(v.tab==='edit'){
     editor(s);
+  }else if(v.tab==='git'){
+    gitPanel(s);
   }else{
     panel.innerHTML=empty('正在读取 Git 状态…','branch');
     refreshGit(s,true);
@@ -323,10 +644,10 @@ function renderTree(s,ticket){
     if(!children.length){rows.push(smallNotice('此目录为空'));return}
     for(const node of children){
       const {dir,name,path}=node,index=v.paths.push(node)-1;
-      const isOpen=v.dirs.has(path),chosen=v.file?.path===path;
+      const isOpen=v.dirs.has(path),chosen=v.file?.path===path,draft=!dir&&drafts(v).some(f=>f.path===path);
       rows.push(`<button class="file ${chosen?'selected':''}" style="padding-left:${7+indent*15+(dir?0:23)}px" data-act="path:${index}" title="${esc(path)}">
         ${dir?ic(isOpen?'down':'right')+'<span class="folderIcon">'+ic('folder')+'</span>':ic('file')}
-        <span class="clip grow">${esc(name)}</span>${chosen&&v.file.dirty?'<span class="dot on"></span>':''}</button>`);
+        <span class="clip grow">${esc(name)}</span>${draft?'<span class="dot on" title="未保存"></span>':''}</button>`);
       if(dir&&isOpen&&indent<60)visit(path,indent+1);
     }
   }
@@ -334,66 +655,324 @@ function renderTree(s,ticket){
   $('tree').innerHTML=rows.join('');
   $('tree').scrollTop=old;
 }
-async function readFile(s,path,force=false){
-  const v=workspace(s);
-  if(!force&&v.file?.path===path){changeTab('edit');return}
-  if(v.file?.dirty&&!confirm('放弃对 '+v.file.path+' 的未保存修改？'))return;
-  const previous=v.file,previousText=v.file?.text,ticket=renderID;
+const previewKind=path=>/\.(md|markdown|mdown|mkd)$/i.test(path)?'markdown':/\.svg$/i.test(path)?'svg':'';
+const shownFile=(v,f)=>workspace(active())===v&&v.tab==='edit'&&v.file===f&&layout.inspector;
+function endCompare(f){
+  f.compare=false;
+  if(f.zoomed){f.zoomed=false;zoom=false;sizes()}
+}
+function loadFile(f,result){
+  f.version=result.version;f.stale=null;f.gone='';f.checked=Date.now();
+  endCompare(f);
+  if(f.doc)f.doc.load(result.text);else f.base=f.text=result.text;
+  f.dirty=false;
+}
+async function readFile(s,path,force=false,line=0,quiet=false){
+  const v=workspace(s),files=opened(v);
+  let f=files.find(f=>f.path===path);
+  if(f&&!force){
+    v.file=f;f.focus=true;
+    if(line)f.line=line;
+    changeTab('edit');return;
+  }
+  if(f?.dirty&&!quiet&&!confirm('放弃对 '+path+' 的未保存修改，并从磁盘重新读取？'))return;
   const result=await request(s,'read',{path});
-  if(current!==s.id||ticket!==renderID||v.file!==previous||previous?.text!==previousText)return;
-  v.file={path,text:result.text,base:result.text,version:result.version,dirty:false};
-  status();changeTab('edit');
+  if(views.get(s.project)!==v)return;
+  f=files.find(f=>f.path===path);
+  if(f)loadFile(f,result);
+  else files.push(f={path,text:result.text,base:result.text,version:result.version,dirty:false,checked:Date.now()});
+  f.focus=true;
+  if(line)f.line=line;
+  if(workspace(active())!==v)return;
+  v.file=f;status();changeTab('edit');
+}
+function closeFile(s,index){
+  const v=workspace(s),files=opened(v),f=files[index];
+  if(!f||f.saving)return;
+  if(f.dirty&&!confirm('关闭 '+f.path+'？\n未保存的修改将丢失。'))return;
+  endCompare(f);
+  files.splice(index,1);
+  f.doc?.dispose();
+  if(v.file===f){
+    v.file=files[Math.min(index,files.length-1)]||null;
+    if(v.file)v.file.focus=true;
+  }
+  status();inspector();
+}
+function fileTabs(v){
+  const files=opened(v),names=files.map(f=>basename(f.path));
+  $('ftabs').innerHTML=files.map((f,i)=>{
+    const twin=names.indexOf(names[i])!==names.lastIndexOf(names[i]),parent=f.path.split('/').slice(-2,-1)[0];
+    return `<div class="ftab row ${f===v.file?'cur':''}" title="${esc(f.path)}">
+      <button class="clip" data-act="tab:${i}">${esc(names[i])}${twin&&parent?' <small>'+esc(parent)+'</small>':''}</button>
+      ${f.dirty?'<span class="dot on" title="未保存"></span>':''}${ib('closeTab:'+i,'close','关闭 '+esc(names[i]))}</div>`;
+  }).join('');
+  $('ftabs').querySelector('.cur')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+}
+function notice(f){
+  const bar=$('stale');
+  if(f.stale)bar.innerHTML=`${ic('alert')}<span class="grow">此文件已在磁盘上被修改，草稿未受影响。</span>
+    ${window.agentTermEditor?btn('compare',f.compare?'返回编辑':'对比','','linebtn'):''}
+    ${btn('discardDraft','重新读取（放弃草稿）','','linebtn')}${btn('keepDraft','保留草稿','','linebtn')}`;
+  else if(f.gone)bar.innerHTML=`${ic('alert')}<span class="grow">无法读取磁盘上的文件，标签页保留最后读到的内容。${esc(f.gone)}</span>`;
+  bar.hidden=!f.stale&&!f.gone;
+}
+function changed(v,f){
+  const was=f.dirty;
+  f.dirty=f.doc.dirty();
+  if(shownFile(v,f)){
+    if(f.preview&&previewKind(f.path))return inspector();
+    f.update?.();
+    if(was!==f.dirty)fileTabs(v);
+  }
+  if(was!==f.dirty)status();
 }
 function editor(s){
-  const f=workspace(s).file;
-  if(!f){$('panel').innerHTML=empty('选择文本文件以查看或编辑','edit',btn('file','浏览文件','folder','linebtn'));return}
-  $('panel').innerHTML=`<div class="tools row"><span class="clip grow" title="${esc(f.path)}">${esc(f.path)}</span>
+  const v=workspace(s),f=v.file,panel=$('panel'),monaco=window.agentTermEditor;
+  if(!monaco&&window.agentTermEditorLoading){
+    panel.innerHTML=empty('正在加载编辑器…','edit');
+    window.agentTermEditorLoading.then(()=>{if(workspace(active())===v&&v.tab==='edit'&&layout.inspector)inspector()});
+    return;
+  }
+  if(!f){
+    panel.innerHTML=empty('选择文本文件以查看或编辑','edit',btn('file','浏览文件','folder','linebtn')+' '+btn('quickOpen','快速打开 ⌘P','search','linebtn'));
+    return;
+  }
+  if(monaco&&!f.doc){
+    // One Monaco model per tab keeps its own undo history, cursor and scroll.
+    f.doc=monaco.create(f.path,f.text);
+    if(f.dirty)f.doc.touch();
+    f.doc.onchange=()=>changed(v,f);
+    f.text=f.base=undefined;
+  }
+  const kind=monaco?previewKind(f.path):'',preview=!!kind&&!!f.preview,compare=!!monaco&&!!f.compare&&!!f.stale;
+  panel.innerHTML=`<div class="ftabs row" id="ftabs"></div>
+    <div class="tools row"><span class="clip grow" title="${esc(f.path)}">${esc(f.path)}</span>
+    ${kind?btn('preview',preview?'编辑':'预览','','linebtn'):''}
     ${ib('reload','refresh','从磁盘重新读取')}${btn('save','保存','','linebtn')}</div>
-    <div class="grow editor"><div id="gutter"></div>
-    <textarea class="scroll" id="text" wrap="off" aria-label="文件内容" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea></div>
-    <div class="row bar dim tiny"><span id="editStatus"></span><span class="end">⌘ S 保存</span></div>`;
-  const field=$('text');
-  field.value=f.text;
-  const update=()=>{
-    const count=field.value.split('\n').length;
-    if(count!==f.count||!$('gutter').textContent){
-      f.count=count;
-      $('gutter').textContent=Array.from({length:count},(_,i)=>i+1).join('\n');
-    }
-    $('editStatus').textContent=f.saving?'正在保存…':f.dirty?'未保存':'UTF-8 · '+count+' 行';
-    document.querySelector('[data-act="save"]').disabled=f.saving||!f.dirty;
-  };
-  f.update=update;
-  field.oninput=()=>{
-    f.text=f.base.includes('\r\n')?field.value.replace(/\n/g,'\r\n'):field.value;
-    f.dirty=f.text!==f.base;update();status();
-  };
-  field.onscroll=()=>{f.scroll=field.scrollTop;$('gutter').scrollTop=field.scrollTop};
-  update();field.scrollTop=f.scroll||0;
+    <div class="notice row" id="stale" hidden></div>
+    <div class="grow editor" id="editorHost">${monaco?'':`<div id="gutter"></div>
+    <textarea class="scroll" id="text" wrap="off" aria-label="文件内容" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>`}</div>
+    <div class="row bar dim tiny"><span id="editStatus" class="clip"></span><span class="end">⌘ S 保存 · ⌘ P 打开</span></div>`;
+  fileTabs(v);notice(f);
+  if(monaco){
+    const host=$('editorHost');
+    if(preview)monaco.preview(host,kind,textOf(f));
+    else if(compare)monaco.compare(host,f.doc,f.stale.text);
+    else monaco.show(host,f.doc,f.line);
+    f.line=0;
+    f.update=()=>{
+      const info=f.doc.info();
+      $('editStatus').textContent=f.saving?'正在保存…':(f.dirty?'未保存 · ':'')+
+        `行 ${info.line}，列 ${info.column} · 共 ${info.lines} 行 · UTF-8 · ${info.eol} · ${info.language}`;
+      document.querySelector('[data-act="save"]').disabled=f.saving||!f.dirty;
+    };
+    monaco.oncursor=()=>{if(shownFile(v,f))f.update()};
+    f.update();
+    if(f.focus&&!preview)monaco.focus();
+  }else{
+    const field=$('text');
+    field.value=f.text;
+    const update=()=>{
+      const count=field.value.split('\n').length;
+      if(count!==f.count||!$('gutter').textContent){
+        f.count=count;
+        $('gutter').textContent=Array.from({length:count},(_,i)=>i+1).join('\n');
+      }
+      $('editStatus').textContent=f.saving?'正在保存…':f.dirty?'未保存':'UTF-8 · '+count+' 行';
+      document.querySelector('[data-act="save"]').disabled=f.saving||!f.dirty;
+    };
+    f.update=update;
+    field.oninput=()=>{
+      const was=f.dirty;
+      f.text=f.base.includes('\r\n')?field.value.replace(/\n/g,'\r\n'):field.value;
+      f.dirty=f.text!==f.base;update();status();
+      if(was!==f.dirty)fileTabs(v);
+    };
+    field.onscroll=()=>{f.scroll=field.scrollTop;$('gutter').scrollTop=field.scrollTop};
+    update();
+    if(f.line){f.scroll=Math.max(0,(f.line-4)*22);f.line=0}
+    field.scrollTop=f.scroll||0;
+  }
+  f.focus=false;
+  checkFile(s,f);
 }
 async function saveFile(s){
   const v=workspace(s),f=v?.file;
   if(!f?.dirty||f.saving)return;
-  const {text,path,version}=f;
+  const text=textOf(f),{path,version}=f,mark=f.doc?.mark();
+  let redraw=false;
   f.saving=true;
-  if($('text'))f.update();
+  if(shownFile(v,f))f.update();
   try{
     const result=await request(s,'save',{text,path,version});
-    f.version=result.version;f.base=text;f.dirty=f.text!==text;
+    f.version=result.version;f.checked=Date.now();
+    if(f.doc){f.doc.saved(mark);f.dirty=f.doc.dirty()}
+    else{f.base=text;f.dirty=f.text!==text}
+    redraw=!!f.stale||!!f.compare;
+    f.stale=null;endCompare(f);
     notify('已保存 '+path);status();refreshGit(s);
+  }catch(error){
+    // A rejected save is usually an external change: look now so the bar can offer the choices.
+    f.saving=false;checkFile(s,f,true);
+    throw error;
   }finally{
     f.saving=false;
-    if($('text')&&workspace(active())?.file===f)f.update();
+    if(shownFile(v,f)){
+      if(redraw){f.focus=true;inspector()}
+      else{f.update();fileTabs(v)}
+    }
   }
+}
+// External changes are found by re-reading and comparing the version digest
+// when the tab is shown, on window focus and on the refresh timer.
+async function checkFile(s,f,force=false){
+  const v=workspace(s);
+  if(!f||f.checking||f.saving||!force&&Date.now()-f.checked<1500)return;
+  const version=f.version;
+  let result,failure='';
+  f.checking=true;
+  try{result=await request(s,'read',{path:f.path})}
+  catch(error){failure=message(error)}
+  finally{f.checking=false;f.checked=Date.now()}
+  if(views.get(s.project)!==v||!opened(v).includes(f)||f.saving||f.version!==version)return;
+  const visible=shownFile(v,f);
+  if(failure){
+    if(f.gone!==failure){f.gone=failure;if(visible)notice(f)}
+    return;
+  }
+  const wasGone=f.gone;
+  f.gone='';
+  if(result.version===version||f.stale?.version===result.version&&!wasGone){
+    if(result.version===version&&f.stale){
+      f.stale=null;
+      if(f.compare){endCompare(f);if(visible)inspector()}
+    }
+    if(visible&&(wasGone||!f.stale))notice(f);
+    return;
+  }
+  if(!f.dirty){
+    // No draft: follow the disk silently and keep the cursor where it was.
+    const field=!f.doc&&visible?$('text'):null,range=field?[field.selectionStart,field.selectionEnd]:null;
+    loadFile(f,result);
+    if(field){inspector();$('text').setSelectionRange?.(...range)}
+    else if(visible){notice(f);f.update?.()}
+    return;
+  }
+  f.stale=result;
+  if(!visible)return;
+  notice(f);
+  if(f.compare&&f.doc)window.agentTermEditor.compare($('editorHost'),f.doc,result.text);
+}
+function compareDraft(v,f,on){
+  if(!on)endCompare(f);
+  else{
+    f.compare=true;f.preview=false;
+    // Side by side needs room: borrow the whole window until the comparison ends.
+    if(!zoom&&$('inspector').clientWidth<760){zoom=true;f.zoomed=true;sizes()}
+  }
+  f.focus=true;inspector();
+}
+function keepDraft(v,f){
+  if(!f.stale)return;
+  // The draft now builds on the newer disk version, so the next save may replace it.
+  f.version=f.stale.version;
+  if(f.doc){
+    if(f.doc.text()===f.stale.text)f.doc.saved();else f.doc.touch();
+    f.dirty=f.doc.dirty();
+  }else{f.base=f.stale.text;f.dirty=f.text!==f.base}
+  f.stale=null;endCompare(f);
+  f.focus=true;status();inspector();
+}
+// First changed line of the hunk at the top of the visible diff.
+function diffLine(v){
+  const panel=$('diff'),rows=[...(panel?.querySelectorAll?.('.line.hunk')||[])];
+  let index=0,hunk=-1,to=0;
+  if(rows.length){
+    const limit=panel.getBoundingClientRect().top+panel.clientHeight/3;
+    rows.forEach((row,n)=>{if(row.getBoundingClientRect().top<=limit)index=n});
+  }
+  for(const line of (v.lastDiff||'').split('\n')){
+    const match=line.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
+    if(match){
+      if(hunk===index)return to;
+      hunk++;to=Number(match[1]);
+    }else if(hunk>=0){
+      if(hunk===index&&(line[0]==='+'||line[0]==='-'))return Math.max(1,to);
+      if(line[0]==='+'||line[0]===' ')to++;
+    }
+  }
+  return hunk===index?Math.max(1,to):0;
+}
+function fuzzy(query,path){
+  const base=path.lastIndexOf('/')+1,inName=path.indexOf(query,base);
+  if(inName>=0)return 10000-(inName-base)*10-path.length/100;
+  const whole=path.indexOf(query);
+  if(whole>=0)return 5000-path.length/100;
+  let score=0,from=0,last=-2;
+  for(const ch of query){
+    const at=path.indexOf(ch,from);
+    if(at<0)return -1;
+    score+=(at===last+1?8:0)+(at>=base?3:0)+(at===0||'/._- '.includes(path[at-1])?5:0)-(at>from?1:0);
+    last=at;from=at+1;
+  }
+  return score-path.length/100;
+}
+function quickOpen(s){
+  const v=workspace(s);
+  const loaded=new Set(opened(v).map(f=>f.path));
+  for(const list of v.tree.values())if(Array.isArray(list))for(const node of list)if(!node.dir)loaded.add(node.path);
+  let all=v.index||[...loaded],note='',pick=0;
+  show('打开文件',`<div class="row field">${ic('search')}<input id="quickQuery" placeholder="输入文件名或路径，可加 :行号" autocomplete="off" spellcheck="false"></div>
+    <div id="results" class="scroll"></div><p class="tiny dim" id="quickNote"></p>`,'quickQuery');
+  const input=$('quickQuery');
+  const render=()=>{
+    const [,name,number]=input.value.trim().match(/^(.*?)(?::(\d+))?$/);
+    const query=name.toLowerCase().replace(/\s+/g,''),line=Number(number)||0,recent=new Set(opened(v).map(f=>f.path)),hits=[];
+    for(const path of all){
+      const score=query?fuzzy(query,path.toLowerCase()):recent.has(path)?1:0;
+      if(score>=0)hits.push([score,path]);
+    }
+    hits.sort((a,b)=>b[0]-a[0]||a[1].length-b[1].length||(a[1]<b[1]?-1:1));
+    v.quick=hits.slice(0,60).map(([,path])=>({path,line}));
+    pick=clamp(pick,0,Math.max(0,v.quick.length-1));
+    $('results').innerHTML=v.quick.map((hit,i)=>`<button class="item ${i===pick?'active':''}" data-act="openPath:${i}" title="${esc(hit.path)}">
+      ${ic('file')}<span class="clip grow">${esc(basename(hit.path))}<small class="clip">${esc(hit.path)}</small></span></button>`).join('')||smallNotice('无匹配文件');
+    $('quickNote').textContent=note;
+  };
+  input.oninput=()=>{pick=0;render()};
+  input.onkeydown=event=>{
+    if(event.isComposing||event.keyCode===229)return;
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+      event.preventDefault();
+      pick=(pick+(event.key==='ArrowDown'?1:-1)+v.quick.length)%Math.max(1,v.quick.length);
+      render();
+      $('results').querySelector('.active')?.scrollIntoView?.({block:'nearest'});
+    }
+    if(event.key==='Enter'){event.preventDefault();$('results').querySelectorAll('button')[pick]?.click()}
+  };
+  render();
+  request(s,'files').then(result=>{
+    v.index=all=result.files;
+    note=result.truncated?'文件较多，仅列出前 '+all.length+' 个。':'';
+  },()=>{note='只能在已展开的目录中查找：此目录不是 Git 仓库，或无法列出文件。'})
+    .then(()=>{if(dialog.open&&input.isConnected)render()});
 }
 async function refreshGit(s,force=false){
   const v=workspace(s);
   if(!v||v.refreshing&&!force)return;
   const token=Symbol();v.refreshing=token;
-  const oldGit=v.git,oldError=v.gitError;
+  const oldGit=v.git,oldError=v.gitError,oldScoped=JSON.stringify(v.scoped);
   try{
     const data=await request(s,'status');
     if(v.refreshing!==token)return;
+    // A checkpoint scope lists what differs between that checkpoint and the files on disk.
+    // Git status cannot tell (a file may be modified before and after), so it is asked each time.
+    if(v.scope&&v.tab==='review'&&layout.inspector){
+      const scoped=await request(s,'checkpointFiles',{session:s.id,seq:v.scope.seq}).catch(error=>({error:message(error)}));
+      if(v.refreshing!==token)return;
+      v.scoped={...scoped,session:s.id};
+    }
     v.git=data;v.gitError='';
   }catch(error){
     if(v.refreshing!==token)return;
@@ -405,7 +984,7 @@ async function refreshGit(s,force=false){
     if(workspace(active())!==v)return;
     status();tabs(v);
     if(v.tab!=='review'||!layout.inspector||!$('panel').isConnected)return;
-    const changed=JSON.stringify(oldGit)!==JSON.stringify(v.git)||oldError!==v.gitError;
+    const changed=JSON.stringify(oldGit)!==JSON.stringify(v.git)||oldError!==v.gitError||!!v.scope&&oldScoped!==JSON.stringify(v.scoped);
     if(force||changed||!$('diff')){
       const focused=document.activeElement?.id==='commit';
       if(focused&&!force)return;
@@ -413,15 +992,50 @@ async function refreshGit(s,force=false){
     }else if(v.pick)showDiff(active(),true);
   }
 }
+const reasons={prompt:'提交提示时',resume:'继续运行时',manual:'手动创建',restore:'恢复前自动保存',discard:'丢弃差异块前自动保存'};
+const pad=n=>String(n).padStart(2,'0');
+function stamp(ms){
+  const d=new Date(ms);
+  return pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+}
+// Scope of the review panel: the working tree as Git sees it, or everything that
+// changed since a checkpoint (seq 0 = the latest one, i.e. the last turn).
+function scopeBar(v){
+  const seg=(act,label,on,title)=>`<button class="seg ${on?'cur':''}" data-act="${act}" title="${title}">${label}</button>`;
+  return `<div class="scope row">${seg('scope:work','工作区',!v.scope,'未暂存与已暂存的更改')}
+    ${seg('scope:last','上一轮',v.scope&&!v.scope.seq,'自上个检查点以来的改动')}
+    ${seg('timeline',v.scope?.seq?'检查点 #'+v.scope.seq:'指定检查点…',!!v.scope?.seq,'自某个检查点以来的改动')}
+    <span class="grow"></span>${ib('checkpoint','pin','创建检查点')}${ib('timeline','history','检查点时间线与恢复')}</div>`;
+}
 function review(s){
   const v=workspace(s),git=v.git;
   const panel=$('panel');
   if(!git){panel.innerHTML=empty(v.gitError||'无法读取仓库','branch',btn('refresh','重试','refresh','linebtn'));return}
+  const refresh=gitRow(s,git)+scopeBar(v);
+  if(v.scope){
+    // Read-only: no staging, no commit. Inline comments still go to the terminal.
+    const data=v.scoped?.session===s.id?v.scoped:null;
+    if(!data||data.error){
+      v.list=[];v.pick=null;
+      panel.innerHTML=refresh+empty(data?data.error:'正在比较检查点…','history',btn('checkpoint','创建检查点','pin','linebtn'));return
+    }
+    v.list=data.files.map(f=>({...f,scope:true}));
+    v.pick=v.list.find(f=>f.path===v.pick?.path)||v.list[0];
+    const label=`<div class="groupLabel">自检查点 #${data.seq}（${stamp(data.time)} · ${reasons[data.reason]||''}）以来 · ${v.list.length}</div>`+
+      (data.skipped?`<div class="groupLabel">另有 ${data.skipped} 个过大或属于嵌套仓库的未跟踪文件不在比较范围内</div>`:'');
+    if(!v.list.length){panel.innerHTML=refresh+label+empty('自此检查点以来没有文件改动','tick');return}
+    panel.innerHTML=refresh+`<div class="files scroll">${label}${v.list.map((f,i)=>`<button class="file ${v.pick===f?'selected':''}" data-act="diff:${i}" title="${esc(f.path)}">
+      ${ic('file')}<span class="clip grow">${esc(f.path)}</span><span class="mono ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span></button>`).join('')}</div>
+    <div class="bar row"><span class="clip grow" title="${esc(v.pick.path)}">${esc(basename(v.pick.path))}</span>
+      ${v.pick.kind!=='D'?ib('editDiff','file','在编辑器中打开'):''}${btn('restoreAsk:'+data.seq,'恢复到此检查点…','undo','linebtn')}</div>
+    <div class="lines scroll grow" id="diff"></div>`;
+    showDiff(s);
+    return;
+  }
   const files=git.files;
   const groups=[false,true].map(flag=>files.filter(f=>flag?f.staged:f.unstaged).map(f=>({...f,group:flag})));
   v.list=groups.flat();
-  v.pick=v.list.find(f=>f.path===v.pick?.path&&f.group===v.pick.group)||v.list[0];
-  const refresh=`<div class="tools row">${ic('branch')}<span class="clip grow" title="${esc(git.branch)}">${esc(git.branch)}</span>${ib('refresh','refresh','刷新 Git 状态')}</div>`;
+  v.pick=v.list.find(f=>f.path===v.pick?.path&&f.group===v.pick.group)||v.list.find(f=>f.path===v.pick?.path)||v.list[0];
   if(!files.length){panel.innerHTML=refresh+empty('工作区没有更改','tick');return}
   const list=groups.map((group,i)=>group.length?
     `<div class="groupLabel">${i?'已暂存':'未暂存'} · ${group.length}</div>`+
@@ -442,11 +1056,16 @@ async function showDiff(s,soft=false){
   const v=workspace(s),f=v.pick,panel=$('diff');
   if(!panel||!f)return;
   if(!soft)panel.textContent='  正在读取差异…';
-  let diff;
-  try{diff=await request(s,'diff',{path:f.path,staged:f.group})}
-  catch(error){diff=message(error)}
-  if(!panel.isConnected||v.pick!==f||soft&&v.lastDiff===diff)return;
-  v.lastDiff=diff;
+  let diff,detail={};
+  try{
+    // Electron answers {text,version,hunks}; the Swift host answers with plain text and gets no hunk buttons.
+    const data=f.scope?await request(s,'checkpointDiff',{session:s.id,seq:v.scope?.seq,path:f.path}):
+      await request(s,'diff',{path:f.path,staged:f.group,detail:true});
+    if(typeof data==='string')diff=data;else{detail=data;diff=data.text}
+  }catch(error){diff=message(error)}
+  if(!panel.isConnected||v.pick!==f||soft&&v.lastDiff===diff&&v.diffVersion===detail.version)return;
+  v.lastDiff=diff;v.diffVersion=detail.version;
+  let hunk=0;
   const position=panel.scrollTop;
   let from=0,to=0;
   const lines=diff.split('\n');
@@ -455,7 +1074,13 @@ async function showDiff(s,soft=false){
   const html=lines.slice(0,showLimit).map(line=>{
     let cls='',num='',ref='';
     const match=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
-    if(match){from=Number(match[1]);to=Number(match[2]);cls='hunk'}
+    if(match){
+      from=Number(match[1]);to=Number(match[2]);cls='hunk';
+      // Discarding reverts the hunk on disk: unstaged, tracked files only.
+      if(detail.hunks&&!f.scope)ref=btn('hunk:'+hunk,f.group?'取消暂存此块':'暂存此块',f.group?'minus':'plus','hunkBtn')+
+        (f.group||f.kind==='?'?'':btn('discard:'+hunk,'丢弃此块','undo','hunkBtn danger'));
+      hunk++;
+    }
     else if((from||to)&&['+','-',' '].includes(line[0])){
       if(line[0]==='+'){cls='add';num=to++}
       else if(line[0]==='-'){cls='del';num=from++}
@@ -469,19 +1094,52 @@ async function showDiff(s,soft=false){
   }).join('');
   panel.innerHTML=diff?'<div style="min-width:max-content">'+html+(lines.length>showLimit?'仅显示前 8000 行':'')+'</div>':'  无可展示的文本差异';
   panel.scrollTop=position;
+  tint(panel,v,diff,f.path).catch(()=>{});
 }
-async function mutateGit(s,op){
+// Syntax colours for the diff on screen. The editor bundle tokenizes the new side (context and
+// added lines) and the old side (context and removed lines) separately, so each side reads as
+// continuous code. Without the bundle, or when the diff changed meanwhile, the plain text stays.
+async function tint(panel,v,diff,path){
+  const editor=window.agentTermEditor;
+  if(!editor?.colorize||!panel.querySelectorAll)return;
+  const rows=[...panel.querySelectorAll('.line:not(.hunk)')].map(row=>({row,node:row.childNodes[1]}))
+    .filter(item=>item.row.firstChild?.textContent&&item.node?.nodeType===3&&'+- '.includes(item.node.nodeValue[0]));
+  if(!rows.length)return;
+  const side=skip=>rows.filter(item=>item.node.nodeValue[0]!==skip);
+  const fresh=side('-'),old=side('+'),text=list=>list.map(item=>item.node.nodeValue.slice(1)).join('\n');
+  const [next,past]=await Promise.all([editor.colorize(text(fresh),path),editor.colorize(text(old),path)]);
+  if(!panel.isConnected||v.lastDiff!==diff||next.length!==fresh.length||past.length!==old.length)return;
+  const html=new Map();
+  old.forEach((item,i)=>html.set(item,past[i]));
+  fresh.forEach((item,i)=>html.set(item,next[i]));
+  for(const item of rows){
+    if(item.node.parentNode!==item.row)continue;
+    const span=document.createElement('span');
+    span.className='code';
+    span.innerHTML=esc(item.node.nodeValue[0])+html.get(item);
+    item.row.replaceChild(span,item.node);
+  }
+}
+async function mutateGit(s,op,hunk){
   const v=workspace(s);
-  if(v.busy||!v.pick)return;
-  const args=op==='commit'?{message:v.commit.trim(),stagedVersion:v.git.stagedVersion}:{path:v.pick.path};
-  if(op==='commit'){
+  if(v.busy||!v.pick||v.scope)return;
+  // A hunk is named by position plus the digest of the diff on screen. The main
+  // process rebuilds the patch and refuses when that digest no longer matches.
+  const args=op==='commit'?{message:v.commit.trim(),stagedVersion:v.git.stagedVersion}:
+    op==='hunk'?{path:v.pick.path,staged:v.pick.group,hunk,version:v.diffVersion}:
+    op==='discard'?{path:v.pick.path,hunk,version:v.diffVersion,session:s.id}:{path:v.pick.path};
+  if(op==='hunk'||op==='discard'){
+    if(!args.version||!Number.isInteger(hunk))return;
+    if(op==='discard'&&(v.pick.group||v.pick.kind==='?'||!confirm('丢弃此差异块？\n\n'+v.pick.path+' 中这一块未暂存的修改将从工作区撤销。\n丢弃前会自动创建检查点，可在检查点时间线中恢复。')))return;
+  }else if(op==='commit'){
     if(!args.message)return notify('请填写提交信息');
     if(!confirm('提交下列已暂存文件？\n\n'+v.git.files.filter(f=>f.staged).map(f=>f.path).join('\n')+'\n\n'+args.message))return;
   }else op=v.pick.group?'unstage':'stage';
   v.busy=true;
   try{
-    await request(s,op,args);
+    const result=await request(s,op,args);
     if(op==='commit'){v.commit='';notify('已提交至本地仓库')}
+    if(op==='discard')notify('已丢弃此差异块。丢弃前的状态保存在检查点 #'+result.checkpoint);
     if(op==='stage')v.pick.group=true;
     if(op==='unstage')v.pick.group=false;
   }finally{
@@ -489,8 +1147,349 @@ async function mutateGit(s,op){
     refreshGit(s,true);
   }
 }
+// ---- Checkpoints -------------------------------------------------------------
+async function checkpoint(s){
+  const v=workspace(s);
+  const made=await request(s,'checkpoint',{session:s.id});
+  notify((made.created?'已创建检查点 #'+made.seq:'文件与检查点 #'+made.seq+' 相同，未重复创建')+
+    (made.skipped?'。'+made.skipped+' 个过大或属于嵌套仓库的未跟踪文件未纳入':''));
+  if(workspace(active())===v&&v.tab==='review'&&layout.inspector)refreshGit(s,true);
+}
+async function timeline(s){
+  const data=await request(s,'checkpoints',{session:s.id});
+  if(active()!==s)return;
+  const rows=data.list.map(item=>`<div class="cp row"><div class="col grow"><strong>#${item.seq} · ${reasons[item.reason]||''}</strong>
+    <span class="tiny dim">${stamp(item.time)} · ${item.changed==null?'改动数未知':item.changed?'相对当前有 '+item.changed+' 个文件不同':'与当前文件一致'}${item.skipped?' · '+item.skipped+' 个文件未纳入':''}</span></div>
+    ${btn('scope:'+item.seq,'查看差异','diff','linebtn')}${item.changed===0?'':btn('restoreAsk:'+item.seq,'恢复…','undo','linebtn')}</div>`).join('');
+  show('检查点时间线',`<p class="tiny dim">检查点保存此会话工作目录的完整文件状态（不含被 .gitignore 忽略的文件），存放在隐藏引用下，不进入分支历史。助手会话在提交提示时自动创建，每个会话保留最近 50 个。</p>
+    ${data.note?'<p class="tiny dim">'+esc(data.note)+'</p>':''}
+    <div class="cps scroll">${rows||smallNotice('此会话还没有检查点')}</div>
+    <div class="row footer">${btn('dismiss','关闭')}${btn('checkpoint','创建检查点','pin','primary')}</div>`);
+}
+// Restoring rewrites and deletes files, so the exact plan is shown first. The
+// main process recomputes it and refuses when it no longer matches `version`.
+async function restoreAsk(s,seq){
+  const plan=await request(s,'checkpointPlan',{session:s.id,seq});
+  if(active()!==s)return;
+  if(!plan.rewrite.length&&!plan.create.length&&!plan.remove.length&&!plan.fresh.length)
+    return notify('当前文件与检查点 #'+seq+' 一致，无需恢复');
+  form={restore:{session:s.id,seq,version:plan.version,fresh:plan.fresh.length}};
+  const names=(title,list,cls='')=>list.length?`<div class="groupLabel ${cls}">${title} · ${list.length}</div><div class="planList selectable">${
+    list.slice(0,8).map(file=>'<div class="clip" title="'+esc(file)+'">'+esc(file)+'</div>').join('')}${list.length>8?'<div class="dim">… 以及另外 '+(list.length-8)+' 个</div>':''}</div>`:'';
+  show('恢复文件到检查点 #'+seq,`<p class="tiny">将改写 <b>${plan.rewrite.length}</b> 个文件，重新创建 <b>${plan.create.length}</b> 个，删除 <b>${plan.remove.length+plan.fresh.length}</b> 个。</p>
+    <p class="tiny dim">只恢复文件：不改动 HEAD、分支和暂存区，不删除对话，不触碰被 .gitignore 忽略的文件。恢复前会自动创建一个检查点，之后可在时间线中恢复它来撤销。</p>
+    ${names('将改写',plan.rewrite)}${names('将重新创建',plan.create)}${names('将删除（已被 Git 跟踪）',plan.remove,'red')}
+    ${names('将删除：检查点之后新增的未跟踪文件',plan.fresh,'red')}
+    ${plan.fresh.length?`<label class="row tiny check"><input type="checkbox" id="dropFresh" checked>删除这 ${plan.fresh.length} 个新增的未跟踪文件（取消勾选则保留）</label>`:''}
+    ${plan.skipped?`<p class="tiny dim">${plan.skipped} 个过大或属于嵌套仓库的未跟踪文件不在检查点范围内，不会被改动。</p>`:''}
+    <div class="row footer">${btn('dismiss','取消')}${btn('restore','恢复文件','undo','primary danger')}</div>`);
+}
+async function restore(s){
+  const v=workspace(s),target=form.restore;
+  if(!target||target.session!==s.id||v.busy)return;
+  form={};
+  const keepFresh=target.fresh>0&&$('dropFresh').checked===false;
+  v.busy=true;
+  try{
+    const done=await request(s,'checkpointRestore',{session:s.id,seq:target.seq,version:target.version,keepFresh});
+    notify('已恢复到检查点 #'+done.seq+'：改写 '+done.rewritten+'、重新创建 '+done.created+'、删除 '+done.removed+' 个文件'+
+      (done.kept?'，保留 '+done.kept+' 个新增文件':'')+'。如需撤销，在时间线恢复检查点 #'+done.undo);
+  }finally{
+    v.busy=false;
+    v.tree=new Map();v.loading=new Set();
+    if(workspace(active())===v){if(v.tab==='review')refreshGit(s,true);else if(v.tab==='file')inspector()}
+  }
+}
 
 
+// Session and project management: menus, inbox, ordering, archive and the path bar.
+// The popup lives outside the skeleton so that neither host page has to declare it.
+const pop=document.createElement('div');
+pop.id='menu';pop.hidden=true;
+(document.body||document.documentElement).append(pop);
+// items: [action,label,icon,class,disabledReason] or null for a separator.
+function popup(title,items,at){
+  pop.innerHTML=`<div role="menu" aria-label="${esc(title)}"><div class="menuTitle clip">${esc(title)}</div>${items.map(item=>!item?'<hr>':
+    `<button role="menuitem" class="item ${item[3]||''}" data-act="${item[0]}" ${item[4]?'disabled title="'+esc(item[4])+'"':''}>${ic(item[2])}<span class="clip grow">${esc(item[1])}</span></button>`).join('')}</div>`;
+  menuOrigin=document.activeElement;
+  pop.hidden=false;
+  const from=at?.getBoundingClientRect?.(),box=pop.getBoundingClientRect?.()||{width:0,height:0};
+  pop.style.left=clamp(from?from.left:at?.x||0,4,innerWidth-box.width-4)+'px';
+  pop.style.top=clamp(from?from.bottom+2:at?.y||0,4,(window.innerHeight||800)-box.height-4)+'px';
+  pop.querySelector('button:not(:disabled)')?.focus();
+}
+function closeMenu(restore){
+  if(pop.hidden)return;
+  pop.hidden=true;pop.innerHTML='';
+  if(restore&&menuOrigin?.isConnected)menuOrigin.focus();
+  menuOrigin=null;
+}
+function sessionItems(s){
+  const on=alive(s.id),here=s.id===current||s.id===pair,manual=layout.sort==='manual'&&!s.archived;
+  const list=visible(s.base).filter(other=>!!other.pinned===!!s.pinned),at=list.indexOf(s);
+  return [
+    ['select:'+s.id,here?'已在当前视图':on?'切换到会话':'打开会话（启动进程）','terminal','',here?'此会话已经显示在主区':''],
+    ['pairWith:'+s.id,'在分屏中打开','split','',!current?'先打开一个会话，才能并排显示第二个':here?'此会话已经显示在主区':''],
+    null,
+    ['rename:'+s.id,'重命名…','edit'],
+    ['pinSession:'+s.id,s.pinned?'取消置顶':'置顶','pin','',s.archived?'已归档的会话不能置顶':''],
+    ['duplicateSession:'+s.id,'复制为新会话','copy'],
+    ...(manual?[['moveUp:'+s.id,'上移','up','',at>0?'':'已在最前'],['moveDown:'+s.id,'下移','arrowDown','',at<list.length-1?'':'已在最后']]:[]),
+    null,
+    on?['stopSession:'+s.id,'停止进程，保留会话','stop']:['startSession:'+s.id,running.has(s.id)?'重新启动':'启动','refresh'],
+    ['archiveSession:'+s.id,s.archived?'取消归档':'归档','archive'],
+    null,
+    ['revealSession:'+s.id,'在'+finder+'中显示工作目录','reveal'],
+    ['copySessionPath:'+s.id,'复制工作目录路径','copy'],
+    ['sessionInfo:'+s.id,'会话信息','info'],
+    null,
+    ['close:'+s.id,'停止并移除会话…','trash','red']
+  ];
+}
+function projectItems(index){
+  const p=projects[index],count=sessions.filter(s=>s.base===p).length;
+  const order=shown().filter(i=>pins.has(projects[i])===pins.has(p)),at=order.indexOf(index);
+  return [
+    ['new:'+index,'新建会话…','plus'],
+    ['fold:'+index,folded.has(p)?'展开':'折叠',folded.has(p)?'down':'right'],
+    null,
+    ['renameProject:'+index,'重命名显示名…','edit'],
+    ['pinProject:'+index,pins.has(p)?'取消置顶':'置顶','pin'],
+    ['projectUp:'+index,'上移','up','',at>0?'':'已在最前'],
+    ['projectDown:'+index,'下移','arrowDown','',at<order.length-1?'':'已在最后'],
+    null,
+    ['revealProject:'+index,'在'+finder+'中显示','reveal'],
+    ['copyProject:'+index,'复制路径','copy'],
+    ['trees:'+index,'管理工作树','box'],
+    null,
+    ['closeAll:'+index,'关闭全部会话…','close','',count?'':'此项目没有会话'],
+    ['removeProject:'+index,'从列表移除项目…','trash','red']
+  ];
+}
+const sortItems=()=>[['manual','手动排序（可拖拽）'],['recent','最近活动在前'],['state','状态优先（等待处理在前）']]
+  .map(([id,text])=>['sortBy:'+id,text,layout.sort===id?'check':'sort']);
+async function copy(text,what='路径'){
+  if(window.agentTermCopy)await window.agentTermCopy(text);
+  else{
+    // The window denies every permission request, so the async clipboard is only the fallback.
+    const field=document.createElement('textarea');
+    field.value=text;field.style.cssText='position:fixed;opacity:0;pointer-events:none';
+    document.body.append(field);field.select();
+    const done=document.execCommand('copy');
+    field.remove();
+    if(!done)await navigator.clipboard.writeText(text);
+  }
+  notify('已复制'+what);
+}
+// The main process only opens existing directories at, above or below an authorised project.
+const reveal=path=>api('reveal',{path});
+function inboxDialog(){
+  const list=inbox();
+  show('等待处理'+(list.length?' · '+list.length:''),(list.length?'<div class="scroll inboxList">'+list.map(({s,p})=>
+    btn('select:'+s.id,logo(agents.indexOf(s.agent))+`<span class="clip grow">${esc(s.title)}${s.archived?' <small class="inline">已归档</small>':''}
+      <small class="wrap">${esc(label(s.base))} · ${esc(p.hint)}</small></span>
+      <span class="col waitcol"><span class="state s-${p.key}">${ic(p.icon)}<b>${p.label}</b></span><small>${p.sure?'':'至少 '}${span(Date.now()-p.at)}</small></span>`,'','item')).join('')+'</div>':
+    empty('没有需要你处理的会话','tick'))+
+    `<p class="tiny dim">这里只列出需要你操作的会话，等待最久的排在最前：待审批、已完成未读、有通知、异常退出。运行中和空闲的会话不会出现。</p>
+    <div class="row footer">${btn('legend','状态说明','info')}${btn('dismiss','关闭','','linebtn')}</div>`);
+}
+function legendRows(){
+  const row=([key,def])=>`<div class="legend row"><span class="state s-${key}">${ic(def.icon)}<b>${def.label}</b></span>
+    <span class="grow tiny">${def.mean}<br><span class="dim">适用：${def.who}</span></span></div>`;
+  const all=Object.entries(phases);
+  return `<h4>需要你处理（计入「等待处理」）</h4>${all.filter(entry=>entry[1].need).map(row).join('')}
+    <h4>不需要你处理</h4>${all.filter(entry=>!entry[1].need).map(row).join('')}`;
+}
+function legend(){
+  show('状态说明',`<p class="tiny dim">每个状态都有自己的图标形状，不只靠颜色区分。把鼠标停在会话上可以看到完整含义和已持续的时间。</p>${legendRows()}
+    <p class="tiny dim">状态来源：Claude Code 通过只对该会话生效的 hooks 上报，信息最完整。Codex、Grok Build 和 Gemini CLI 没有接入 hooks，只能识别终端发出的通知，所以只有「在线」和「有通知」。Shell 只显示进程是否在运行。</p>
+    <div class="row footer">${btn('inbox','查看等待处理','inbox')}${btn('dismiss','关闭','','linebtn')}</div>`);
+}
+function info(s){
+  const p=phase(s),item=running.get(s.id),tree=s.base!==s.project;
+  const fact=(name,value)=>`<div class="row fact"><span class="dim">${name}</span><span class="end selectable value">${value}</span></div>`;
+  const time=ms=>ms?esc(new Date(ms).toLocaleString('zh-CN',{hour12:false})):'未记录';
+  const source={claude:'会话级 hooks，状态最完整',shell:'只显示进程是否在运行'}[s.agent]||'仅识别终端通知，状态有限';
+  show('会话信息',`<div class="facts">${fact('名称',esc(s.title))}
+    ${fact('助手类型',agentNames[agents.indexOf(s.agent)]+' · '+source)}
+    ${fact('所属项目',esc(label(s.base)))}
+    ${fact('工作目录',esc(s.project))}
+    ${fact('独立工作树',tree?'是，改动与项目目录隔离':'否，与项目目录相同')}
+    ${fact('创建时间',s.created?time(s.created):'未记录（由旧版本创建）')}
+    ${fact('最近活动',time(s.used))}
+    ${fact('进程',item?item.code==null?'运行中，已连接到此窗口':'已退出（'+esc(item.code)+'）':states.has(s.id)?'后台运行，未连接到此窗口':'未运行')}
+    ${fact('状态',`<span class="state s-${p.key}">${ic(p.icon)}<b>${p.label}</b></span>`)}
+    ${fact('标记',[s.pinned?'已置顶':'',s.archived?'已归档':''].filter(Boolean).join('、')||'无')}</div>
+    <p class="tiny dim">${esc(tip(p))}</p>
+    <div class="row footer">${btn('revealSession:'+s.id,'在'+finder+'中显示','reveal')}${btn('copySessionPath:'+s.id,'复制路径','copy')}${btn('dismiss','关闭','','linebtn')}</div>`);
+}
+function leave(id){
+  if(current===id){current=pair;pair=''}
+  else if(pair===id)pair='';
+  zoom=false;
+}
+// Stops the process and keeps the session in the list. Nothing on disk changes.
+async function halt(s){
+  await api('terminate',{id:s.id});
+  dispose(s.id);leave(s.id);display();
+}
+async function stopSession(s){
+  if(!confirm('停止「'+s.title+'」的进程？\n终端里正在运行的程序会被结束。会话保留在列表中，可随时重新启动。\n不会删除本地文件。'))return;
+  await halt(s);
+  notify('已停止进程，会话「'+s.title+'」保留在列表中');
+}
+function shelve(s){
+  s.archived=true;s.pinned=false;
+  leave(s.id);store();display();
+  notify('已归档「'+s.title+'」，可在侧栏底部的「已归档」中找到');
+}
+function archive(s){
+  if(s.archived){s.archived=false;store();sidebar();return notify('已取消归档「'+s.title+'」')}
+  if(!alive(s.id))return shelve(s);
+  form={id:s.id};
+  show('归档「'+s.title+'」',`<p>此会话的进程仍在运行。归档只是把会话从主列表收起，不会删除任何文件。</p>
+    <p class="tiny dim">保持运行时，进程继续在后台工作，需要你处理时仍会出现在「等待处理」里。</p>
+    <div class="row footer">${btn('dismiss','取消')}${btn('archiveKeep','保持运行并归档','','linebtn')}${btn('archiveStop','停止进程并归档','','primary')}</div>`);
+}
+async function duplicate(s){
+  // A worktree that has since been removed cannot host another session.
+  if(s.base!==s.project)await api('treeStatus',{project:s.base,tree:s.project});
+  const id=crypto.randomUUID(),now=Date.now();
+  sessions.splice(sessions.indexOf(s)+1,0,{id,base:s.base,project:s.project,agent:s.agent,title:(s.title+' 副本').slice(0,60),created:now,used:now});
+  store();select(id);
+}
+function openPair(s){
+  if(!current)return select(s.id);
+  if(s.id===current||s.id===pair)return notify('此会话已经显示在主区');
+  pair=s.id;layout.inspector=false;zoom=false;display();
+}
+// Manual order is the stored order. Leaving another order first freezes what is on screen.
+function freeze(base){
+  if(layout.sort==='manual')return;
+  for(const p of base?[base]:projects){
+    const list=visible(p),slots=sessions.map((s,i)=>s.base===p&&!s.archived?i:-1).filter(i=>i>=0);
+    slots.forEach((slot,i)=>sessions[slot]=list[i]);
+  }
+  layout.sort='manual';
+  notify('已切换为手动排序');
+}
+const droppable=(from,to)=>{
+  const [kind,a]=from.split(':'),[other,b]=to.split(':');
+  if(kind!==other||a===b)return false;
+  if(kind==='p')return !!projects[a]&&!!projects[b]&&pins.has(projects[a])===pins.has(projects[b]);
+  const x=session(a),y=session(b);
+  return !!x&&!!y&&x.base===y.base&&!x.archived&&!y.archived&&!!x.pinned===!!y.pinned;
+};
+// from/to: "s:<session id>" or "p:<project index>". Moves `from` next to `to`.
+function reorder(from,to,after){
+  if(!droppable(from,to))return false;
+  const [kind,a]=from.split(':'),b=to.split(':')[1];
+  if(kind==='s'){
+    const x=session(a),y=session(b);
+    freeze(x.base);
+    sessions=sessions.filter(s=>s!==x);
+    sessions.splice(sessions.indexOf(y)+(after?1:0),0,x);
+  }else{
+    const x=projects[a],y=projects[b];
+    projects=projects.filter(p=>p!==x);
+    projects.splice(projects.indexOf(y)+(after?1:0),0,x);
+  }
+  store();sidebar();
+  return true;
+}
+function shift(s,step){
+  const list=visible(s.base).filter(other=>!!other.pinned===!!s.pinned),target=list[list.indexOf(s)+step];
+  if(target)reorder('s:'+s.id,'s:'+target.id,step>0);
+}
+function shiftProject(index,step){
+  const order=shown().filter(i=>pins.has(projects[i])===pins.has(projects[index])),target=order[order.indexOf(index)+step];
+  if(target!=null)reorder('p:'+index,'p:'+target,step>0);
+}
+// Plain sessions share one confirmation. Each worktree session still goes through its status dialog.
+async function closeAll(p){
+  const list=sessions.filter(s=>s.base===p),plain=list.filter(s=>s.base===s.project),trees=list.filter(s=>s.base!==s.project);
+  if(!list.length)return true;
+  if(plain.length&&!confirm('关闭「'+label(p)+'」的 '+plain.length+' 个会话？\n\n'+plain.map(s=>'· '+s.title).join('\n')+
+    '\n\n这些会话的前台或后台进程将停止。不会删除本地文件。'+(views.get(p)?.file?.dirty?'\n此目录的未保存编辑将丢失。':'')+
+    (trees.length?'\n另有 '+trees.length+' 个工作树会话，接下来逐个显示工作树状态后再处理。':'')))return false;
+  for(const s of plain)if(session(s.id))await drop(s.id);
+  for(const s of trees){
+    if(!session(s.id))continue;
+    await remove(s.id);
+    while(dialog.open){
+      const before=new Set(jobs);
+      await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+      await Promise.all([...jobs].filter(job=>!before.has(job)));
+    }
+    if(session(s.id)){notify('已停止批量关闭，「'+s.title+'」仍保留');return false}
+  }
+  return true;
+}
+async function removeProject(p){
+  if(sessions.some(s=>s.base===p)&&(!await closeAll(p)||sessions.some(s=>s.base===p)))return;
+  if(!confirm('从列表移除 '+p+'？\n不会删除本地文件，之后可以重新打开。'))return;
+  folded.delete(p);pins.delete(p);names.delete(p);
+  projects=projects.filter(other=>other!==p);
+  sidebar();welcome();store();
+}
+// Actions added by session and project management. Returns true when the action was handled here.
+async function manage(key,arg,button){
+  const i=Number(arg),t=session(arg),p=projects[i],s=active();
+  const own=['sessionMenu','pinSession','duplicateSession','pairWith','moveUp','moveDown','stopSession','startSession','archiveSession','revealSession','copySessionPath','sessionInfo'];
+  const mine=['projectMenu','renameProject','pinProject','projectUp','projectDown','revealProject','copyProject','closeAll','removeProject'];
+  if(own.includes(key)&&!t||mine.includes(key)&&!p)return true;
+  switch(key){
+    case 'sessionMenu':popup(t.title,sessionItems(t),button);return true;
+    case 'projectMenu':popup(label(p),projectItems(i),button);return true;
+    case 'sortMenu':popup('会话排序',sortItems(),button);return true;
+    case 'sortBy':
+      if(!Object.hasOwn(sortNames,arg||''))return true;
+      if(arg==='manual')freeze();
+      layout.sort=arg;store();sidebar();return true;
+    case 'inbox':inboxDialog();return true;
+    case 'legend':legend();return true;
+    case 'shelf':shelf=!shelf;sidebar();return true;
+    case 'clearFilter':filter='';$('filter').value='';sidebar();return true;
+    case 'pinSession':t.pinned=!t.pinned&&!t.archived;store();sidebar();return true;
+    case 'duplicateSession':await duplicate(t);return true;
+    case 'pairWith':openPair(t);return true;
+    case 'moveUp':case 'moveDown':shift(t,key==='moveUp'?-1:1);return true;
+    case 'stopSession':if(alive(t.id))await stopSession(t);return true;
+    case 'startSession':if(!live(t.id)){dispose(t.id);select(t.id)}return true;
+    case 'archiveSession':archive(t);return true;
+    case 'archiveKeep':case 'archiveStop':{
+      const target=session(form.id);
+      if(!target)return true;
+      if(key==='archiveStop')await halt(target);
+      shelve(target);return true;
+    }
+    case 'revealSession':await reveal(t.project);return true;
+    case 'copySessionPath':await copy(t.project);return true;
+    case 'sessionInfo':info(t);return true;
+    case 'renameProject':{
+      const name=await ask('项目显示名（只改列表中的名称，不改磁盘目录；留空恢复目录名）',label(p));
+      if(name==null||!projects.includes(p))return true;
+      if(name.trim()&&name.trim()!==basename(p))names.set(p,name.trim().slice(0,60));else names.delete(p);
+      store();sidebar();status();return true;
+    }
+    case 'pinProject':if(pins.has(p))pins.delete(p);else pins.add(p);store();sidebar();return true;
+    case 'projectUp':case 'projectDown':shiftProject(i,key==='projectUp'?-1:1);return true;
+    case 'revealProject':await reveal(p);return true;
+    case 'copyProject':await copy(p);return true;
+    case 'closeAll':await closeAll(p);return true;
+    case 'removeProject':await removeProject(p);return true;
+    case 'crumb':{
+      const part=crumbs(cwd(s))[i];
+      if(part)await reveal(part.path);
+      return true;
+    }
+    case 'crumbMenu':
+      if(s)popup('工作目录',[...crumbs(cwd(s)).map((part,n)=>['crumb:'+n,part.path,'folder']),null,['copyCwd','复制完整路径','copy']],button);
+      return true;
+    case 'copyCwd':if(s)await copy(cwd(s),'完整路径');return true;
+  }
+  return false;
+}
 function search(mode){
   searchMode=mode;
   show(mode==='split'?'选择另一个会话':'搜索与命令',
@@ -502,25 +1501,30 @@ function results(){
   const q=$('query').value.toLowerCase().trim();
   const split=searchMode==='split';
   const choices=sessions.filter(s=>(!split||current!==s.id)&&
-    [s.title,s.agent,s.project,s.base].some(text=>text.toLowerCase().includes(q)));
+    [s.title,s.agent,s.project,s.base,label(s.base)].some(text=>text.toLowerCase().includes(q)));
   const ops=split?[['newPair','新建并排 Shell','terminal']]:
-    [['new','新建会话','plus'],['open','打开项目','folderPlus'],['file','浏览文件','folder'],
-     ['review','审阅更改','diff'],['split',pair?'退出分屏':'平铺会话','split'],['help','使用指南','keyboard']];
+    [['new','新建会话','plus'],['open','打开项目','folderPlus'],['inbox','等待处理的会话','inbox'],['file','浏览文件','folder'],
+     ['review','审阅更改','diff'],...gitCommands(),['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['legend','状态说明','info'],['help','使用指南','keyboard']];
   $('results').innerHTML=choices.map(s=>btn((split?'pair:':'select:')+s.id,logo(agents.indexOf(s.agent))+
-    `<span class="clip grow">${esc(s.title)}<small>${esc(basename(s.base))} · ${agentNames[agents.indexOf(s.agent)]}</small></span>
-      <span class="dot ${live(s.id)?'on':''}"></span>`,'','item')).join('')+
-    ops.filter(([,label])=>label.includes(q)).map(args=>btn(...args,'item')).join('')||smallNotice('无匹配结果');
+    `<span class="clip grow">${esc(s.title)}<small>${esc(label(s.base))} · ${agentNames[agents.indexOf(s.agent)]}${s.archived?' · 已归档':''}</small></span>
+      ${phase(s).html}`,'','item')).join('')+
+    ops.filter(([,label])=>label.toLowerCase().includes(q)).map(args=>btn(...args,'item')).join('')||smallNotice('无匹配结果');
 }
 function help(){
   show('使用指南',`<p class="dim">选择项目并启动本机 Shell 或已安装的 Agent CLI。终端直接接收输入，会话切换不会中断命令。</p>
-    <p class="dim">退出应用后，终端可在后台继续运行。再次点击已有会话可重连，若进程已结束则重新启动。右键点击侧栏的会话可以停止并移除进程，工作树和磁盘上的文件会保留。</p>
-    ${[['⌘ O','打开项目'],['⌘ N','新建会话'],['⌘ K','搜索与命令'],['⌘ B / ⌘ J','项目侧栏 / 工作面板'],['⌘ D','分屏 / 退出分屏'],['⌘ F','终端内查找'],['⌘ S','保存当前文件']].map(([k,t])=>'<div class="row item">'+t+'<kbd class="end">'+k+'</kbd></div>').join('')}
-    <p class="dim tiny">在 Agent 终端中，可通过审阅面板的行号按钮添加评论。评论只会填入输入区，请检查后再回车。</p>`);
+    <p class="dim">退出应用后，终端可在后台继续运行。再次点击已有会话可重连，若进程已结束则重新启动。</p>
+    <p class="dim">管理会话和项目：右键点击侧栏里的会话或项目，或点它右侧的「⋯」。会话可以重命名、置顶、复制、分屏、停止进程、归档、移除；项目可以改显示名、置顶、排序、关闭全部会话、从列表移除。这些操作都不会删除磁盘上的文件。移除工作树会话时会显示未提交的更改和未保存到分支的提交，只有干净的工作树才能一并删除。</p>
+    <p class="dim">「Git」标签可以管理分支、查看提交历史，以及获取、拉取和推送；状态栏的分支名可以点击。强制推送、硬重置和删除未合并分支都需要再次确认。</p>
+    <p class="dim">底部状态栏的路径每一段都可以点击，在${finder}中打开对应的文件夹。</p>
+    ${[['⌘ O','打开项目'],['⌘ N','新建会话'],['⌘ K','搜索与命令'],['⌘ B / ⌘ J','项目侧栏 / 工作面板'],['⌘ D','分屏 / 退出分屏'],['⌘ F','终端或编辑器内查找'],['⌘ S','保存当前文件'],['⌘ P','快速打开文件']].map(([k,t])=>'<div class="row item">'+t+'<kbd class="end">'+k+'</kbd></div>').join('')}
+    <p class="dim tiny">审阅面板可按文件或按差异块暂存与取消暂存，也可丢弃未暂存的差异块。范围可切换为「上一轮」或某个检查点以来的改动。检查点时间线可把文件恢复到某个检查点，恢复和丢弃前都会先自动保存一个检查点。在 Agent 终端中，可通过审阅面板的行号按钮添加评论。评论只会填入输入区，请检查后再回车。</p>
+    ${legendRows()}`);
 }
 async function dispatch(action,button){
   if(!ready)return;
   const [key,arg]=action.split(':'),i=Number(arg),s=active(),v=workspace(s);
-  if(dialog.open&&!['agent','mode','create'].includes(key))dialog.close();
+  if(dialog.open&&!['agent','mode','create','treeBranch'].includes(key)&&!gitKeeps(key))dialog.close();
+  if(await manage(key,arg,button))return;
   switch(key){
     case 'dismiss':return;
     case 'open':return openProject();
@@ -529,10 +1533,13 @@ async function dispatch(action,button){
     case 'agent':case 'mode':
       form[key]=i;
       for(const b of button.parentNode.children)b.classList.toggle('active',b===button);
-      $('modeHelp').textContent=form.mode?'从 HEAD 创建独立工作树，关闭时保留目录。':'同一项目下的普通会话共享工作目录。';
+      if($('modeHelp'))$('modeHelp').textContent=form.mode?detachedHelp:'同一项目下的普通会话共享工作目录。';
+      if($('branch'))$('branch').hidden=!form.mode;
       return;
     case 'create':return launch();
     case 'select':return select(arg);
+    case 'next':return next();
+    case 'share':{const text=form.share;form.share='';return share(text,arg);}
     case 'close':if(arg||current)return remove(arg||current);return;
     case 'restart':
       if(!live(arg)){dispose(arg);display()}return;
@@ -547,11 +1554,6 @@ async function dispatch(action,button){
       const p=projects[i];if(folded.has(p))folded.delete(p);else folded.add(p);
       sidebar();store();return;
     }
-    case 'removeProject':
-      if(!sessions.some(item=>item.base===projects[i])&&confirm('从列表移除 '+projects[i]+'？不会删除本地文件。')){
-        folded.delete(projects[i]);projects.splice(i,1);sidebar();welcome();store()
-      }
-      return;
     case 'left':
       if(layout.inspector&&innerWidth<=910&&current){layout.inspector=false;layout.sidebar=true;zoom=false;sizes();store();return}
       if(pair&&innerWidth<=1060){pair='';layout.sidebar=true;display()}
@@ -586,16 +1588,54 @@ async function dispatch(action,button){
       if(v.tab==='file'){v.tree=new Map();v.loading=new Set();renderTree(s,renderID)}
       else refreshGit(s,true);
       return;
-    case 'reload':return readFile(s,v.file.path,true);
+    case 'reload':if(v?.file)return readFile(s,v.file.path,true);return;
     case 'save':if(v?.tab==='edit')return saveFile(s);return;
+    case 'tab':if(opened(v)[i]){v.file=opened(v)[i];v.file.focus=true;inspector()}return;
+    case 'closeTab':return closeFile(s,i);
+    case 'quickOpen':if(!s)return notify('请先选择会话');return quickOpen(s);
+    case 'openPath':{
+      const hit=v?.quick?.[i];
+      if(hit)return readFile(s,hit.path,false,hit.line);
+      return;
+    }
+    case 'preview':if(v?.file){v.file.preview=!v.file.preview;v.file.focus=true;inspector()}return;
+    case 'compare':if(v?.file?.stale)return compareDraft(v,v.file,!v.file.compare);return;
+    case 'keepDraft':if(v?.file)return keepDraft(v,v.file);return;
+    case 'discardDraft':if(v?.file)return readFile(s,v.file.path,true,0,true);return;
     case 'diff':{
       v.pick=v.list[i];
       const y=document.querySelector('.files').scrollTop;
       review(s);
       document.querySelector('.files').scrollTop=y;return;
     }
-    case 'editDiff':return readFile(s,v.pick.path);
+    case 'editDiff':return readFile(s,v.pick.path,false,i||diffLine(v));
     case 'stage':case 'commit':return mutateGit(s,key);
+    case 'hunk':case 'discard':return mutateGit(s,key,i);
+    case 'scope':
+      if(!s)return notify('请先选择会话');
+      v.scope=arg==='work'?null:{seq:arg==='last'?0:i};
+      v.scoped=null;v.lastDiff=null;
+      if(v.tab!=='review'||!layout.inspector)return changeTab('review');
+      if(v.scope)review(s);
+      return refreshGit(s,true);
+    case 'checkpoint':if(s)return checkpoint(s);return notify('请先选择会话');
+    case 'timeline':if(s)return timeline(s);return notify('请先选择会话');
+    case 'restoreAsk':if(s&&Number.isInteger(i))return restoreAsk(s,i);return;
+    case 'restore':if(s)return restore(s);return;
+    case 'trees':return manageTrees(projects[i]);
+    case 'treeKeep':{
+      const target=form;
+      await drop(target.id);
+      return notify('会话已移除，工作树保留在 '+target.tree);
+    }
+    case 'treeBranch':return treeBranch();
+    case 'treeDelete':return treeDelete();
+    case 'treeInfo':case 'treeOpen':{
+      const item=form.trees?.[i];
+      if(!item)return;
+      if(key==='treeOpen')return newSession(item.base,3,item.tree);
+      return treeDialog(item,await api('treeStatus',{project:item.base,tree:item.tree}));
+    }
     case 'comment':{
       if(!s||s.agent==='shell'||!live(s.id))return;
       const {num,old,path}=v.lines[i];
@@ -606,28 +1646,78 @@ async function dispatch(action,button){
       zoom=false;sizes();item.term.focus();item.term.write(line);
       return;
     }
+    default:return gitDispatch(key,arg,s,v);
   }
 }
 function run(action,button){
-  dispatch(action,button).catch(e=>{
+  const job=dispatch(action,button).catch(e=>{
     if(dialog.open)alert(message(e));else notify(message(e))
   });
+  // closeAll waits for the action a worktree dialog started before moving on.
+  jobs.add(job);
+  job.finally(()=>jobs.delete(job));
 }
 document.addEventListener('contextmenu',e=>{
-  const anchor=e.target.closest('.session[data-act^="select:"]');
-  if(!anchor)return;
-  e.preventDefault();
-  const target=session(anchor.dataset.act.split(':')[1]);
+  if(dialog.open)return;
+  // Keyboard-invoked menus arrive without a pointer position: anchor them to the element.
+  const at=e.clientX||e.clientY?{x:e.clientX,y:e.clientY}:e.target;
+  const folder=e.target.closest('.prow')?.querySelector('[data-act^="fold:"]');
+  const index=folder?Number(folder.dataset.act.split(':')[1]):-1;
+  if(projects[index]){
+    e.preventDefault();
+    popup(label(projects[index]),projectItems(index),at);
+    return;
+  }
+  if(e.target.closest('.crumbs')&&active()){e.preventDefault();run('crumbMenu',at);return}
+  const anchor=e.target.closest('.srow')?.querySelector('.session[data-act^="select:"]');
+  const target=anchor&&session(anchor.dataset.act.split(':')[1]);
   if(!target)return;
-  show(target.title,'<p class="tiny dim selectable" style="overflow-wrap:anywhere">'+esc(target.project)+'</p>'+
-    btn('select:'+target.id,live(target.id)?'切换到会话':'打开会话','terminal','item')+
-    btn('rename:'+target.id,'重命名会话','edit','item')+
-    btn('close:'+target.id,'停止并移除会话','close','item red'));
+  e.preventDefault();
+  popup(target.title,sessionItems(target),at);
 });
 document.addEventListener('click',e=>{
   const button=e.target.closest('[data-act]');
+  // A menu closes on any choice, except when the choice opens another menu.
+  if(button?.closest('#menu')||!button?.dataset.act.match(/^(sessionMenu|projectMenu|sortMenu|crumbMenu)\b/))closeMenu();
   if(button&&!button.disabled)run(button.dataset.act,button);
 });
+document.addEventListener('pointerdown',e=>{if(!e.target.closest?.('#menu'))closeMenu()},true);
+window.addEventListener('blur',()=>closeMenu());
+pop.addEventListener('keydown',e=>{
+  const items=[...pop.querySelectorAll('button:not(:disabled)')],at=items.indexOf(document.activeElement);
+  const to={ArrowDown:at+1,ArrowUp:at<0?-1:at-1,Home:0,End:-1}[e.key];
+  if(to!=null){e.preventDefault();e.stopPropagation();items.at(to%items.length)?.focus()}
+  else if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();e.stopPropagation();closeMenu(true)}
+});
+// Hover text carries a duration, so it is rebuilt when the pointer arrives rather than on a timer.
+document.addEventListener('mouseover',e=>{
+  const row=e.target.closest?.('[data-sid]'),s=row&&session(row.dataset.sid);
+  if(s)row.title=s.title+' · '+tip(phase(s))+' · 右键或 ⋯ 管理';
+});
+// Drag to reorder: sessions within their project, projects among themselves.
+document.addEventListener('dragstart',e=>{
+  const row=e.target.closest?.('[data-drag]');
+  if(!row)return;
+  drag=row.dataset.drag;closeMenu();
+  e.dataTransfer.effectAllowed='move';
+  // Dropping onto a terminal or another app must not paste a path.
+  e.dataTransfer.setData('text/plain','');
+});
+const dropSide=(e,row)=>{const box=row.getBoundingClientRect();return e.clientY>box.top+box.height/2};
+function clearDrop(){for(const row of document.querySelectorAll('.dropBefore,.dropAfter'))row.classList.remove('dropBefore','dropAfter')}
+document.addEventListener('dragover',e=>{
+  const row=drag&&e.target.closest?.('[data-drag]');
+  clearDrop();
+  if(!row||!droppable(drag,row.dataset.drag))return;
+  e.preventDefault();e.dataTransfer.dropEffect='move';
+  row.classList.add(dropSide(e,row)?'dropAfter':'dropBefore');
+});
+document.addEventListener('drop',e=>{
+  const row=drag&&e.target.closest?.('[data-drag]');
+  if(row&&droppable(drag,row.dataset.drag)){e.preventDefault();reorder(drag,row.dataset.drag,dropSide(e,row))}
+  drag='';clearDrop();
+});
+document.addEventListener('dragend',()=>{drag='';clearDrop()});
 window.addEventListener('menu',event=>{
   if(!dialog.open&&typeof event.detail==='string')run(event.detail)
 });
@@ -635,14 +1725,15 @@ document.addEventListener('keydown',event=>{
   if(event.isComposing||event.keyCode===229)return;
   if(dialog.open){
     if(event.key==='Enter'&&event.target.id==='query')$('results').querySelector('button')?.click();
-    if(event.key==='Enter'&&event.target.id==='title')dialog.querySelector('[data-act="create"]')?.click();
+    if(event.key==='Enter'&&['title','branch'].includes(event.target.id))dialog.querySelector('[data-act="create"]')?.click();
+    if(event.key==='Enter'&&event.target.id==='treeBranchName')dialog.querySelector('[data-act="treeBranch"]')?.click();
     return;
   }
   if(event.metaKey&&!event.altKey&&!event.shiftKey){
-    const op={n:'new',o:'open',k:'search',s:'save',b:'left',j:'right'}[event.key.toLowerCase()];
+    const op={n:'new',o:'open',k:'search',s:'save',b:'left',j:'right',p:'quickOpen'}[event.key.toLowerCase()];
     if(op){event.preventDefault();event.stopPropagation();run(op)}
   }
-  if(event.key==='Escape'&&zoom)run('zoom');
+  if(event.key==='Escape'&&zoom&&!event.target.closest?.('.monaco-editor'))run('zoom');
   if(event.key==='Tab'&&event.target.id==='text'&&!event.shiftKey){
     event.preventDefault();
     const f=event.target;f.setRangeText('  ',f.selectionStart,f.selectionEnd,'end');f.oninput();
@@ -661,6 +1752,7 @@ for(const handle of document.querySelectorAll('.grip')){
   });
 }
 window.addEventListener('resize',sizes);
+window.addEventListener('resize',()=>{closeMenu();if(ready)status()});
 function activeRefresh(){
   const s=active(),v=workspace(s);
   if(!document.hidden&&s&&v?.tab==='review'&&layout.inspector&&!dialog.open&&document.activeElement?.id!=='commit'&&!v.busy)
@@ -668,12 +1760,685 @@ function activeRefresh(){
 }
 window.addEventListener('focus',activeRefresh);
 setInterval(activeRefresh,4500);
+// Same cadence for the visible editor tab: compare the disk version, no watcher.
+function editorRefresh(){
+  const s=active(),v=workspace(s);
+  if(!document.hidden&&s&&v?.tab==='edit'&&v.file&&layout.inspector&&!dialog.open)checkFile(s,v.file);
+}
+window.addEventListener('focus',editorRefresh);
+setInterval(editorRefresh,4500);
+// ==== Git panel: branches, history, sync =========================================
+// Everything between this line and "==== end of Git panel" belongs to the Git tab
+// (main process side: electron/git.cjs). The rest of this file only calls
+// gitChip, gitRow, gitPanel, gitCommands, gitKeeps and gitDispatch.
+// Names, messages and authors come from the repository and are always escaped.
+// Destructive operations are confirmed here and checked again in the main process.
+Object.assign(paths,{pull:'M12 4v13m-6-6 6 6 6-6M5 21h14',push:'M12 20V7m-6 6 6-6 6 6M5 3h14',
+  fetch:'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5M12 8v5l3 2',tag:'M3 4h8l10 10-7 7L4 11zM7.5 8h.1',back:'M15 6l-6 6 6 6'});
+function gitState(v){
+  return v.g||(v.g={view:'branches',data:null,error:'',filter:'',fold:{tags:true},items:[],detail:null,
+    log:{scope:'head',query:'',by:'message',commits:[],rows:[],lanes:[],more:false,error:'',token:null},
+    sync:{running:null,last:null,prune:false}});
+}
+const gitShort=oid=>String(oid||'').slice(0,7);
+function gitAgo(time){
+  if(!time)return '';
+  const gap=Math.max(0,Date.now()/1000-time);
+  for(const [size,unit] of [[31536000,' 年前'],[2592000,' 个月前'],[86400,' 天前'],[3600,' 小时前'],[60,' 分钟前']])
+    if(gap>=size)return Math.floor(gap/size)+unit;
+  return '刚刚';
+}
+const gitAb=(a,b)=>(a?`<span class="gitUp" title="领先上游 ${a} 个提交">↑${a}</span>`:'')+(b?`<span class="gitDown" title="落后上游 ${b} 个提交">↓${b}</span>`:'');
+const gitFact=(label,value,cls='')=>`<div class="row fact"><span class="dim">${label}</span><span class="end clip ${cls}">${value}</span></div>`;
+const gitFail=text=>{if($('gitError')?.isConnected&&dialog.open)$('gitError').textContent=text;else notify(text)};
+const gitWhere=head=>head.detached?'分离头指针 '+gitShort(head.oid):head.branch+(head.unborn?'（尚无提交）':'');
+
+// Status bar: the branch, how far it is from its upstream, and a running sync.
+function gitChip(v){
+  const sum=v?.gsum,name=sum?gitWhere(sum):v?.git?.branch;
+  if(!name)return '';
+  if(v.git)gitPulse(active());
+  const busy=v.g?.sync.running;
+  return `<button class="row gitChip" data-act="gitBranches" title="查看分支、历史与同步">${ic('branch')}<span class="clip">${esc(name)}</span>${sum?gitAb(sum.ahead,sum.behind):''}${busy?'<span class="mint">'+esc(busy.label)+'中…</span>':''}</button>`;
+}
+// Review panel: the branch row with ahead/behind and the sync buttons.
+const gitRowInfo=v=>v?.gsum?gitAb(v.gsum.ahead,v.gsum.behind)+(v.gsum.upstream?'':'<span class="dim tiny">无上游</span>'):'';
+function gitRow(s,git){
+  gitPulse(s);
+  return `<div class="tools row">${ic('branch')}<button class="clip gitName" data-act="gitBranches" title="${esc(git.branch)} · 查看分支">${esc(git.branch)}</button>
+    <span id="gitRowInfo" class="row grow">${gitRowInfo(workspace(s))}</span>${ib('gitPull','pull','拉取（仅快进）')}${ib('gitPush','push','推送')}
+    ${ib('gitCommitDlg','edit','更多提交选项：多行信息、修改上一次提交、提交后推送')}${ib('refresh','refresh','刷新 Git 状态')}</div>`;
+}
+async function gitPulse(s,force){
+  const v=workspace(s);
+  if(!v||v.gsumBusy||!force&&Date.now()-(v.gsumAt||0)<3000)return;
+  v.gsumBusy=true;
+  try{v.gsum=await request(s,'gitSummary')}catch{v.gsum=null}
+  v.gsumBusy=false;v.gsumAt=Date.now();
+  if(workspace(active())!==v)return;
+  status();
+  if(v.tab==='review'&&$('gitRowInfo'))$('gitRowInfo').innerHTML=gitRowInfo(v);
+}
+const gitCommands=()=>[['gitBranches','Git：分支','branch'],['gitHistory','Git：提交历史','history'],['gitSync','Git：同步与远端','fetch'],
+  ['gitFetch','Git：获取（fetch）','fetch'],['gitPull','Git：拉取（pull）','pull'],['gitPush','Git：推送（push）','push'],
+  ['gitCommitDlg','Git：提交…','check'],['gitNewBranch','Git：新建分支…','plus']];
+// Actions that validate inside an open dialog and close it themselves.
+const gitKeeps=key=>['gitCreate','gitCommitGo','gitPushGo','gitForceGo','gitResetGo','gitResetMode','gitUpApply'].includes(key);
+
+function gitPanel(s){
+  gitRender(s);
+  gitLoad(s);
+}
+const gitShown=(s,v)=>workspace(active())===v&&active()===s&&v.tab==='git'&&layout.inspector;
+async function gitLoad(s){
+  const v=workspace(s),g=gitState(v),token=g.loading=Symbol();
+  try{
+    const data=await request(s,'gitBranches');
+    if(g.loading!==token)return;
+    g.data=data;g.error='';v.gsum=data.head;v.gsumAt=Date.now();
+  }catch(error){
+    if(g.loading!==token)return;
+    g.data=null;g.error=message(error);
+  }
+  g.loading=null;
+  if(workspace(active())!==v)return;
+  status();
+  if(!gitShown(s,v))return;
+  gitRender(s);
+  if(g.data&&g.view==='history'&&!g.detail&&!g.log.commits.length&&!g.log.token&&!g.log.error)gitLogLoad(s,true);
+}
+function gitRender(s){
+  const v=workspace(s),g=gitState(v),panel=$('panel');
+  if(!gitShown(s,v))return;
+  if(!g.data){
+    panel.innerHTML=g.error?empty(g.error,'branch',btn('gitRefresh','重试','refresh','linebtn')):empty('正在读取仓库…','branch');
+    return;
+  }
+  const keep=$('gitScroll')?.scrollTop||0,focus=document.activeElement?.id;
+  panel.innerHTML=gitHead(g)+`<div class="gitSeg row">${[['branches','分支'],['history','历史'],['sync','同步']].map(([id,t])=>btn('gitView:'+id,t,'',g.view===id?'cur':'')).join('')}</div>`+
+    (g.view==='branches'?gitBranchesHtml(g):g.view==='history'?(g.detail?gitDetailHtml(g):gitHistoryHtml(g)):gitSyncHtml(g));
+  gitWire(s);
+  if($('gitScroll'))$('gitScroll').scrollTop=keep;
+  if(['gitFilter','gitQuery'].includes(focus)){const field=$(focus);field.focus();field.setSelectionRange?.(field.value.length,field.value.length)}
+}
+function gitHead(g){
+  const d=g.data,h=d.head,run=g.sync.running;
+  return `<div class="tools row gitTop">${ic('branch')}<strong class="clip ${h.detached?'gitWarn':''}" title="${h.detached?'不在任何分支上：新提交不属于任何分支，切换走之后只能通过 reflog 找回。可以从这里新建分支。':esc(h.branch)}">${esc(gitWhere(h))}</strong>
+    ${gitAb(h.ahead,h.behind)}<span class="clip dim grow tiny">${h.upstream?(h.gone?'上游已删除：':'→ ')+esc(h.upstream):h.detached?'':'无上游'}</span>
+    ${ib('gitFetch','fetch','获取（fetch）')}${ib('gitPull','pull','拉取（仅快进）')}${ib('gitPush','push','推送')}${ib('gitRefresh','refresh','刷新')}</div>
+    ${d.state?`<div class="gitBanner warn row"><span class="grow">${esc(d.state.label)}进行中。在「审阅」中解决冲突并暂存后提交${d.state.name==='rebase'?'，变基需在终端执行 git rebase --continue':''}，或中止回到操作之前。</span>${d.state.name==='bisect'?'':btn('gitAbort','中止','','linebtn')}</div>`:''}
+    ${run?`<div class="gitBanner row" id="gitRun">${gitRunHtml(run)}</div>`:''}`;
+}
+const gitRunHtml=run=>`<span class="dot on"></span><span>正在${esc(run.label)}… ${Math.round((Date.now()-run.since)/1000)} 秒</span><span class="clip grow dim mono tiny">${esc(run.line)}</span>${btn('gitCancel','取消','','linebtn')}`;
+
+// ---- Branches --------------------------------------------------------------------
+function gitBranchesHtml(g){
+  return `<div class="row gitBar"><div class="row field grow">${ic('search')}<input id="gitFilter" aria-label="筛选分支或标签" placeholder="筛选分支或标签" autocomplete="off" spellcheck="false"></div>${btn('gitNewBranch','新建分支','plus','linebtn')}</div>
+    <div class="grow scroll gitList" id="gitScroll"><div id="gitList">${gitBranchRows(g)}</div></div>`;
+}
+function gitBranchRows(g){
+  const d=g.data,q=g.filter.toLowerCase().trim(),hit=item=>!q||item.name.toLowerCase().includes(q);
+  g.items=[];
+  const add=(kind,item)=>g.items.push({kind,...item})-1;
+  const group=(key,label,list,row)=>{
+    const shown=list.filter(hit),closed=g.fold[key]&&!q;
+    return `<button class="groupLabel gitFold" data-act="gitFold:${key}">${ic(closed?'right':'down')}${label} · ${shown.length}</button>`+
+      (closed?'':shown.map(row).join('')||smallNotice(q?'没有匹配项':'没有'+label));
+  };
+  const line=(kind,item,icon,extra,second)=>`<button class="gitRef ${item.current?'selected':''}" data-act="gitRef:${add(kind,item)}" title="${esc(item.name)}">
+    ${ic(icon)}<span class="col grow"><span class="row"><span class="clip name">${esc(item.name)}</span>${extra}<span class="end dim tiny">${gitAgo(item.time)}</span></span>
+    <span class="clip dim tiny">${second}${esc(item.subject)}</span></span></button>`;
+  return group('local','本地分支',d.local,b=>line('branch',b,b.current?'check':'branch',
+      gitAb(b.ahead,b.behind)+(b.gone?'<span class="gitWarn tiny">上游已删除</span>':'')+(b.elsewhere?'<span class="dim tiny">在其他工作树</span>':''),
+      b.upstream?'→ '+esc(b.upstream)+' · ':''))+
+    group('remote','远程分支',d.remote,b=>line('remote',b,'monitor',(b.default?'<span class="gitTag">默认</span>':'')+(b.local?'<span class="dim tiny">已跟踪</span>':''),''))+
+    group('tags','标签',d.tags,t=>line('tag',t,'tag','',''))+(d.moreTags&&!g.fold.tags?smallNotice('仅显示最近的 200 个标签。'):'');
+}
+function gitRefMenu(s,i){
+  const it=gitState(workspace(s)).items[i];
+  if(!it)return;
+  form={git:it};
+  const rows=[],kind={branch:'本地分支',remote:'远程分支',tag:'标签'}[it.kind];
+  if(it.kind==='branch'&&!it.current)rows.push(btn('gitSwitch','切换到此分支','check','item'));
+  if(it.kind==='remote')rows.push(btn('gitTrack','检出为本地跟踪分支','check','item'));
+  rows.push(btn('gitHist','查看提交历史','history','item'),btn('gitNewBranch:ref','从这里新建分支…','plus','item'));
+  if(it.kind==='branch')rows.push(btn('gitRename','重命名…','edit','item'),btn('gitSetUp','设置上游…','monitor','item'),
+    btn('gitPushRef','推送此分支…','push','item'),...(it.current?[]:[btn('gitDelete','删除分支…','close','item red')]));
+  rows.push(btn('gitCopyName','复制名称','copy','item'));
+  show(it.name,`<p class="tiny dim selectable">${kind}${it.current?'（当前）':''} · ${esc(gitShort(it.oid))} · ${esc(it.subject)}</p>${rows.join('')}`);
+}
+const gitFrom=it=>it?({kind:it.kind==='commit'?'oid':it.kind,name:it.kind==='commit'?it.oid:it.name}):null;
+function gitNewBranch(s,it){
+  const v=workspace(s),head=gitState(v).data?.head||v.gsum;
+  form={git:it||null,from:gitFrom(it)};
+  show('新建分支',`<p class="tiny dim selectable">起点：${it?esc(it.kind==='commit'?'提交 '+gitShort(it.oid)+' '+(it.subject||''):it.name):'当前 HEAD'+(head?'（'+esc(gitWhere(head))+'）':'')}</p>
+    <input class="field" id="gitName" aria-label="分支名" placeholder="分支名，例如 feature/login" maxlength="200" autocomplete="off" spellcheck="false">
+    <label class="gitCheck row"><input type="checkbox" id="gitSwitchTo" checked>创建后切换到新分支</label>
+    ${it?.kind==='remote'?'<p class="tiny dim">新分支会以该远程分支为上游。</p>':''}
+    <p id="gitError" class="red tiny selectable"></p>${footer('gitCreate','创建分支')}`,'gitName');
+  $('gitSwitchTo').checked=true;
+  if(it?.kind==='remote')$('gitName').value=it.name.split('/').slice(1).join('/');
+}
+async function gitCreate(s){
+  const target=form,name=$('gitName').value.trim(),checkout=!!$('gitSwitchTo').checked;
+  if(!name)return gitFail('请填写分支名。');
+  try{
+    await request(s,'gitBranchCreate',{name,checkout,...(target.from?{from:target.from}:{})});
+    if(form===target&&dialog.open)dialog.close();
+    notify(checkout?'已创建并切换到 '+name:'已创建分支 '+name);
+  }catch(error){gitFail(message(error))}
+  gitAfter(s,checkout);
+}
+// Git decides whether a dirty worktree can travel along; nothing is stashed or discarded here.
+async function gitSwitch(s,target,extra={}){
+  const v=workspace(s),sum=await request(s,'gitSummary');
+  if(sum.dirty&&!confirm('工作区有 '+sum.dirty+' 项未提交的修改。\n\n切换时这些修改会原样带到目标分支；如果与目标分支冲突，Git 会拒绝切换并保持现状。AgentTerm 不会自动暂存（stash）或丢弃任何修改。\n\n继续切换？'))return;
+  if(v.file?.dirty&&!confirm('编辑器中有未保存的修改。切换后文件内容可能变化，保存时会提示冲突。继续？'))return;
+  try{
+    const head=await request(s,'gitCheckout',{target,...extra});
+    notify('已切换到 '+gitWhere(head));
+  }finally{gitAfter(s,true)}
+}
+async function gitDelete(s,it){
+  const info=await request(s,'gitPreflight',{action:'deleteBranch',name:it.name});
+  if(!confirm('删除本地分支「'+it.name+'」？\n\n远端的同名分支不受影响。如果它还有未合并的提交，Git 会拒绝删除。'))return;
+  const result=await request(s,'gitBranchDelete',{name:it.name}).finally(()=>gitAfter(s));
+  if(result.ok)return notify('已删除分支 '+it.name+'（原位于 '+gitShort(result.oid)+'）');
+  if(result.reason!=='unmerged'){show('无法删除分支',`<pre class="gitOut selectable">${esc(result.message)}</pre><div class="row footer">${btn('dismiss','关闭')}</div>`);return}
+  form={git:it,expect:info.oid};
+  show('分支尚未合并',`<pre class="gitOut selectable">${esc(result.message)}</pre>
+    <div class="facts">${gitFact('分支',esc(it.name))}${gitFact('当前位置',esc(gitShort(info.oid)))}
+    ${gitFact('只存在于此分支的提交',result.unique+' 个',result.unique?'red':'')}</div>
+    <p class="tiny ${result.unique?'red':'dim'}">${result.unique?'强制删除后，这 '+result.unique+' 个提交不再属于任何分支、远程分支或标签，只能在一段时间内通过 reflog 找回。':'这些提交仍被其他分支、远程分支或标签引用，强制删除不会丢失提交。'}</p>
+    <div class="row footer">${btn('dismiss','保留分支','','primary')}${btn('gitForceDelete','强制删除'+(result.unique?'（丢弃 '+result.unique+' 个提交）':''),'','danger')}</div>`);
+}
+async function gitForceDelete(s){
+  const target=form;
+  if(!target.git||!confirm('再次确认：强制删除分支「'+target.git.name+'」？'))return;
+  const result=await request(s,'gitBranchDelete',{name:target.git.name,force:true,expect:target.expect}).finally(()=>gitAfter(s));
+  notify('已强制删除 '+target.git.name+'。如需找回：git branch '+target.git.name+' '+result.oid);
+}
+function gitSetUp(s,it){
+  const d=gitState(workspace(s)).data;
+  form={git:it};
+  show('设置上游',`<p class="tiny dim">上游决定「拉取」「推送」默认对应的远程分支，以及领先和落后的计数。</p>
+    <select id="gitUpstream" aria-label="上游分支"><option value="">（不设置上游）</option>${d.remote.map(b=>`<option value="${esc(b.name)}" ${b.name===it.upstream?'selected':''}>${esc(b.name)}</option>`).join('')}</select>
+    ${d.remote.length?'':'<p class="tiny dim">还没有远程分支。推送此分支时可以同时设置上游。</p>'}
+    <p id="gitError" class="red tiny selectable"></p>${footer('gitUpApply','保存')}`);
+  $('gitUpstream').value=it.upstream||'';
+}
+async function gitUpApply(s){
+  const target=form,upstream=$('gitUpstream').value;
+  try{
+    await request(s,'gitUpstream',{branch:target.git.name,upstream});
+    if(form===target&&dialog.open)dialog.close();
+    notify(upstream?target.git.name+' 的上游已设为 '+upstream:'已取消 '+target.git.name+' 的上游');
+  }catch(error){gitFail(message(error))}
+  gitAfter(s);
+}
+
+// ---- History ---------------------------------------------------------------------
+function gitHistoryHtml(g){
+  const L=g.log,d=g.data;
+  const scopes=[['head','当前：'+gitWhere(d.head)],['all','全部分支'],...d.local.map(b=>['b:'+b.name,b.name]),
+    ...d.remote.map(b=>['r:'+b.name,b.name]),...d.tags.map(t=>['t:'+t.name,'标签 '+t.name])];
+  if(!scopes.some(([id])=>id===L.scope))L.scope='head';
+  return `<div class="gitBar col"><select id="gitScope" aria-label="历史范围">${scopes.map(([id,t])=>`<option value="${esc(id)}" ${id===L.scope?'selected':''}>${esc(t)}</option>`).join('')}</select>
+    <div class="row"><select id="gitBy" aria-label="筛选方式">${[['message','提交信息'],['author','作者'],['path','路径']].map(([id,t])=>`<option value="${id}" ${id===L.by?'selected':''}>${t}</option>`).join('')}</select>
+    <div class="row field grow">${ic('search')}<input id="gitQuery" aria-label="筛选提交" placeholder="回车筛选；路径为相对仓库根目录的文件或目录" autocomplete="off" spellcheck="false"></div></div></div>
+    <div class="grow scroll gitList" id="gitScroll"><div id="gitList">${gitLogRows(g)}</div></div>`;
+}
+function gitLogRows(g){
+  const L=g.log;
+  return L.rows.join('')+(L.token?smallNotice('正在读取提交…'):L.error?`<div class="emptyLabel red selectable">${esc(L.error)}</div>`:
+    L.more?btn('gitMore','加载更多','down','linebtn gitMore'):smallNotice(L.commits.length?'已到最早的提交 · 共 '+L.commits.length+' 个':L.query.trim()?'没有匹配的提交':'还没有提交'));
+}
+// One row of the graph. `lanes` holds, per column, the commit expected next.
+function gitGraph(lanes,c){
+  let col=lanes.indexOf(c.oid);
+  const started=col<0;
+  if(started){col=lanes.indexOf(null);if(col<0)col=lanes.length;lanes[col]=c.oid}
+  const before=lanes.slice(),outs=[];
+  lanes.forEach((oid,i)=>{if(i!==col&&oid===c.oid)lanes[i]=null});
+  lanes[col]=null;
+  // Git lists by date, so with skewed clocks a parent can come before its child.
+  // Such a parent is already drawn: no lane is kept waiting for it.
+  const seen=lanes.seen||(lanes.seen=new Set());
+  seen.add(c.oid);
+  c.parents.forEach((p,n)=>{
+    if(seen.has(p))return;
+    let at=lanes.indexOf(p);
+    if(at<0){at=n?lanes.indexOf(null):col;if(at<0)at=lanes.length;lanes[at]=p}
+    outs.push(at);
+  });
+  while(lanes.length&&lanes.at(-1)==null)lanes.pop();
+  const max=9,x=i=>7+Math.min(i,max)*11,h=38,mid=h/2,color=i=>['#68dfbe','#8fb8ff','#f2b65c','#d9a0ff','#ff8a90','#9fe08a'][i%6];
+  const path=(x1,y1,x2,y2,i)=>`<path stroke="${color(i)}" d="M${x1} ${y1}${x1===x2?'L'+x2+' '+y2:'C'+x1+' '+(y1+y2)/2+' '+x2+' '+(y1+y2)/2+' '+x2+' '+y2}"/>`;
+  const parts=[];
+  before.forEach((oid,i)=>{
+    if(oid==null||i===col&&started)return;
+    parts.push(oid===c.oid?path(x(i),0,x(col),mid,i):path(x(i),0,x(i),h,i));
+  });
+  outs.forEach(at=>parts.push(path(x(col),mid,x(at),h,at)));
+  const width=x(Math.max(before.length,lanes.length,1)-1)+7;
+  return `<svg class="gitGraph" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}" aria-hidden="true">${parts.join('')}<circle cx="${x(col)}" cy="${mid}" r="${c.parents.length>1?3:3.6}" fill="${c.parents.length>1?'#15161a':color(col)}" stroke="${color(col)}"/></svg>`;
+}
+const gitRefs=refs=>refs.map(r=>`<span class="gitTag ${r.kind}${r.head?' head':''}" title="${esc(r.name)}">${r.kind==='tag'?ic('tag'):''}${esc(r.name)}</span>`).join('');
+function gitLogRow(c,i,lanes){
+  return `<button class="gitCommit" data-act="gitOpen:${i}" title="${esc(c.subject)}">${lanes?gitGraph(lanes,c):''}<span class="col grow">
+    <span class="row">${gitRefs(c.refs)}<span class="clip">${esc(c.subject)||'（无提交信息）'}</span></span>
+    <span class="row dim tiny"><span class="clip">${esc(c.author)}</span><span>${gitAgo(c.time)}</span><span class="end mono">${esc(gitShort(c.oid))}</span></span></span></button>`;
+}
+async function gitLogLoad(s,reset){
+  const v=workspace(s),g=gitState(v),L=g.log;
+  if(L.token&&!reset)return;
+  if(reset)Object.assign(L,{commits:[],rows:[],lanes:[],more:false,error:''});
+  const token=L.token=Symbol(),query=L.query.trim();
+  const args={skip:L.commits.length,limit:150,...(L.scope==='all'?{all:true}:L.scope==='head'?{}:
+    {from:{kind:{b:'branch',r:'remote',t:'tag'}[L.scope[0]],name:L.scope.slice(2)}}),...(query?{query,by:L.by}:{})};
+  const paint=()=>{if(gitShown(s,v)&&g.view==='history'&&!g.detail)$('gitList').innerHTML=gitLogRows(g)};
+  paint();
+  try{
+    const page=await request(s,'gitLog',args);
+    if(L.token!==token)return;
+    // The graph needs every commit of the range, so a filtered list is drawn flat.
+    for(const c of page.commits)L.rows.push(gitLogRow(c,L.commits.push(c)-1,query?null:L.lanes));
+    L.more=page.more;
+  }catch(error){
+    if(L.token!==token)return;
+    L.error=message(error);
+  }
+  L.token=null;paint();
+}
+async function gitOpen(s,commit){
+  const v=workspace(s),g=gitState(v),d=g.detail={oid:commit.oid,subject:commit.subject,info:null,error:'',pick:0};
+  g.view='history';gitRender(s);
+  try{d.info=await request(s,'gitShow',{oid:commit.oid})}catch(error){d.error=message(error)}
+  if(g.detail!==d)return;
+  gitRender(s);
+  if(d.info?.files.length)gitFileDiff(s,0);
+}
+function gitDetailHtml(g){
+  const d=g.detail,c=d.info;
+  const top=`<div class="tools row">${btn('gitBack','返回','back','linebtn')}<span class="mono selectable">${esc(gitShort(d.oid))}</span>${ib('gitCopy','copy','复制完整哈希')}<span class="end"></span>${c?btn('gitActs','操作','more','linebtn'):''}</div>`;
+  if(!c)return top+(d.error?`<div class="emptyLabel red selectable">${esc(d.error)}</div>`:smallNotice('正在读取提交…'));
+  const when=new Date(c.time*1000).toLocaleString('zh-CN',{hour12:false});
+  return top+`<div class="gitMeta scroll"><pre class="gitMsg selectable">${esc(c.message)||'（无提交信息）'}</pre>
+    <div class="row wrap">${gitRefs(c.refs)}${c.pushed?'<span class="dim tiny">已在远程分支上</span>':'<span class="dim tiny">尚未推送</span>'}</div>
+    <div class="tiny dim selectable">${esc(c.author)} &lt;${esc(c.email)}&gt; · ${esc(when)}${c.committer!==c.author?' · 提交者 '+esc(c.committer):''}</div>
+    <div class="tiny dim row wrap"><span class="mono selectable">${esc(c.oid)}</span>${c.parents.map((p,n)=>btn('gitParent:'+n,(c.parents.length>1?'父提交 '+(n+1)+' ':'父提交 ')+esc(gitShort(p)),'','gitLink mono')).join('')}</div></div>
+    <div class="groupLabel">${c.parents.length>1?'相对第一个父提交的改动':'改动的文件'} · ${c.total}${c.total>c.files.length?'（仅列出前 '+c.files.length+' 个）':''}</div>
+    <div class="files scroll" id="gitFiles">${c.files.map((f,i)=>`<button class="file ${d.pick===i?'selected':''}" data-act="gitFile:${i}" title="${esc(f.path)}">
+      ${ic('file')}<span class="clip grow">${esc(f.path)}</span><span class="mono tiny">${f.add==null?'<span class="dim">二进制</span>':'<span class="green">+'+f.add+'</span> <span class="red">-'+f.del+'</span>'}</span>
+      <span class="mono ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span></button>`).join('')||smallNotice('此提交没有改动文件')}</div>
+    <div class="lines scroll grow" id="gitDiff"></div>`;
+}
+function gitDiffHtml(text){
+  const lines=text.split('\n');
+  if(lines.at(-1)==='')lines.pop();
+  if(!lines.some(line=>line.startsWith('@@ ')))return '  无可展示的文本差异（二进制文件，或只有文件模式变化）';
+  let from=0,to=0;
+  return '<div style="min-width:max-content">'+lines.slice(0,8000).map(line=>{
+    let cls='',num='';
+    const match=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+    if(match){from=Number(match[1]);to=Number(match[2]);cls='hunk'}
+    else if((from||to)&&['+','-',' '].includes(line[0])){
+      if(line[0]==='+'){cls='add';num=to++}else if(line[0]==='-'){cls='del';num=from++}else{num=to++;from++}
+    }
+    return `<div class="line ${cls}"><span class="num">${num}</span>${esc(line)}</div>`;
+  }).join('')+(lines.length>8000?'仅显示前 8000 行':'')+'</div>';
+}
+async function gitFileDiff(s,i){
+  const v=workspace(s),g=gitState(v),d=g.detail,file=d?.info?.files[i];
+  if(!file)return;
+  const y=$('gitFiles')?.scrollTop||0;
+  d.pick=i;gitRender(s);
+  if($('gitFiles'))$('gitFiles').scrollTop=y;
+  $('gitDiff').textContent='  正在读取差异…';
+  let html;
+  try{html=gitDiffHtml((await request(s,'gitShowDiff',{oid:d.oid,path:file.path})).text)}
+  catch(error){html='  '+esc(message(error))}
+  if(g.detail===d&&d.pick===i&&gitShown(s,v))$('gitDiff').innerHTML=html;
+}
+function gitCopy(text,label){
+  const field=document.createElement('textarea');
+  field.value=text;field.style.cssText='position:fixed;opacity:0';
+  (dialog.open?dialog:document.body)?.append(field);
+  field.select?.();
+  const ok=document.execCommand?.('copy');
+  field.remove();
+  notify(ok?'已复制 '+label:'无法复制，请手动选择文本');
+}
+function gitActs(s){
+  const g=gitState(workspace(s)),c=g.detail?.info,head=g.data?.head||workspace(s).gsum;
+  if(!c||!head)return;
+  form={git:{kind:'commit',oid:c.oid,subject:c.message.split('\n')[0]}};
+  const here=head.oid===c.oid,on=head.detached?'当前 HEAD':'「'+esc(head.branch)+'」';
+  show(gitShort(c.oid)+' '+form.git.subject,`<p class="tiny dim">当前位置：${esc(gitWhere(head))}${here?' · 就是此提交':''}</p>
+    ${btn('gitCopy','复制完整哈希','copy','item')}${btn('gitNewBranch:ref','从此提交新建分支…','plus','item')}
+    ${here?'':btn('gitDetach','检出此提交（分离头指针）…','monitor','item')}
+    ${btn('gitRevert','还原此提交（revert，生成反向提交）…','undo','item')}
+    ${here?'':btn('gitPick','拣选到'+on+'（cherry-pick）…','check','item')}
+    ${here&&!head.dirty?'':btn('gitResetOpen','将'+on+'重置到此提交…','history','item red')}`);
+}
+async function gitSequence(s,op){
+  const target=form.git,revert=op==='gitRevert';
+  const p=await request(s,'gitPreflight',{action:'pick',oid:target.oid});
+  if(!confirm((revert?'还原提交 ':'拣选提交 ')+gitShort(p.oid)+'「'+target.subject+'」？\n\n'+
+    (revert?'会在'+(p.detached?'当前 HEAD':'分支「'+p.branch+'」')+'上生成一个新的反向提交，原提交保留在历史中。':
+      '会把这个提交的改动作为一个新提交加到'+(p.detached?'当前 HEAD':'分支「'+p.branch+'」')+'上。')+
+    (p.merge?'\n这是一个合并提交，将以它的第一个父提交为基准。':'')+
+    (p.dirty?'\n\n工作区有 '+p.dirty+' 项未提交的修改；如果与这次操作冲突，Git 会拒绝执行并保持现状。':'')+
+    '\n\n出现冲突时仓库会停在中间状态，可以解决后提交，或中止回到操作之前。'))return;
+  const result=await request(s,op,{oid:p.oid,expectHead:p.head}).finally(()=>gitAfter(s,true));
+  if(result.ok)return notify(revert?'已还原，新提交 '+gitShort(result.oid):'已拣选，新提交 '+gitShort(result.oid));
+  gitStopped(s,result);
+}
+function gitStopped(s,result){
+  form={git:result.state};
+  show('需要处理冲突',`<pre class="gitOut selectable">${esc(result.message)}</pre>
+    <div class="row footer">${btn('dismiss','稍后处理')}${btn('review','去审阅面板','diff','linebtn')}${btn('gitAbort','中止并恢复','','primary')}</div>`);
+}
+async function gitAbort(s){
+  const state=(await request(s,'gitBranches')).state;
+  if(!state)return gitAfter(s);
+  if(!confirm('中止'+state.label+'？\n\n仓库会回到这次操作开始之前的状态，期间为解决冲突所做的修改将被丢弃。'))return;
+  await request(s,'gitAbort',{state:state.name}).finally(()=>gitAfter(s,true));
+  notify('已中止'+state.label);
+}
+async function gitResetOpen(s,mode='mixed',plan){
+  const target=form.git;
+  plan=plan||await request(s,'gitPreflight',{action:'reset',oid:target.oid});
+  form={git:target,plan,mode};
+  const where=plan.detached?'HEAD':plan.branch,hard=mode==='hard';
+  const help={soft:'只移动分支。被移出的提交的改动保留在暂存区，工作区不变。',mixed:'移动分支并清空暂存区。所有改动保留在工作区（未暂存）。',
+    hard:'移动分支，并把暂存区和工作区都恢复成目标提交的内容。未提交的修改会被丢弃。'}[mode];
+  show('重置到 '+gitShort(plan.oid),`<p class="tiny dim selectable">${esc(target.subject||'')}</p>
+    <div class="facts">${gitFact('将被移动',esc(plan.detached?'分离的 HEAD':'分支 '+plan.branch))}${gitFact('当前位置',esc(gitShort(plan.head)))}
+    ${gitFact('不再属于该分支的提交',plan.dropped+' 个',plan.dropped?'red':'')}${gitFact('未提交修改的文件',plan.dirtyTotal+' 个',hard&&plan.dirtyTotal?'red':'')}</div>
+    <div class="options">${[['soft','--soft'],['mixed','--mixed'],['hard','--hard']].map(([id,t])=>btn('gitResetMode:'+id,t,'',id===mode?'active':'')).join('')}</div>
+    <p class="tiny ${hard?'red':'dim'}">${help}</p>
+    ${plan.dropped?'<p class="tiny dim">被移出的提交仍可在一段时间内通过 reflog 找回；如果它们已经推送，本地将落后于远端。</p>':''}
+    ${hard?`${plan.dirtyTotal?`<p class="tiny red">以下 ${plan.dirtyTotal} 个文件的未提交修改将被丢弃：</p><div class="gitStaged scroll tiny selectable red">${plan.dirty.map(esc).join('<br>')}${plan.dirtyTotal>plan.dirty.length?'<br>…':''}</div>`:''}
+      <p class="tiny dim">重置前会把已跟踪文件的未提交修改备份为一个不属于任何分支的提交（refs/agentterm/reset-backup/…）。未跟踪的文件不受影响。</p>
+      <h4>输入 ${esc(where)} 以确认硬重置</h4><input class="field" id="gitConfirm" aria-label="确认" autocomplete="off" spellcheck="false">`:''}
+    <p id="gitError" class="red tiny selectable"></p>
+    <div class="row footer">${btn('dismiss','取消','',hard?'primary':'')}${btn('gitResetGo',hard?'丢弃修改并重置':'重置','',hard?'danger':'primary')}</div>`);
+}
+async function gitResetGo(s){
+  const target=form,{plan,mode}=target,hard=mode==='hard';
+  if(hard&&$('gitConfirm').value.trim()!==(plan.detached?'HEAD':plan.branch))return gitFail('输入的名称不一致。');
+  if(hard){
+    // Optional checkpoint from the review feature. Without it the backup ref made
+    // by the main process is the only safety net, and the dialog said so.
+    const failed=await api('checkpoint',{project:s.project,id:s.id,session:s.id,reason:'reset --hard'}).then(()=>'',error=>message(error));
+    if(failed&&!/不支持的操作/.test(failed)&&!confirm('无法创建检查点：'+failed+'\n\n仍然继续硬重置？'))return;
+  }
+  try{
+    const result=await request(s,'gitReset',{oid:plan.oid,mode,expectHead:plan.head,...(hard?{confirm:'hard:'+plan.oid}:{})});
+    if(form===target&&dialog.open)dialog.close();
+    notify('已重置到 '+gitShort(result.oid)+'。原位置 '+gitShort(result.previous)+
+      (result.backup?'\n未提交的修改已备份：git stash apply '+result.backup:''));
+  }catch(error){gitFail(message(error))}
+  gitAfter(s,true);
+}
+
+// ---- Commit ----------------------------------------------------------------------
+async function gitCommitDialog(s){
+  const v=workspace(s),p=await request(s,'gitPreflight',{action:'commit'});
+  if(active()!==s)return;
+  const who=p.identity,draft=(v.commit||'').split('\n');
+  form={git:'commit',pre:p};
+  show('提交',`<div class="tiny dim">${esc(gitWhere(p.head))} · 已暂存 ${p.staged.length} 个文件</div>
+    <div class="gitStaged scroll tiny selectable" id="gitStagedList">${p.staged.map(esc).join('<br>')||'没有已暂存的文件。可在「审阅」中暂存，或勾选下方的「修改上一次提交」只改提交信息。'}</div>
+    <input class="field" id="gitTitle" aria-label="提交标题" placeholder="标题（必填）" maxlength="300" autocomplete="off">
+    <textarea class="field" id="gitBodyText" aria-label="提交正文" rows="5" placeholder="正文（可选，可多行）" spellcheck="false"></textarea>
+    <div class="tiny selectable ${who.usable?'dim':'red'}">${who.usable?'提交身份：'+esc(who.name)+' &lt;'+esc(who.email)+'&gt;'+(who.configured?'':'<br><span class="gitWarn">尚未配置 user.name / user.email，这是 Git 根据系统账户推断的身份。</span>'):esc(p.help).replace(/\n/g,'<br>')}</div>
+    ${p.last?`<label class="gitCheck row"><input type="checkbox" id="gitAmend"><span class="clip">修改上一次提交（amend）：${esc(gitShort(p.last.oid))} ${esc(p.last.message.split('\n')[0])}</span></label>
+    <p id="gitAmendNote" class="tiny red" hidden>上一次提交已经推送到远端。修改后本地与远端的历史不再一致，只能强制推送，会影响其他已拉取该提交的人。</p>`:''}
+    <label class="gitCheck row"><input type="checkbox" id="gitThenPush">提交后推送</label>
+    <p id="gitError" class="red tiny selectable"></p>${footer('gitCommitGo','提交')}`,'gitTitle');
+  $('gitTitle').value=draft[0]||'';
+  $('gitBodyText').value=draft.slice(1).join('\n').replace(/^\n+/,'');
+  if(p.last)$('gitAmend').onchange=()=>{
+    const on=!!$('gitAmend').checked;
+    $('gitAmendNote').hidden=!(on&&p.last?.pushed);
+    if(on&&p.last&&!$('gitTitle').value.trim()){
+      const [title,...rest]=p.last.message.split('\n');
+      $('gitTitle').value=title;$('gitBodyText').value=rest.join('\n').replace(/^\n+/,'');
+    }
+  };
+}
+async function gitCommitGo(s){
+  const target=form,p=target.pre,v=workspace(s),button=dialog.querySelector('[data-act="gitCommitGo"]');
+  const title=$('gitTitle').value.trim(),body=$('gitBodyText').value.replace(/\s+$/,'');
+  const amend=!!p.last&&!!$('gitAmend').checked,push=!!$('gitThenPush').checked;
+  if(!title)return gitFail('请填写标题。');
+  if(!amend&&!p.staged.length)return gitFail('没有已暂存的文件。');
+  if(!p.identity.usable)return gitFail(p.help);
+  if(amend&&p.last.pushed&&!confirm('上一次提交已经推送到远端。\n\n修改它会改写历史，之后只能强制推送，并影响其他已拉取该提交的人。\n\n确定修改？'))return;
+  button.disabled=true;
+  try{
+    await request(s,'gitCommit',{message:title+(body?'\n\n'+body:''),stagedVersion:p.stagedVersion,amend,...(amend&&p.last.pushed?{allowPushed:true}:{})});
+    v.commit='';
+    if(form===target&&dialog.open)dialog.close();
+    notify(amend?'已修改上一次提交':'已提交至本地仓库');
+  }catch(error){
+    button.disabled=false;
+    gitFail(message(error));
+    if(/已变化/.test(message(error))&&form===target){
+      // The staged set moved under the dialog: show the new one and let the user confirm again.
+      target.pre=await request(s,'gitPreflight',{action:'commit'});
+      if(form===target&&dialog.open){
+        $('gitStagedList').innerHTML=target.pre.staged.map(esc).join('<br>')||'没有已暂存的文件。';
+        gitFail('暂存区或 HEAD 刚刚发生了变化，上方已更新为最新的暂存文件。请核对后再次点击提交。');
+      }
+    }
+    return gitAfter(s);
+  }
+  gitAfter(s);
+  if(push)return gitPush(s);
+}
+
+// ---- Sync ------------------------------------------------------------------------
+function gitSyncHtml(g){
+  const d=g.data,h=d.head,who=d.identity,last=g.sync.last;
+  return `<div class="grow scroll gitSync" id="gitScroll">
+    <div class="groupLabel">当前分支</div>
+    <div class="facts">${gitFact('分支',esc(gitWhere(h)),h.detached?'gitWarn':'')}${gitFact('上游',h.upstream?esc(h.upstream)+(h.gone?'（已删除）':''):'未设置')}
+    ${h.upstream&&!h.gone?gitFact('领先 / 落后',(h.ahead||0)+' / '+(h.behind||0)):''}${gitFact('未提交的修改',h.dirty+' 项')}</div>
+    <div class="row wrap">${btn('gitFetch','获取','fetch','linebtn')}${btn('gitPull','拉取','pull','linebtn')}${btn('gitPush','推送','push','linebtn')}${btn('gitCommitDlg','提交…','check','linebtn')}</div>
+    <label class="gitCheck row"><input type="checkbox" id="gitPrune">获取时清理远端已删除的分支（--prune）</label>
+    <p class="tiny dim">拉取默认只做快进（--ff-only）；无法快进时会让你选择变基或合并。${btn('gitForce','强制推送…','','gitLink red')}</p>
+    <div class="groupLabel">远端 · ${d.remotes.length}</div>
+    ${d.remotes.map(r=>`<div class="gitRemote"><strong>${esc(r.name)}</strong><div class="tiny dim selectable">${esc(r.fetch)}${r.push&&r.push!==r.fetch?'<br>推送：'+esc(r.push):''}</div></div>`).join('')||smallNotice('没有配置远端。请在终端运行 git remote add origin <地址>。')}
+    <div class="groupLabel">提交身份</div>
+    <div class="tiny selectable gitRemote ${who.usable?'':'red'}">${who.usable?esc(who.name)+' &lt;'+esc(who.email)+'&gt;'+(who.configured?'':'<br><span class="gitWarn">尚未配置 user.name / user.email，这是 Git 根据系统账户推断的身份。</span>'):'尚未配置。请在终端运行 git config --global user.name 与 user.email。'}</div>
+    ${last?`<div class="groupLabel">最近一次${esc(last.label)} · ${last.ok?'成功':'未完成'}</div><div class="tiny gitRemote ${last.ok?'':'red'} selectable">${esc(last.message)}</div>${last.output?`<pre class="gitOut selectable">${esc(last.output)}</pre>`:''}`:''}
+    <p class="tiny dim gitRemote">网络操作使用你系统里的 Git 配置（凭证助手、SSH agent）。AgentTerm 不保存、不读取也不传递凭证，需要输入密码时会失败并提示改在终端完成一次认证。Git 钩子（pre-commit、pre-push 等）按默认方式运行。</p></div>`;
+}
+function gitWire(s){
+  const v=workspace(s),g=gitState(v),L=g.log;
+  if(g.view==='branches'){
+    $('gitFilter').value=g.filter;
+    $('gitFilter').oninput=()=>{g.filter=$('gitFilter').value;$('gitList').innerHTML=gitBranchRows(g)};
+  }else if(g.view==='history'&&!g.detail){
+    const reload=()=>{L.scope=$('gitScope').value||'head';L.by=$('gitBy').value||'message';L.query=$('gitQuery').value;gitLogLoad(s,true)};
+    $('gitScope').value=L.scope;$('gitBy').value=L.by;$('gitQuery').value=L.query;
+    $('gitScope').onchange=$('gitBy').onchange=$('gitQuery').onchange=reload;
+    $('gitScroll').onscroll=()=>{
+      const box=$('gitScroll');
+      if(L.more&&!L.token&&box.scrollTop+box.clientHeight>box.scrollHeight-400)gitLogLoad(s);
+    };
+  }else if(g.view==='sync'){
+    $('gitPrune').checked=g.sync.prune;
+    $('gitPrune').onchange=()=>{g.sync.prune=!!$('gitPrune').checked};
+  }
+}
+// After anything that may have moved refs, the index or files.
+function gitAfter(s,files){
+  const v=workspace(s),g=gitState(v);
+  if(!v)return;
+  if(files){v.tree=new Map();v.loading=new Set()}
+  Object.assign(g.log,{commits:[],rows:[],lanes:[],more:false,error:'',token:null});
+  gitPulse(s,true);
+  refreshGit(s,true);
+  if(gitShown(s,v))gitLoad(s);else g.data=null;
+}
+// Fetch, pull and push run outside the disk queue in the main process. The
+// panel shows what is running, polls its last progress line and can cancel it.
+async function gitNet(s,op,args,label){
+  const v=workspace(s),g=gitState(v);
+  if(g.sync.running){notify('正在'+g.sync.running.label+'，请等待完成或先取消');return null}
+  const run=g.sync.running={label,since:Date.now(),line:''};
+  const paint=()=>{if(gitShown(s,v)&&$('gitRun')?.isConnected)$('gitRun').innerHTML=gitRunHtml(run)};
+  const timer=setInterval(()=>request(s,'gitProgress').then(p=>{if(p&&g.sync.running===run){run.line=p.line;paint()}},()=>{}),700);
+  status();gitRender(s);
+  let result;
+  try{result=await request(s,op,args)||{ok:false,reason:'error',message:'没有返回结果',output:''}}
+  catch(error){result={ok:false,reason:'error',message:message(error),output:''}}
+  clearInterval(timer);
+  g.sync.running=null;
+  g.sync.last={...result,label};
+  if(result.head)v.gsum=result.head;
+  notify(result.ok?result.message:label+'未完成：'+result.message);
+  gitAfter(s,op==='gitPull');
+  if(result.reason==='stopped')gitStopped(s,result);
+  return result;
+}
+async function gitPull(s,mode='ff'){
+  const result=await gitNet(s,'gitPull',{mode},{ff:'拉取',rebase:'拉取并变基',merge:'拉取并合并'}[mode]||'拉取');
+  if(result?.reason!=='diverged')return;
+  form={git:'pull'};
+  show('无法快进',`<p>${esc(result.message)}</p>
+    <p class="tiny dim">变基：把本地的提交改写到远端提交之后，历史保持线性。已经推送过的本地提交不建议变基。<br>合并：生成一个合并提交，不改写已有提交。<br>两种方式都可能产生冲突；冲突时仓库会停在中间状态，可以解决后继续，或中止回到拉取之前。</p>
+    <div class="row footer">${btn('dismiss','取消，稍后在终端处理')}${btn('gitPull:rebase','变基（rebase）','','linebtn')}${btn('gitPull:merge','合并（merge）','','linebtn')}</div>`);
+}
+async function gitPush(s,branch){
+  const plan=await request(s,'gitPreflight',{action:'push',...(branch?{branch}:{})});
+  if(!plan.setUpstream)return gitNet(s,'gitPush',{branch:plan.branch},'推送');
+  form={git:'push',plan};
+  show('推送并设置上游',`<p class="tiny dim">分支「${esc(plan.branch)}」${plan.upstream?'目前的上游是 '+esc(plan.upstream):'还没有上游'}。确认后会推送到下面的远端分支，并把它设为上游，之后可以直接拉取和推送。</p>
+    <h4>远端</h4><select id="gitRemote" aria-label="远端">${plan.remotes.map(name=>`<option value="${esc(name)}" ${name===plan.remote?'selected':''}>${esc(name)}</option>`).join('')}</select>
+    <h4>远端分支名</h4><input class="field" id="gitTo" aria-label="远端分支名" maxlength="200" autocomplete="off" spellcheck="false">
+    <p id="gitError" class="red tiny selectable"></p>${footer('gitPushGo','推送并设置上游')}`);
+  $('gitRemote').value=plan.remote;$('gitTo').value=plan.to;
+}
+async function gitPushGo(s){
+  const {plan}=form,remote=$('gitRemote').value,to=$('gitTo').value.trim();
+  if(!remote||!to)return gitFail('请选择远端并填写分支名。');
+  dialog.close();
+  return gitNet(s,'gitPush',{branch:plan.branch,remote,to,setUpstream:true},'推送');
+}
+async function gitForce(s){
+  const plan=await request(s,'gitPreflight',{action:'push'});
+  if(!plan.tracking)return notify('远端还没有分支 '+plan.remote+'/'+plan.to+'，直接推送即可，不需要强制。');
+  if(!plan.behind)return notify('远端没有本地缺少的提交，直接推送即可，不需要强制。');
+  const name=plan.remote+'/'+plan.to;
+  form={git:'force',plan};
+  show('强制推送',`<p class="red">强制推送会用本地的「${esc(plan.branch)}」覆盖远端的 ${esc(name)}。远端上不在本地历史里的提交会从这个分支消失，其他人基于它们的工作会受到影响，而且无法从这里撤销。</p>
+    <div class="facts">${gitFact('远端分支',esc(name))}${gitFact('远端的已知位置',esc(gitShort(plan.tracking)))}
+    ${gitFact('将从远端分支消失的提交',plan.behind+' 个','red')}${gitFact('将推送的本地提交',plan.ahead+' 个')}</div>
+    <p class="tiny dim">只使用 --force-with-lease，并固定在上面的已知位置：如果远端在你上次获取之后又有新的提交，Git 会拒绝这次推送。建议先「获取」，在历史中核对将被覆盖的提交。</p>
+    ${plan.protected?`<label class="gitCheck row red"><input type="checkbox" id="gitProtected">${esc(name)} 是默认分支，我确认要改写它的历史</label>`:''}
+    <h4>输入 ${esc(name)} 以确认</h4><input class="field" id="gitConfirm" aria-label="确认" autocomplete="off" spellcheck="false">
+    <p id="gitError" class="red tiny selectable"></p>
+    <div class="row footer">${btn('dismiss','取消','','primary')}${btn('gitForceGo','强制推送','','danger')}</div>`);
+}
+async function gitForceGo(s){
+  const {plan}=form,name=plan.remote+'/'+plan.to,typed=$('gitConfirm').value.trim();
+  if(typed!==name)return gitFail('输入的名称不一致。');
+  if(plan.protected&&!$('gitProtected').checked)return gitFail('请勾选对默认分支的确认。');
+  dialog.close();
+  return gitNet(s,'gitPush',{branch:plan.branch,remote:plan.remote,to:plan.to,force:true,confirm:typed,expect:plan.tracking,
+    ...(plan.protected?{confirmProtected:true}:{}),...(plan.setUpstream?{setUpstream:true}:{})},'强制推送');
+}
+function gitShow(s,view){
+  const v=workspace(s),g=gitState(v);
+  g.view=view;
+  if(view!=='history')g.detail=null;
+  if(v.tab!=='git'||!layout.inspector||pair)return changeTab('git');
+  gitRender(s);
+  if(view==='history'&&g.data&&!g.detail&&!g.log.commits.length&&!g.log.token)gitLogLoad(s,true);
+}
+async function gitDispatch(key,arg,s,v){
+  if(!key.startsWith('git'))return;
+  if(!s)return notify('请先选择会话');
+  const g=gitState(v),it=form?.git,i=Number(arg);
+  switch(key){
+    case 'git':return changeTab('git');
+    case 'gitBranches':return gitShow(s,'branches');
+    case 'gitHistory':return gitShow(s,'history');
+    case 'gitSync':return gitShow(s,'sync');
+    case 'gitView':return gitShow(s,['branches','history','sync'].includes(arg)?arg:'branches');
+    case 'gitRefresh':g.log.commits=[];g.log.rows=[];g.log.error='';gitPulse(s,true);return gitLoad(s);
+    case 'gitFold':g.fold[arg]=!g.fold[arg];return gitRender(s);
+    case 'gitRef':return gitRefMenu(s,i);
+    case 'gitNewBranch':return gitNewBranch(s,arg==='ref'?it:null);
+    case 'gitCreate':return gitCreate(s);
+    case 'gitSwitch':return it&&gitSwitch(s,{kind:'branch',name:it.name});
+    case 'gitTrack':return it&&gitSwitch(s,{kind:'remote',name:it.name});
+    case 'gitDetach':
+      if(!it||!confirm('检出提交 '+gitShort(it.oid)+'？\n\n这会进入「分离头指针」状态：HEAD 不在任何分支上，之后的新提交不属于任何分支，切换走之后只能通过 reflog 找回。\n如果想在这里继续开发，请改用「从此提交新建分支」。'))return;
+      return gitSwitch(s,{kind:'oid',name:it.oid},{detach:true});
+    case 'gitRename':{
+      if(!it)return;
+      const to=(await ask('将分支「'+it.name+'」重命名为',it.name))?.trim();
+      if(!to||to===it.name)return;
+      await request(s,'gitBranchRename',{name:it.name,to}).finally(()=>gitAfter(s));
+      return notify('已重命名为 '+to+(it.upstream?'。远端分支 '+it.upstream+' 不会随之改名':''));
+    }
+    case 'gitDelete':return it&&gitDelete(s,it);
+    case 'gitForceDelete':return gitForceDelete(s);
+    case 'gitSetUp':return it&&gitSetUp(s,it);
+    case 'gitUpApply':return gitUpApply(s);
+    case 'gitPushRef':return it&&gitPush(s,it.name);
+    case 'gitCopyName':return it&&gitCopy(it.name,it.name);
+    case 'gitHist':
+      if(!it)return;
+      g.log.scope={branch:'b:',remote:'r:',tag:'t:'}[it.kind]+it.name;g.log.query='';g.detail=null;g.log.commits=[];
+      return gitShow(s,'history');
+    case 'gitMore':return gitLogLoad(s);
+    case 'gitOpen':return g.log.commits[i]&&gitOpen(s,g.log.commits[i]);
+    case 'gitParent':return g.detail?.info?.parents[i]&&gitOpen(s,{oid:g.detail.info.parents[i]});
+    case 'gitBack':g.detail=null;gitRender(s);if(!g.log.commits.length&&!g.log.token)gitLogLoad(s,true);return;
+    case 'gitFile':return gitFileDiff(s,i);
+    case 'gitCopy':{const oid=it?.oid||g.detail?.oid;return oid&&gitCopy(oid,gitShort(oid))}
+    case 'gitActs':return gitActs(s);
+    case 'gitRevert':case 'gitPick':return it?.oid&&gitSequence(s,key==='gitPick'?'gitCherryPick':'gitRevert');
+    case 'gitResetOpen':return it?.oid&&gitResetOpen(s);
+    case 'gitResetMode':return form.plan&&gitResetOpen(s,['soft','mixed','hard'].includes(arg)?arg:'mixed',form.plan);
+    case 'gitResetGo':return form.plan&&gitResetGo(s);
+    case 'gitAbort':return gitAbort(s);
+    case 'gitCommitDlg':return gitCommitDialog(s);
+    case 'gitCommitGo':return form.pre&&gitCommitGo(s);
+    case 'gitFetch':return gitNet(s,'gitFetch',{prune:g.sync.prune},'获取');
+    case 'gitPull':return gitPull(s,['rebase','merge'].includes(arg)?arg:'ff');
+    case 'gitPush':return gitPush(s);
+    case 'gitPushGo':return form.plan&&gitPushGo(s);
+    case 'gitForce':return gitForce(s);
+    case 'gitForceGo':return form.plan&&gitForceGo(s);
+    case 'gitCancel':return request(s,'gitCancel').then(found=>{if(!found)notify('没有正在进行的同步')});
+  }
+}
+window.addEventListener('focus',()=>{
+  const s=active(),v=workspace(s);
+  if(!document.hidden&&s&&v?.tab==='git'&&layout.inspector&&!dialog.open&&!v.g?.sync.running&&!v.g?.detail)gitLoad(s);
+});
+// ==== end of Git panel ============================================================
 async function init(){
   const saved=await api('load');
   if(Array.isArray(saved.projects))projects=saved.projects.filter(p=>typeof p==='string'&&p.startsWith('/'));
   if(Array.isArray(saved.sessions))sessions=saved.sessions.filter(s=>s&&typeof s.title==='string'&&agents.includes(s.agent)&&
     /^[a-f0-9-]{36}$/i.test(s.id)&&projects.includes(s.base)&&typeof s.project==='string'&&s.project.startsWith('/'));
   if(Array.isArray(saved.folded))folded=new Set(saved.folded);
+  // Management fields are absent in data saved by earlier versions.
+  const stamp=value=>Number.isSafeInteger(value)&&value>0?value:0;
+  for(const s of sessions)Object.assign(s,{pinned:s.pinned===true,archived:s.archived===true,created:stamp(s.created),used:stamp(s.used)});
+  if(saved.names&&typeof saved.names==='object')
+    names=new Map(Object.entries(saved.names).filter(([p,name])=>projects.includes(p)&&typeof name==='string'&&name.trim()).map(([p,name])=>[p,name.trim().slice(0,60)]));
+  if(Array.isArray(saved.pins))pins=new Set(saved.pins.filter(p=>projects.includes(p)));
+  layout.sort=Object.hasOwn(sortNames,saved.layout?.sort||'')?saved.layout.sort:'manual';
   if(saved.layout){
     for(const key of ['left','right'])if(Number.isFinite(saved.layout[key]))layout[key]=saved.layout[key];
     for(const key of ['sidebar','inspector'])if(typeof saved.layout[key]==='boolean')layout[key]=saved.layout[key];

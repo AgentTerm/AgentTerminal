@@ -149,6 +149,6 @@ async function launch(saved = {}) {
   const restored=await launch(state);
   assert.deepEqual(restored.calls,['load'],'launch must not auto-start saved commands');
   await restored.dispatch('close:'+state.sessions[0].id);
-  assert.deepEqual(restored.calls,['load','terminate','store']);
+  assert.deepEqual(restored.calls,['load','treeStatus','terminate','store']);
   console.log('Web state tests passed (mock DOM/IPC, no graphical rendering)');
 })().catch(error=>{console.error(error);process.exitCode=1});

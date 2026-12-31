@@ -28,6 +28,66 @@ async function run(win,store,sessions) {
   assert.equal(data.text,'中文');
   await assert.rejects(web.executeJavaScript("window.desktop.invoke('authorize',{})"));
   console.log('PASS renderer, preload isolation, UTF-8 file IPC');
+  {
+    // Worktree and hunk operations through the real preload allowlist and IPC dispatch.
+    const {execFileSync}=require('node:child_process');
+    const repo=path.join(project,'smoke-repo');
+    fs.mkdirSync(repo);
+    const git=(...args)=>execFileSync('git',['-c','user.name=Smoke','-c','user.email=smoke@example.invalid',...args],{cwd:repo});
+    git('init','-q');fs.writeFileSync(path.join(repo,'a.txt'),'one\n');git('add','a.txt');git('commit','-qm','base');
+    const base=store.authorize(repo);
+    const invoke=(op,args)=>web.executeJavaScript('window.desktop.invoke('+JSON.stringify(op)+','+JSON.stringify({project:base,...args})+')');
+    const tree=await invoke('worktree',{});
+    assert.equal(path.dirname(tree),fs.realpathSync(path.join(project,'Worktrees')));
+    fs.writeFileSync(path.join(tree,'draft.txt'),'keep me');
+    assert.equal((await invoke('treeStatus',{tree})).dirty,1);
+    await assert.rejects(invoke('treeRemove',{tree}),/未提交/);
+    await assert.rejects(invoke('treeRemove',{tree:base}),/拒绝/);
+    fs.rmSync(path.join(tree,'draft.txt'));
+    assert.equal((await invoke('trees',{})).trees[0].removable,true);
+    assert.equal(await invoke('treeRemove',{tree}),true);
+    assert.equal(fs.existsSync(tree),false);
+    fs.writeFileSync(path.join(repo,'a.txt'),'two\n');
+    const diff=await invoke('diff',{path:'a.txt',detail:true});
+    await assert.rejects(invoke('hunk',{path:'a.txt',staged:false,hunk:0,version:'stale'}),/差异已变化/);
+    assert.equal(await invoke('hunk',{path:'a.txt',staged:false,hunk:0,version:diff.version}),true);
+    assert.equal(git('diff','--cached','--name-only').toString().trim(),'a.txt');
+    console.log('PASS worktree status, guarded removal and hunk staging over IPC');
+
+    // Checkpoints through the same allowlist: ownership, restore, discard and cleanup.
+    const sid=randomUUID(), text=file=>fs.readFileSync(path.join(repo,file),'utf8');
+    const earlier=store.load();
+    const keep=state=>web.executeJavaScript("window.desktop.invoke('store',"+JSON.stringify({state})+")");
+    const saved=sessions=>keep({projects:[base],folded:[],layout:{},sessions});
+    const refs=()=>git('for-each-ref','--format=%(contents:subject)','refs/agentterm/checkpoints/').toString().trim();
+    await assert.rejects(invoke('checkpoint',{session:sid}),/会话不属于此目录/);
+    await saved([{id:sid,base,project:base,agent:'shell',title:'检查点'}]);
+    fs.writeFileSync(path.join(repo,'a.txt'),'three\n');
+    fs.writeFileSync(path.join(repo,'n.txt'),'new\n');
+    const head=git('rev-parse','HEAD').toString();
+    assert.equal((await invoke('checkpoint',{session:sid,reason:'restore'})).seq,1);
+    assert.equal(refs(),'AgentTerm checkpoint [manual]','the window cannot choose the reason');
+    await assert.rejects(invoke('checkpoint',{session:'../../heads/main'}),/会话标识无效/);
+    await assert.rejects(invoke('checkpointRestore',{session:randomUUID(),seq:1,version:'x'}),/会话不属于此目录/);
+    fs.writeFileSync(path.join(repo,'a.txt'),'four\n');
+    fs.rmSync(path.join(repo,'n.txt'));
+    assert.deepEqual((await invoke('checkpointFiles',{session:sid})).files,[{path:'a.txt',kind:'M'},{path:'n.txt',kind:'D'}]);
+    assert.match((await invoke('checkpointDiff',{session:sid,path:'a.txt'})).text,/-three\n\+four/);
+    const plan=await invoke('checkpointPlan',{session:sid,seq:1});
+    assert.equal((await invoke('checkpointRestore',{session:sid,seq:1,version:plan.version})).undo,2);
+    assert.deepEqual([text('a.txt'),text('n.txt')],['three\n','new\n']);
+    const unstaged=await invoke('diff',{path:'a.txt',detail:true});
+    await assert.rejects(invoke('discard',{path:'a.txt',hunk:0,version:'stale',session:sid}),/差异已变化/);
+    assert.deepEqual(await invoke('discard',{path:'a.txt',hunk:0,version:unstaged.version,session:sid}),{checkpoint:3});
+    assert.equal(text('a.txt'),'two\n');
+    assert.equal((await invoke('checkpoints',{session:sid})).list.length,3);
+    assert.equal(git('rev-parse','HEAD').toString(),head);
+    assert.equal(git('diff','--cached','--name-only').toString().trim(),'a.txt','the index is as the user left it');
+    await saved([]);
+    await waitFor(()=>refs()==='','checkpoint refs removed with the session');
+    await keep({projects:earlier.projects || [],folded:earlier.folded || [],layout:earlier.layout || {},sessions:earlier.sessions});
+    console.log('PASS checkpoints, restore and hunk discard over IPC; refs cleared with the session');
+  }
   let token=randomUUID(), ready=false, output='', error;
   const receive=(incoming,event)=>{
     if (incoming!==token) return;
@@ -60,5 +120,8 @@ async function run(win,store,sessions) {
   } finally {
     await sessions.call('terminate',{id});
   }
+  await require('./electron-terminal.cjs').run(win,store,sessions,project);
+  await require('./electron-blocks.cjs').run(win,store,sessions,project);
+  await require('./electron-editor.cjs').run(win,store,sessions);
 }
 module.exports={run};

@@ -27,3 +27,9 @@ DerivedData/
 # Local planning notes and non-functional design mockup
 /方案.md
 /AgentTerm.html
+
+# Agent worktrees and local tool state
+.claude/
+
+# zsh may write its completion cache next to the shell integration shims
+electron/shell/zsh/.zcompdump*
