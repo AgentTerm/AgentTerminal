@@ -15,7 +15,10 @@ const {reveal} = require('./reveal.cjs');
 const {GitService} = require('./git.cjs');
 
 const mac = process.platform==='darwin';
-const smoke = !app.isPackaged && process.argv.includes('--smoke-test');
+// Website screenshots (npm run shots) use the same isolated profile, silent alerts and recorded reveals as the smoke test.
+const shotsArg = process.argv.find(arg=>arg.startsWith('--site-shots='));
+const shots = !app.isPackaged && shotsArg ? path.resolve(shotsArg.slice(13)) : '';
+const smoke = !app.isPackaged && (process.argv.includes('--smoke-test') || !!shots);
 const index = path.resolve(__dirname,'../ui-dist/index.html');
 const home = smoke ? fs.mkdtempSync(path.join(os.tmpdir(),'agentterm-ci-')) :
   path.join(app.getPath('appData'),'AgentTerm Electron');
@@ -195,7 +198,10 @@ async function launch() {
   });
   await win.loadFile(index);
   win.show();
-  if (smoke) {
+  if (shots) {
+    await require('../Tests/site-shots.cjs').run(win,store,sessions,shots);
+    app.quit();
+  } else if (smoke) {
     const {run}=require('../Tests/electron-smoke.cjs');
     await run(win,store,sessions);
     await require('../Tests/status-smoke.cjs').run(win,store,sessions);

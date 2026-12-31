@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentTerm — The terminal workbench for coding agents</title>
+<meta name="description" content="AgentTerm is an open-source terminal workbench for coding agents. Run Claude Code, Codex, Grok Build, Gemini CLI and a plain shell side by side, keep sessions running after you quit, and review, stage and commit in the same window.">
+<meta name="theme-color" content="#121317">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://yinghuiwang.github.io/AgentTerminal/">
+<link rel="alternate" hreflang="en" href="https://yinghuiwang.github.io/AgentTerminal/">
+<link rel="alternate" hreflang="zh-Hans" href="https://yinghuiwang.github.io/AgentTerminal/zh/">
+<link rel="alternate" hreflang="x-default" href="https://yinghuiwang.github.io/AgentTerminal/">
+<link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AgentTerm">
+<meta property="og:title" content="AgentTerm — The terminal workbench for coding agents">
+<meta property="og:description" content="Run Claude Code, Codex, Grok Build, Gemini CLI and a plain shell side by side. Sessions keep running after you quit. Open source, runs locally, no account.">
+<meta property="og:url" content="https://yinghuiwang.github.io/AgentTerminal/">
+<meta property="og:image" content="https://yinghuiwang.github.io/AgentTerminal/assets/brand/social-card.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="AgentTerm — The terminal workbench for coding agents">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AgentTerm — The terminal workbench for coding agents">
+<meta name="twitter:description" content="Run your coding agents side by side. Sessions keep running after you quit. Open source, runs locally, no account.">
+<meta name="twitter:image" content="https://yinghuiwang.github.io/AgentTerminal/assets/brand/social-card.png">
+<link rel="preload" href="assets/fonts/space-grotesk-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="AgentTerm home"><img src="assets/brand/logo-horizontal.svg" width="123" height="28" alt="AgentTerm"></a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#principles">Principles</a>
+      <a href="#start">Get started</a>
+      <a href="#status">Status</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="header-actions">
+      <a class="lang" href="zh/index.html" hreflang="zh-Hans" lang="zh-Hans">简体中文</a>
+      <a class="btn btn--ghost btn--small" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">GitHub<span class="visually-hidden"> repository</span></a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap">
+    <div class="hero-split">
+      <div class="hero-main">
+        <p class="eyebrow">0.2 preview · Open source · Apache-2.0</p>
+        <h1 id="hero-title">The terminal workbench for <span>coding agents.</span></h1>
+      </div>
+      <div class="hero-side">
+        <p class="lede">Run Claude Code, Codex, Grok Build, Gemini CLI and a plain shell side by side in one window. Sessions keep running after you quit. When the work is done, review, stage and commit it right there.</p>
+        <div class="hero-cta">
+          <a class="btn btn--primary" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">View on GitHub
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+          <a class="btn btn--ghost" href="#start">Get started</a>
+        </div>
+        <p class="hero-facts">Runs locally. No account. Built from source on macOS.</p>
+      </div>
+    </div>
+    <div class="stage">
+      <a class="shot" href="assets/shots/hero.png" data-zoom>
+        <img src="assets/shots/hero-1600.png" width="1600" height="1000" fetchpriority="high" decoding="async" alt="The AgentTerm window: projects and sessions in the sidebar, a coding agent and a shell in two panes side by side, and the review panel on the right.">
+      </a>
+    </div>
+  </div>
+
+  <div class="agents">
+    <div class="wrap">
+      <p class="agents-label" id="agents-label">Launches the CLIs already installed and signed in on your machine.</p>
+      <ul class="agents-list" aria-labelledby="agents-label">
+        <li><div class="agent"><b>Claude Code</b><span>claude</span></div></li>
+        <li><div class="agent"><b>Codex</b><span>codex</span></div></li>
+        <li><div class="agent"><b>Grok Build</b><span>grok</span></div></li>
+        <li><div class="agent"><b>Gemini CLI</b><span>gemini</span></div></li>
+        <li><div class="agent"><b>Shell</b><span>/bin/zsh</span></div></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="features" aria-labelledby="features-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">Features</p>
+      <h2 id="features-title">Run your coding agents side by side.</h2>
+      <p>Three things set AgentTerm apart: several agents run next to each other, sessions outlive the window, and review and Git happen in the same place.</p>
+    </div>
+
+    <div class="features">
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">01</p>
+          <h3>Agents and shells, next to each other</h3>
+          <p>Keep a coding agent open in one pane and run tests in another. Panes share the project's files and keep separate shell environments.</p>
+          <ul class="points">
+            <li><kbd>⌘D</kbd> enters or leaves split view. <kbd>⌘K</kbd> searches sessions and commands.</li>
+            <li>Any pane can hold Claude Code, Codex, Grok Build, Gemini CLI or a plain shell.</li>
+            <li>The comment button on a diff line fills the file path, line number and your question into the agent's prompt. You review it and press Return.</li>
+          </ul>
+        </div>
+        <div class="diagram">
+          <svg viewBox="0 0 800 500" role="img" aria-label="Diagram: one window split into three panes, labelled claude, codex and zsh.">
+            <g fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5">
+              <rect x="48" y="48" width="424" height="404" rx="12"/><rect x="488" y="48" width="264" height="194" rx="12"/><rect x="488" y="258" width="264" height="194" rx="12"/>
+            </g>
+            <g font-family="JetBrains Mono, SF Mono, Menlo, monospace" font-size="14" fill="#989ca9">
+              <text x="72" y="84">claude</text><text x="512" y="84">codex</text><text x="512" y="294">zsh</text>
+            </g>
+            <g fill="rgba(255,255,255,0.07)">
+              <rect x="72" y="112" width="250" height="10" rx="5"/><rect x="72" y="138" width="330" height="10" rx="5"/><rect x="72" y="164" width="190" height="10" rx="5"/><rect x="72" y="216" width="300" height="10" rx="5"/><rect x="72" y="242" width="220" height="10" rx="5"/><rect x="72" y="268" width="340" height="10" rx="5"/><rect x="72" y="294" width="150" height="10" rx="5"/>
+              <rect x="512" y="112" width="170" height="10" rx="5"/><rect x="512" y="138" width="210" height="10" rx="5"/><rect x="512" y="164" width="120" height="10" rx="5"/><rect x="512" y="190" width="180" height="10" rx="5"/>
+              <rect x="512" y="322" width="190" height="10" rx="5"/><rect x="512" y="348" width="130" height="10" rx="5"/>
+            </g>
+            <g fill="none" stroke="#68dfbe" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M74 384l18 18-18 18"/><path d="M542 418h28"/>
+            </g>
+            <rect x="110" y="397" width="200" height="10" rx="5" fill="rgba(255,255,255,0.12)"/>
+          </svg>
+        </div>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">02</p>
+          <h3>Quit the app. The sessions keep running.</h3>
+          <p>Closing a window or quitting AgentTerm leaves live sessions running. Reopen it, select the session, and you are back in the same process.</p>
+          <ul class="points">
+            <li>Reconnecting restores the current screen, terminal modes and up to 5,000 lines of scrollback.</li>
+            <li>Each session has its own helper process. A reboot ends it; selecting an ended session starts a new process.</li>
+            <li>Right-click a session to rename, pin, duplicate, archive, open it in a split, or stop the process and keep the session.</li>
+          </ul>
+        </div>
+        <a class="shot" href="assets/shots/session-menu.png" data-zoom>
+          <img src="assets/shots/session-menu-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="The session context menu in the sidebar, with rename, pin, duplicate, open in split, stop, archive and remove.">
+        </a>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">03</p>
+          <h3>See which session is waiting for you</h3>
+          <p>Sessions that need you carry a text badge in the sidebar. The toolbar counts them and opens a list sorted by how long each has waited.</p>
+          <ul class="badges" aria-label="Badges for sessions that need you">
+            <li class="badge badge--amber"><i aria-hidden="true"></i><span lang="zh-Hans">待审批</span> <small>approval</small></li>
+            <li class="badge badge--blue"><i aria-hidden="true"></i><span lang="zh-Hans">未读</span> <small>unread</small></li>
+            <li class="badge badge--ring"><i aria-hidden="true"></i><span lang="zh-Hans">有通知</span> <small>notification</small></li>
+            <li class="badge badge--red"><i aria-hidden="true"></i><span lang="zh-Hans">异常</span> <small>failed</small></li>
+          </ul>
+          <ul class="points">
+            <li>A system notification appears when a session you aren't looking at needs you.</li>
+            <li>Claude Code reports approvals, running turns and finished turns. Codex, Grok Build and Gemini CLI report terminal notifications.</li>
+            <li>Approving or denying still happens in the CLI's own prompt.</li>
+          </ul>
+        </div>
+        <a class="shot" href="assets/shots/states.png" data-zoom>
+          <img src="assets/shots/states-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="The sidebar with state badges on several sessions, and the toolbar list of sessions that need attention.">
+        </a>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">04</p>
+          <h3>An editor that tells a parameter from a property</h3>
+          <p>The editor is Monaco, bundled for offline use. Open UTF-8 text files up to 2 MiB in tabs. When another program changes a file you have a draft of, a bar lets you compare, keep the draft or reload.</p>
+          <ul class="points">
+            <li><b>Syntax highlighting</b> for about 80 languages, chosen by extension or file name.</li>
+            <li><b>Semantic highlighting</b> for TypeScript and JavaScript: parameters, locals, classes, interfaces, enums, properties and methods.</li>
+            <li><b>Language-server highlighting</b> for C, C++, Objective-C, Swift, Go, Rust and Python, using clangd, SourceKit-LSP, gopls, rust-analyzer or basedpyright already installed on your machine. Off by default; you turn it on per project.</li>
+            <li>Only highlighting is connected so far. Go to definition, hover and diagnostics are not.</li>
+          </ul>
+        </div>
+        <div class="media-stack">
+          <a class="shot" href="assets/shots/editor.png" data-zoom>
+            <img src="assets/shots/editor-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="A TypeScript file in the editor with semantic highlighting, next to a terminal pane.">
+          </a>
+          <a class="shot" href="assets/shots/language-server.png" data-zoom>
+            <img src="assets/shots/language-server-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="A source file highlighted by a local language server, with the per-project semantic highlighting switch in the editor toolbar.">
+          </a>
+        </div>
+      </article>
+
+      <article class="feature feature--wide reveal">
+        <div class="feature-text">
+          <div class="feature-intro">
+            <p class="feature-num">05</p>
+            <h3>Review, stage and commit where the work happened</h3>
+            <p>Press <kbd>⇧⌘G</kbd> to see what changed. Stage a whole file or a single hunk, check the full list, then commit. Committing does not push; pushing is its own step.</p>
+          </div>
+          <dl class="deflist">
+            <div><dt>Branches</dt><dd>Local branches, remote branches and tags. Create, switch, rename, delete and set upstream.</dd></div>
+            <div><dt>History</dt><dd>Commits with a graph, filtered by message, author or path. Branch from a commit, revert, cherry-pick or reset.</dd></div>
+            <div><dt>Commit</dt><dd>Multi-line messages, amend, and push after commit.</dd></div>
+            <div><dt>Sync</dt><dd>Fetch, pull and push with progress and cancel. Pull is fast-forward only by default.</dd></div>
+          </dl>
+        </div>
+        <div class="gallery">
+          <a class="shot" href="assets/shots/review.png" data-zoom>
+            <img src="assets/shots/review-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="The review panel showing a file's diff with per-hunk stage buttons and the list of changed files.">
+          </a>
+          <a class="shot" href="assets/shots/git-history.png" data-zoom>
+            <img src="assets/shots/git-history-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="The Git history view: a commit list with a branch graph and the selected commit's files.">
+          </a>
+          <a class="shot" href="assets/shots/git-branches.png" data-zoom>
+            <img src="assets/shots/git-branches-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="The Git branches view listing local branches, remote branches and tags.">
+          </a>
+        </div>
+        <p class="after">Deleting an unmerged branch, a hard reset and a force push each ask again. Force push only uses <code>--force-with-lease</code>.</p>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">06</p>
+          <h3>Go back to before the last turn</h3>
+          <p>AgentTerm saves a checkpoint each time an agent starts a turn, and you can create one yourself.</p>
+          <ul class="points">
+            <li>Switch the review scope to the changes since the last turn or since any checkpoint.</li>
+            <li>The checkpoint timeline restores files to a checkpoint. A new checkpoint is saved before every restore or discard.</li>
+            <li>Checkpoints live under <code>refs/agentterm/checkpoints/</code> and never touch HEAD, the index or the working tree.</li>
+          </ul>
+        </div>
+        <a class="shot" href="assets/shots/checkpoints.png" data-zoom>
+          <img src="assets/shots/checkpoints-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="The checkpoint timeline in the review panel, with a restore action on each checkpoint.">
+        </a>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">07</p>
+          <h3>Every command is a block</h3>
+          <p>In zsh and bash sessions, the output of each command is a block with a bar showing success, failure or running.</p>
+          <ul class="points">
+            <li>Hover for the exit code and duration.</li>
+            <li>Copy the command or its output, rerun it, or send it to an agent. Rerun and send only fill in the input. They never press Return.</li>
+            <li><kbd>⌘↑</kbd> and <kbd>⌘↓</kbd> jump to the previous and next block.</li>
+          </ul>
+        </div>
+        <a class="shot" href="assets/shots/blocks.png" data-zoom>
+          <img src="assets/shots/blocks-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="A shell session where each command's output is a block with a status bar and hover actions.">
+        </a>
+      </article>
+
+      <article class="feature reveal">
+        <div class="feature-text">
+          <p class="feature-num">08</p>
+          <h3>Give each agent its own worktree</h3>
+          <p>Choose <span lang="zh-Hans">「新 Worktree」</span> when you create a session in a repository with at least one commit. AgentTerm checks out the current HEAD in a separate directory, detached or on a branch you name.</p>
+          <ul class="points">
+            <li>When you remove the session, it lists uncommitted items and commits that no branch or tag refers to.</li>
+            <li>It offers to delete the worktree only when nothing would be lost, and never forces a removal.</li>
+            <li><span lang="zh-Hans">「管理工作树」</span> in the <kbd>⌘K</kbd> palette lists worktrees left by earlier sessions.</li>
+          </ul>
+        </div>
+        <div class="diagram">
+          <svg viewBox="0 0 800 500" role="img" aria-label="Diagram: two sessions, each checked out from HEAD into its own worktree directory.">
+            <g fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="2" stroke-linecap="round">
+              <path d="M72 250h196"/><path d="M268 250c70 0 60-110 150-110"/><path d="M268 250c70 0 60 110 150 110"/>
+            </g>
+            <g fill="#18191d" stroke="rgba(255,255,255,0.22)" stroke-width="2"><circle cx="96" cy="250" r="8"/><circle cx="168" cy="250" r="8"/></g>
+            <circle cx="268" cy="250" r="10" fill="#68dfbe"/>
+            <g fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5">
+              <rect x="418" y="66" width="318" height="148" rx="12"/><rect x="418" y="286" width="318" height="148" rx="12"/>
+            </g>
+            <g font-family="JetBrains Mono, SF Mono, Menlo, monospace" font-size="14" fill="#989ca9">
+              <text x="246" y="290">HEAD</text>
+              <text x="442" y="102">session 1 · worktree</text><text x="442" y="322">session 2 · worktree</text>
+              <text x="442" y="190">detached HEAD</text><text x="442" y="410">branch you name</text>
+            </g>
+            <g fill="rgba(255,255,255,0.07)">
+              <rect x="442" y="124" width="220" height="10" rx="5"/><rect x="442" y="148" width="150" height="10" rx="5"/>
+              <rect x="442" y="344" width="190" height="10" rx="5"/><rect x="442" y="368" width="240" height="10" rx="5"/>
+            </g>
+          </svg>
+        </div>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+<section class="section" id="principles" aria-labelledby="principles-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">Principles</p>
+      <h2 id="principles-title">A workbench, not a platform.</h2>
+      <p>AgentTerm stays out of the way of your tools, your accounts and your configuration.</p>
+    </div>
+    <div class="panes reveal">
+      <div class="pane">
+        <p class="tag">license</p>
+        <h3>Open source</h3>
+        <p>Apache-2.0. Read the code, build it yourself, change it.</p>
+      </div>
+      <div class="pane">
+        <p class="tag">local</p>
+        <h3>No account, no cloud</h3>
+        <p>Nothing to sign up for and no cloud collaboration. AgentTerm collects no data. Projects, sessions and layout live in a SQLite file on your machine.</p>
+      </div>
+      <div class="pane">
+        <p class="tag">cli</p>
+        <h3>Your CLIs, your accounts</h3>
+        <p>AgentTerm launches the executables you already installed and signed in to. Prompts, approvals, model choice, account and billing stay with each CLI.</p>
+      </div>
+      <div class="pane">
+        <p class="tag">config</p>
+        <h3>Your config stays as it is</h3>
+        <p>Agent hooks are passed on the command line for that session only. Shell integration loads through environment variables. <code>~/.claude</code> and your shell configuration are not edited.</p>
+      </div>
+    </div>
+    <div class="note reveal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21.5 20h-19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>
+      <p><b>It is not a sandbox.</b> Terminals, Git hooks and agent processes run with your macOS user permissions and may access the network. Open only projects you trust.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="start" aria-labelledby="start-title">
+  <div class="wrap">
+    <div class="start">
+      <div class="reveal">
+        <p class="kicker">Get started</p>
+        <h2 class="h2" id="start-title">Build it from source.</h2>
+        <ul class="reqs">
+          <li><span>Node.js</span><div>24 (22.12.0 or later), with npm</div></li>
+          <li><span>Git</span><div>Any recent version</div></li>
+          <li><span>macOS</span><div>Apple Silicon, with the Xcode command line tools in case a native module needs to compile</div></li>
+          <li><span>Agents</span><div>Optional. Install and sign in to each CLI separately. The shell works without one.</div></li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <div class="terminal">
+          <div class="terminal-bar"><span>zsh</span><button class="copy" type="button" data-copy="build-commands" data-done="Copied">Copy</button></div>
+<pre><code id="build-commands" data-text="git clone https://github.com/yinghuiwang/AgentTerminal.git
+cd AgentTerminal
+npm ci
+npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTerminal.git</span>
+<span class="l">cd AgentTerminal</span>
+<span class="l">npm ci</span>
+<span class="l">npm start</span></code></pre>
+        </div>
+        <p class="after"><code>npm ci</code> installs exactly what <code>package-lock.json</code> records. The Electron runtime, about 120 MB, downloads on the first <code>npm start</code>.</p>
+        <ol class="steps">
+          <li><div><b>Open a repository.</b> Choose <span lang="zh-Hans">「打开本地项目」</span> and select the root of a Git repository you trust.</div></li>
+          <li><div><b>Start a shell.</b> Choose <span lang="zh-Hans">「Shell」→「当前目录」→「启动会话」</span>.</div></li>
+          <li><div><b>Split the view.</b> Press <kbd>⌘D</kbd> and choose <span lang="zh-Hans">「新建并排 Shell」</span>. The <a href="https://github.com/yinghuiwang/AgentTerminal#try-it-in-five-minutes" rel="noopener">README</a> has the full five-minute walkthrough.</div></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="status" aria-labelledby="status-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">Status</p>
+      <h2 id="status-title">0.2 preview. Here is what has been checked and what hasn't.</h2>
+      <p>The workspace UI is currently in Simplified Chinese. The README lists the labels you'll see on screen.</p>
+    </div>
+    <div class="status reveal">
+      <div class="status-col">
+        <h3><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11"/></svg>Verified</h3>
+        <ul>
+          <li><b>macOS on Apple Silicon</b> is the initial test platform.</li>
+          <li><b>Shell sessions and reconnect</b>, covered by automated tests that start and reconnect to a real shell.</li>
+          <li><b>Language-server highlighting</b> with the local clangd, gopls and SourceKit-LSP.</li>
+          <li><b>Git sync</b> against local repositories.</li>
+        </ul>
+      </div>
+      <div class="status-col">
+        <h3><svg class="pending" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>Not yet</h3>
+        <ul>
+          <li><b>Windows and Linux</b> are unverified.</li>
+          <li><b>Assistant state and notifications</b> have been tested with a scripted stand-in, not yet with real agent sessions.</li>
+          <li><b>Git sync</b> has not been tested against real SSH or HTTPS remotes.</li>
+          <li><b>rust-analyzer and a Python language server</b> have not been tested.</li>
+          <li><b>In-app approval</b> of agent requests is still planned.</li>
+          <li><b>A signed, notarized package</b> is not provided. You build from source.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="faq" aria-labelledby="faq-title">
+  <div class="wrap">
+    <div class="faq">
+      <div class="reveal">
+        <p class="kicker">FAQ</p>
+        <h2 class="h2" id="faq-title">Questions before you clone.</h2>
+      </div>
+      <div class="faq-list reveal">
+        <details>
+          <summary>Does AgentTerm come with an agent, or need an account?</summary>
+          <p>No to both. AgentTerm launches the CLIs installed on your machine: <code>claude</code>, <code>codex</code>, <code>grok</code> and <code>gemini</code>. You install and sign in to each one separately, and its account, model and billing stay with it. You can use the shell without any agent and without signing in to anything.</p>
+        </details>
+        <details>
+          <summary>What happens to my sessions when I quit?</summary>
+          <p>They keep running. Each session has a helper process that mirrors the terminal screen in memory. When you reopen AgentTerm and select the session, you get the current screen, terminal modes and up to 5,000 lines of scrollback. Rebooting ends the process. To end a session yourself, right-click it and choose <span lang="zh-Hans">「停止并移除」</span>.</p>
+        </details>
+        <details>
+          <summary>Does it change my shell or agent configuration?</summary>
+          <p>No. Shell integration is loaded through environment variables, and you can turn it off by setting <code>AGENTTERM_SHELL_INTEGRATION=0</code> before launch. Agent hooks are passed on the command line for that session only. In your repository, AgentTerm writes private refs under <code>refs/agentterm/</code> for checkpoints and for backups taken before a hard reset. They are never pushed.</p>
+        </details>
+        <details>
+          <summary>Are commands sandboxed?</summary>
+          <p>No. Terminals, Git hooks and agent processes run with your macOS user permissions and may access the network. The folder picker limits what the workspace file interface can read and write. It does not restrict commands. Open only projects you trust.</p>
+        </details>
+        <details>
+          <summary>How does it handle Git credentials?</summary>
+          <p>It doesn't. AgentTerm does not store, read or pass Git credentials. It relies on your credential helper and SSH agent. When Git needs an interactive login, the operation fails and tells you to run the command once in a terminal.</p>
+        </details>
+        <details>
+          <summary>Is there a packaged app?</summary>
+          <p>Not yet. There is no signed and notarized package, so you build from source with the four commands above. The initial test platform is Apple Silicon macOS. Windows and Linux are unverified.</p>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="closing-title">
+  <div class="wrap">
+    <div class="closing reveal">
+      <div>
+        <h2 class="h2" id="closing-title">Every agent, one workbench.</h2>
+        <p>The source, issues and contribution guide are on GitHub.</p>
+      </div>
+      <a class="btn btn--primary" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">View on GitHub
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img src="assets/brand/logo-horizontal.svg" width="105" height="24" alt="AgentTerm" loading="lazy">
+        <span>The terminal workbench for coding agents.</span>
+      </div>
+      <ul class="footer-links">
+        <li><a href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">GitHub</a></li>
+        <li><a href="https://github.com/yinghuiwang/AgentTerminal/blob/main/LICENSE" rel="noopener">Apache-2.0 license</a></li>
+        <li><a href="https://github.com/yinghuiwang/AgentTerminal/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+        <li><a href="https://github.com/yinghuiwang/AgentTerminal/blob/main/NOTICE" rel="noopener">Third-party notices</a></li>
+        <li><a href="zh/index.html" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li>
+      </ul>
+    </div>
+    <p class="legal">Claude Code, Codex, Grok Build and Gemini CLI are trademarks of their respective owners. AgentTerm is not affiliated with them. AgentTerm is licensed under the Apache License 2.0. This site uses Space Grotesk, Inter and JetBrains Mono under the SIL Open Font License 1.1.</p>
+  </div>
+</footer>
+</body>
+</html>
