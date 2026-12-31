@@ -1,6 +1,9 @@
-# AgentTerm
+<h1><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/logo-horizontal.svg">
+  <img src="brand/logo-horizontal-on-light.svg" alt="AgentTerm" height="44">
+</picture></h1>
 
-[English](README.md) · 简体中文
+[English](README.md) · 简体中文 · [官网](https://yinghuiwang.github.io/AgentTerminal/)
 
 **一款基于 Electron 的终端工作台，支持并排运行编程助手、重连仍在运行的 Shell，以及审阅 Git 更改。**
 

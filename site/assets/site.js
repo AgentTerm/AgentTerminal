@@ -47,6 +47,13 @@
     });
   }
 
+  // The small-screen menu closes after a link is chosen or when focus leaves it.
+  document.querySelectorAll('details.menu').forEach(function (menu) {
+    menu.addEventListener('click', function (event) { if (event.target.closest('nav a')) menu.open = false; });
+    document.addEventListener('click', function (event) { if (!menu.contains(event.target)) menu.open = false; });
+    menu.addEventListener('keydown', function (event) { if (event.key === 'Escape') { menu.open = false; menu.querySelector('summary').focus(); } });
+  });
+
   // Fade sections in as they enter the viewport.
   var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!calm && 'IntersectionObserver' in window) {

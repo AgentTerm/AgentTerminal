@@ -1,6 +1,9 @@
-# AgentTerm
+<h1><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/logo-horizontal.svg">
+  <img src="brand/logo-horizontal-on-light.svg" alt="AgentTerm" height="44">
+</picture></h1>
 
-English · [简体中文](README.zh-CN.md)
+English · [简体中文](README.zh-CN.md) · [Website](https://yinghuiwang.github.io/AgentTerminal/)
 
 **An Electron terminal workspace for running coding agents side by side, reconnecting to live shells, and reviewing Git changes.**
 

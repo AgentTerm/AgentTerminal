@@ -747,7 +747,7 @@ function unserve(project,f){
   f.lang=null;
   if(used)api('languageClose',{project,path:f.path}).catch(()=>{});
 }
-const langNames={clangd:'clangd','sourcekit-lsp':'SourceKit-LSP',gopls:'gopls','rust-analyzer':'rust-analyzer',python:'Pyright'};
+const langNames={clangd:'clangd','sourcekit-lsp':'SourceKit-LSP',gopls:'gopls','rust-analyzer':'rust-analyzer',python:'basedpyright / Pyright'};
 const langBtn=(act,text,cls,title)=>`<button class="linebtn ${cls}" data-act="${act}" title="${title}">${text}</button>`;
 function langChip(f){
   const lang=f.lang,name=esc(langNames[lang?.server]||lang?.server||'');
