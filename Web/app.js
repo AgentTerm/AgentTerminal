@@ -74,10 +74,9 @@ const live=id=>running.has(id)&&running.get(id).code==null;
 const request=(s,op,args={})=>api(op,{project:s.project,...args});
 const empty=(text,icon='folder',action='')=>`<div class="empty scroll">${ic(icon)}${esc(text)}${action?'<br>'+action:''}</div>`;
 const smallNotice=text=>`<div class="emptyLabel">${esc(text)}</div>`;
-const mark=`<svg class="mark" viewBox="0 0 84 84" aria-hidden="true">
-<defs><linearGradient id="a" x1="0%" y1="0%" x2="80%" y2="100%"><stop stop-color="#b5ffe2"/><stop offset="1" stop-color="#57d4b4"/></linearGradient></defs>
-<rect x="5" y="5" width="74" height="74" rx="20" fill="url(#a)"/>
-<g stroke="#11342a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M23 26l16 16-16 16M44 57h17"/><path opacity=".5" d="M43 26l11 11"/></g></svg>`;
+// Brand mark (brand/logo-mark.svg): two side-by-side panes sharing one ">_" prompt.
+const markArt=`<path fill="#75eac9" d="M17 4H33a3 3 0 0 1 3 3V57a3 3 0 0 1-3 3H17A13 13 0 0 1 4 47V17A13 13 0 0 1 17 4Z"/><path fill="#3fb898" d="M43 4H47a13 13 0 0 1 13 13V47a13 13 0 0 1-13 13H43a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/><path d="M15 21l11 11-11 11M45.5 43h9" fill="none" stroke="#0d322a" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+const mark=`<svg class="mark" viewBox="0 0 64 64" aria-hidden="true">${markArt}</svg>`;
 function notify(text){
   $('toast').textContent=text;
   $('toast').hidden=false;
@@ -240,7 +239,7 @@ function status(){
 }
 function toolbar(){
   const count=waiting().length;
-  $('toolbar').innerHTML=`<div class="brand row"><svg viewBox="0 0 26 26" width="25" height="25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.1"><path d="M4 5l8 8-8 8M14 20h8"/><path d="M13 5l5 5" opacity=".6"/></svg><span>AgentTerm</span></div>
+  $('toolbar').innerHTML=`<div class="brand row"><svg viewBox="2 2 60 60" width="24" height="24" aria-hidden="true">${markArt}</svg><span>AgentTerm</span></div>
     <div class="vline"></div>${ib('left','panelL','项目侧栏  ⌘B')}
     <button data-act="search" class="find">${ic('search')}<span>搜索会话或命令</span><kbd class="end">⌘ K</kbd></button>
     <span class="end"></span>${count?`<button class="pending" data-act="inbox" data-n="${count}" title="查看需要你处理的会话">${ic('inbox')}${count} 个会话等待处理</button>`:''}

@@ -30,12 +30,11 @@ function Welcome() {
   // [index in the shared agent list, label]. Shell stays at index 3.
   const agents: [number,string][] = [[0,'Claude Code'], [1,'Codex'], [4,'Grok Build'], [2,'Gemini CLI'], [3,'Shell']];
   return <div className="start">
-    <svg className="mark" viewBox="0 0 84 84" aria-hidden="true">
-      <defs><linearGradient id="mint" x2="0.8" y2="1"><stop stopColor="#b5ffe2"/><stop offset="1" stopColor="#57d4b4"/></linearGradient></defs>
-      <rect x="5" y="5" width="74" height="74" rx="20" fill="url(#mint)"/>
-      <g stroke="#11342a" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none">
-        <path d="M23 26l16 16-16 16M44 57h17"/><path opacity=".5" d="M43 26l11 11"/>
-      </g>
+    {/* Brand mark, same art as brand/logo-mark.svg and Web/app.js */}
+    <svg className="mark" viewBox="0 0 64 64" aria-hidden="true">
+      <path fill="#75eac9" d="M17 4H33a3 3 0 0 1 3 3V57a3 3 0 0 1-3 3H17A13 13 0 0 1 4 47V17A13 13 0 0 1 17 4Z"/>
+      <path fill="#3fb898" d="M43 4H47a13 13 0 0 1 13 13V47a13 13 0 0 1-13 13H43a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/>
+      <path d="M15 21l11 11-11 11M45.5 43h9" fill="none" stroke="#0d322a" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round"/>
     </svg>
     <h1>AgentTerm</h1>
     <p>{existing?'选择左侧会话继续工作，或创建一个新会话。':'把终端、编码助手和代码审阅放在同一个工作区。'}</p>
