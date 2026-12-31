@@ -85,6 +85,8 @@ function fixture(root) {
   write('win.txt','alpha\r\nbeta 中文\r\ngamma\r\n');
   write('sem.c','struct Point { int x; };\nstatic int add(int first, int second) { int total = first + second; return total; }\n'+
     'int main(void) { struct Point origin = {1}; return add(origin.x, 2); }\n');
+  write('App.kt','package demo\n\nimport kotlin.math.max\n\n// comment\nclass App(val name: String) {\n    fun greet(times: Int): String {\n        val text = "hi $name"\n        return text.repeat(max(times, 1))\n    }\n}\n');
+  write('layout.xml','<?xml version="1.0" encoding="utf-8"?>\n<!-- comment -->\n<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"\n    android:orientation="vertical">\n    <TextView android:text="@string/hello" />\n</LinearLayout>\n');
   write('long.txt',Array.from({length:400},(_,n)=>'line '+(n+1)).join('\n')+'\n');
   write('sem.ts',[
     "import { missing } from './not-here';",
@@ -376,6 +378,19 @@ async function run(win,store,sessions) {
     }
     assert.deepEqual(plainLanguages,[],'languages without token colours');
     console.log('PASS grammar highlighting for '+samples.length+' sample files');
+
+    // 9b. The editor view itself colours languages whose grammar arrives as a lazy chunk.
+    for (const [name,language] of [['App.kt','kotlin'],['layout.xml','xml']]) {
+      await openFromTree(name);
+      await waitFor(async()=>new RegExp(language+'$').test(await call('status')),name+' language id');
+      const colours=await waitFor(async()=>{
+        const seen=await js(`[...new Set([...document.querySelectorAll('#editorHost .monacoHost > div:not([hidden]) .view-line span span')].map(node=>getComputedStyle(node).color))]`);
+        return seen.length>=3 ? seen : null;
+      },name+' coloured in the editor view');
+      assert.ok(colours.length>=3,name+': '+colours);
+      await shot('9-'+language);
+    }
+    console.log('PASS Kotlin and XML are coloured in the editor view');
 
     // 10. colorize() output is inert for untrusted text and bounded for large text.
     const hostile='<script>window.__pwned=6</script><img src=x onerror="window.__pwned=7"> & "q" \'s\'';
