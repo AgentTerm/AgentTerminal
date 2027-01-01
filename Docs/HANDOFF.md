@@ -1,6 +1,6 @@
 # AgentTerm 0.2.0 开发交接
 
-更新于 2026-12-30 · [公开仓库](https://github.com/yinghuiwang/AgentTerminal) · [Electron 迁移基线 `a61cfa2`](https://github.com/yinghuiwang/AgentTerminal/commit/a61cfa21d8e7ad86930f7ee439d49b8996e888d9) · [Apache-2.0](../LICENSE)
+更新于 2026-12-30 · [公开仓库](https://github.com/AgentTerm/AgentTerminal) · [Electron 迁移基线 `a61cfa2`](https://github.com/AgentTerm/AgentTerminal/commit/a61cfa21d8e7ad86930f7ee439d49b8996e888d9) · [Apache-2.0](../LICENSE)
 
 **接手结论**　`main` 已切换到 Electron。当前预览版可运行并排终端、重连存活的 Shell 并恢复全屏程序画面、显示 Claude Code 会话是否在等待输入或审批、编辑文本、按文件或差异块暂存，以及安全清理工作树。本机全部自动化检查通过。仍需用真实助手验收状态与通知，验证中文输入法候选窗、打包后的窗口和跨平台行为，尚无签名公证的发行包。
 
@@ -15,7 +15,7 @@
 仓库名为 `AgentTerminal`，应用名为 `AgentTerm`。建议用 Node.js 24 与 CI 保持一致，最低版本为 22.12.0。准备 npm、Git 和 macOS Xcode 命令行工具。只验证 Shell 无需安装或登录任何助手。
 
 ```sh
-git clone https://github.com/yinghuiwang/AgentTerminal.git
+git clone https://github.com/AgentTerm/AgentTerminal.git
 cd AgentTerminal
 git rev-parse --short HEAD
 node -v
@@ -33,7 +33,7 @@ npm start
 
 ## 验证记录
 
-[迁移基线的 GitHub Actions](https://github.com/yinghuiwang/AgentTerminal/actions/runs/52665314688) 在 macOS、Node.js 24 下完成了以下检查。工作流见 [macos.yml](../.github/workflows/macos.yml)。
+[迁移基线的 GitHub Actions](https://github.com/AgentTerm/AgentTerminal/actions/runs/52665314688) 在 macOS、Node.js 24 下完成了以下检查。工作流见 [macos.yml](../.github/workflows/macos.yml)。
 
 | 检查 | 结果 | 覆盖范围 |
 | --- | --- | --- |
@@ -147,7 +147,7 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 | 文件、暂存和工作树 | [workspace.cjs](../electron/workspace.cjs)、[main.cjs](../electron/main.cjs) | 磁盘操作排队执行。保留目录身份、文件版本、路径边界及提交前的分支、HEAD、暂存内容校验。工作树操作先校验路径位于 `Worktrees/` 下且登记在 `git worktree list` 中。按块暂存先校验差异摘要，不接受界面传来的补丁正文 |
 | 原生依赖与打包 | [package.json](../package.json)、[prepare-pty.cjs](../Scripts/prepare-pty.cjs)、[packaged-smoke.cjs](../Tests/packaged-smoke.cjs) | 安装后和打包后均检查 spawn-helper 的执行权限。变更 Electron、node-pty 或 @xterm 依赖后运行 `npm run package` 和 `npm run test:packaged`。若启用 asar，需把 `electron/hook.cjs` 和 `worker.cjs` 加入 asarUnpack |
 
-完整的新旧技术对应关系见[架构与测试记录](Delivery.md)。[Swift 0.1 基线](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152)可作行为对照。旧版构建脚本和 `dist/AgentTerm.app` 对应 Swift，Electron 无需运行它们。修改共享 Web 文件时注意两端兼容性。
+完整的新旧技术对应关系见[架构与测试记录](Delivery.md)。[Swift 0.1 基线](https://github.com/AgentTerm/AgentTerminal/tree/6cc3152)可作行为对照。旧版构建脚本和 `dist/AgentTerm.app` 对应 Swift，Electron 无需运行它们。修改共享 Web 文件时注意两端兼容性。
 
 ## 数据与会话
 
@@ -179,6 +179,8 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 
 安装包由 [release.yml](../.github/workflows/release.yml) 构建，不在本机手工打包上传。
 
+完整步骤和核对清单在项目 Skill [release](../.claude/skills/release/SKILL.md) 里，编程助手会按它执行；下面是要点。
+
 1. 改 `package.json` 的 `version`，合并到 `main`。
 2. 在该提交上打标签并推送：`git tag v0.2.0 && git push origin v0.2.0`。
 3. 工作流在五个运行器上各自构建并检查（macOS arm64 / x64、Windows x64、Linux x64 / arm64），全部通过后创建 GitHub Release，附上安装包和 `SHA256SUMS.txt`。发布说明取自 [.github/release-notes.md](../.github/release-notes.md)。
@@ -201,3 +203,12 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 3. **已交付功能的补全。** 位图图片预览。blame、从文件树跳到文件历史、标签与远端管理、变基冲突后继续、历史列表虚拟滚动。fish 的命令分块，以及设置界面里的集成开关。CSS 与 HTML 的语言服务。语言服务器目前只用于语义高亮，可继续接跳转定义、悬停和诊断；rust-analyzer 与 Python 服务器尚未实测；没装服务器的语言可评估用 tree-sitter 兜底。界面资源因 TypeScript 语言服务增加约 12 MB，可评估是否值得。
 4. **终端。** 真实助手长会话下若出现掉帧，再评估仅对聚焦终端启用 WebGL 渲染。等 xterm 6.1.0 正式版后统一升级。
 5. **扩展平台与发行。** Linux、Windows 需要独立验证 PTY、路径、重连和打包，新增的可靠性测试在 Windows 上全部跳过。macOS 公开分发前准备 Developer ID 签名与公证，并评估 asar 与 `ELECTRON_RUN_AS_NODE` 的取舍。Dockview、ACP 结构化通道与应用内审批、沙箱和自动更新均未交付。
+
+## 插件系统（0.3.0）
+
+规格见 `Docs/Plugins.md`（第 10 节是实现时定下的细节）。
+
+- 应用一侧在 `electron/plugins/`：`manifest.cjs`（清单校验）、`registry.cjs`（已安装插件与贡献）、`archive.cjs`（安全解包）、`install.cjs`（索引、下载、确认、落盘）、`host.cjs` 与 `host-preload.cjs`（代码插件的沙箱宿主和 `agentterm-plugin://` 协议）、`wire.cjs`（把以上接到会话、文件、Git 和窗口的 IPC）。界面在 `Web/app.js` 的两个 `==== Plugin` 区段。
+- 作者一侧在 `plugin-kit/`，它是组织下几个仓库的来源：`template/` → `AgentTerm/agentterm-plugin-template`，`registry/` → `AgentTerm/agentterm-plugins`（Pages 发布 `index.json`，每小时重建），`examples/<名字>/` → `AgentTerm/agentterm-<名字>`。改了 `plugin-kit/` 之后要把对应目录同步到那些仓库：`Scripts/publish-plugin-kit.sh` 先比较、加 `--push` 才推送，步骤见项目 Skill [sync-plugin-kit](../.claude/skills/sync-plugin-kit/SKILL.md)；`node plugin-kit/tools/sync.mjs` 维护工具和 Schema 的副本。
+- 测试：`Tests/plugins-*.test.cjs`、`Tests/WebPlugins.cjs` 随 `npm test` 运行；`Tests/plugins-smoke.cjs` 和 `Tests/plugins-code-smoke.cjs` 随 `npm run test:electron` 运行，后者把面板示例从打包一路走到卸载，网络用表格代替；`electron Tests/electron-plugins-main.cjs` 单独测宿主的隔离。
+- 未验证：Windows 和 Linux 上的插件宿主；系统代理环境下代码插件的联网；真实的第三方投稿审核流程（`review.yml` 还没有被真实的合并请求触发过）。

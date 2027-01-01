@@ -29,7 +29,8 @@ DerivedData/
 /AgentTerm.html
 
 # Agent worktrees and local tool state
-.claude/
+.claude/*
+!.claude/skills/
 
 # zsh may write its completion cache next to the shell integration shims
 electron/shell/zsh/.zcompdump*

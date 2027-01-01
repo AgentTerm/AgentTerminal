@@ -1,0 +1,12 @@
+{
+  "manifestVersion": 1,
+  "id": "fixture/alpha",
+  "name": "Alpha",
+  "version": "1.0.0",
+  "description": "Host smoke test fixture: echoes panel messages and registers one command.",
+  "engines": { "agentterm": ">=0.3.0" },
+  "contributes": { "commands": [ { "id": "probe", "title": "Probe" } ] },
+  "main": "main.js",
+  "panels": [ { "id": "board", "title": "Board", "entry": "panel.html" } ],
+  "permissions": [ "sessions:read", "notifications", "network:granted.test" ]
+}

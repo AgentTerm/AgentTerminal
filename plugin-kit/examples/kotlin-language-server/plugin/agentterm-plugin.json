@@ -1,0 +1,16 @@
+{
+  "manifestVersion": 1,
+  "id": "AgentTerm/agentterm-kotlin-language-server",
+  "name": "Kotlin language server",
+  "version": "1.0.0",
+  "description": "Semantic highlighting for Kotlin from the kotlin-language-server you have installed yourself.",
+  "author": "AgentTerm contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/AgentTerm/agentterm-kotlin-language-server",
+  "engines": { "agentterm": ">=0.3.0" },
+  "contributes": {
+    "languageServers": [
+      { "id": "kotlin", "languages": ["kotlin"], "commands": ["kotlin-language-server"], "args": [], "options": {} }
+    ]
+  }
+}

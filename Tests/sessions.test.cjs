@@ -76,7 +76,7 @@ test('unacknowledged output stops at 12 packets, the worker stays bounded, and a
   let peak=idle;
   for(let i=0;i<25;i++) { await delay(60); peak=Math.max(peak,rss(worker)); }
   const stuck=v.chunks.length-before;
-  assert.ok(stuck>=12 && stuck<=16,'the UI received '+stuck+' packets without acknowledging');
+  assert.equal(stuck,12,'the UI received '+stuck+' packets without acknowledging');
   assert.ok(alive(worker),'the worker survives a UI that does not acknowledge');
   // Resume: acknowledge everything outstanding and keep acknowledging.
   v.ack=true;

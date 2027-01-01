@@ -92,9 +92,18 @@ export interface AgentTermEditor {
   hasFocus(): boolean;
   run(action: 'find' | 'replace' | 'undo' | 'redo' | 'selectAll' | 'gotoLine'): void;
   colorize(text: string, path: string): Promise<string[]>;
+  /** Colours from a plugin theme, or null for the built-in look. Values that are not hex colours are ignored. */
+  theme(theme: PluginTheme | null): void;
+  /** Languages that plugin language servers provide semantic tokens for. */
+  serveLanguages(languages: string[]): void;
 }
+export type PluginTheme = { colors?: Record<string,string>; terminal?: Record<string,unknown>; editor?: Record<string,string> };
 declare global {
-  interface Window { agentTermEditor?: AgentTermEditor; MonacoEnvironment?: monaco.Environment }
+  interface Window {
+    agentTermEditor?: AgentTermEditor; MonacoEnvironment?: monaco.Environment;
+    /** What app.js last chose, so an editor that loads later starts with it. */
+    agentTermPluginState?: { theme: PluginTheme | null; languages: string[] };
+  }
 }
 
 window.MonacoEnvironment = {
@@ -260,8 +269,17 @@ const servedTokens: monaco.languages.DocumentSemanticTokensProvider = {
   releaseDocumentSemanticTokens() {}
 };
 monaco.languages.registerDocumentSemanticTokensProvider(served, servedTokens);
+// Plugins can add servers for more languages. Registration is never undone: without a token
+// source the provider answers null and the grammar colours stay.
+function serveLanguages(languages: string[]) {
+  const known = new Set(monaco.languages.getLanguages().map(language=>language.id));
+  const fresh = [...new Set(languages)].filter(id=>typeof id === 'string' && known.has(id) && !served.includes(id));
+  if (!fresh.length) return;
+  served.push(...fresh);
+  monaco.languages.registerDocumentSemanticTokensProvider(fresh, servedTokens);
+}
 
-monaco.editor.defineTheme('agentterm', {
+const themeBase: monaco.editor.IStandaloneThemeData = {
   base: 'vs-dark', inherit: true,
   rules: [
     // Grammar tokens.
@@ -302,7 +320,35 @@ monaco.editor.defineTheme('agentterm', {
     'menu.background': '#0f2a31', 'menu.foreground': '#e3f0eb', 'menu.selectionBackground': '#183e34',
     'menu.border': '#2b5059', 'editorBracketMatch.border': '#4cbe97', 'editorBracketMatch.background': '#50f9bf1c'
   }
-});
+};
+monaco.editor.defineTheme('agentterm', themeBase);
+// A plugin theme is the built-in one with some colours replaced. Only hex colours are accepted,
+// written out in full because token rules take six or eight digits without the hash.
+function hex(value: unknown) {
+  if (typeof value !== 'string' || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)) return '';
+  return value.length === 4 ? '#' + [...value.slice(1)].map(digit=>digit + digit).join('') : value;
+}
+function applyTheme(theme: PluginTheme | null) {
+  // Editors created later name their theme in the options, which would switch it back.
+  options.theme = theme ? 'agentterm-plugin' : 'agentterm';
+  if (!theme) return monaco.editor.setTheme('agentterm');
+  const colors = { ...themeBase.colors }, rules = [...themeBase.rules];
+  const paint = (value: unknown, ...names: string[])=>{ const color = hex(value); if (color) for (const name of names) colors[name] = color; };
+  paint(theme.terminal?.background ?? theme.colors?.bg, 'editor.background', 'editorGutter.background');
+  paint(theme.terminal?.foreground ?? theme.colors?.ink, 'editor.foreground');
+  paint(theme.terminal?.cursor ?? theme.colors?.accent, 'editorCursor.foreground');
+  paint(theme.colors?.tile, 'editorWidget.background', 'editorSuggestWidget.background', 'editorHoverWidget.background', 'menu.background', 'input.background');
+  paint(theme.colors?.line, 'editorWidget.border', 'menu.border', 'input.border', 'editorIndentGuide.background1');
+  paint(theme.colors?.muted, 'editorLineNumber.foreground');
+  const tokens: Record<string,string[]> = { comment: ['comment'], keyword: ['keyword'], string: ['string'], number: ['number'],
+    type: ['type'], function: ['function', 'method'], variable: ['variable'] };
+  for (const [name, list] of Object.entries(tokens)) {
+    const color = hex(theme.editor?.[name]);
+    if (color) for (const token of list) rules.push({ token, foreground: color.slice(1) });
+  }
+  monaco.editor.defineTheme('agentterm-plugin', { base: 'vs-dark', inherit: true, rules, colors });
+  monaco.editor.setTheme('agentterm-plugin');
+}
 
 // Same face and size as the terminal (Web/bridge.js).
 const options: monaco.editor.IStandaloneEditorConstructionOptions = {
@@ -487,9 +533,13 @@ const api: AgentTermEditor = {
     target.focus();
     target.trigger('menu', { find: 'actions.find', replace: 'editor.action.startFindReplaceAction',
       undo: 'undo', redo: 'redo', selectAll: 'editor.action.selectAll', gotoLine: 'editor.action.gotoLine' }[action], null);
-  }
+  },
+  theme: applyTheme,
+  serveLanguages
 };
 window.agentTermEditor = api;
+// The editor loads after the workbench: pick up what plugins had already set.
+if (window.agentTermPluginState) { serveLanguages(window.agentTermPluginState.languages); applyTheme(window.agentTermPluginState.theme); }
 // Raw HTML inside Markdown is shown as text, never interpreted: nothing with
 // handlers or remote references reaches a parser. DOMPurify stays as a second layer.
 const markdown = new Marked({ async: false, gfm: true, renderer: { html: token=>escapeHTML(token.text) } });

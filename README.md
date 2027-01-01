@@ -3,27 +3,27 @@
   <img src="brand/identity/Horizontal-on-light.svg" alt="AgentTerm" height="44">
 </picture></h1>
 
-English · [简体中文](README.zh-CN.md) · [Website](https://yinghuiwang.github.io/AgentTerminal/)
+English · [简体中文](README.zh-CN.md) · [Website](https://agentterm.github.io/AgentTerminal/)
 
 **An Electron terminal workspace for running coding agents side by side, reconnecting to live shells, and reviewing Git changes.**
 
 Keep a coding agent open in one pane and run tests in another. Open the files it changed, send a line-specific question back to its prompt, then stage and commit only the files you reviewed.
 
-**0.2 Electron preview** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
+**0.3 Electron preview** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
 
 The workspace UI is currently in Simplified Chinese. The steps below include the labels you'll see on screen. You can use the shell without signing in or installing an agent.
 
 ## Download
 
-Version 0.2, a preview, comes as five installers. The [website](https://yinghuiwang.github.io/AgentTerminal/#download) picks the one for your device.
+Version 0.3, a preview, comes as five installers. The [website](https://agentterm.github.io/AgentTerminal/#download) picks the one for your device.
 
 | System | Installer |
 | --- | --- |
-| macOS, Apple Silicon | [AgentTerm-mac-arm64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg) |
-| macOS, Intel | [AgentTerm-mac-x64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg) |
-| Windows 10/11, x64 | [AgentTerm-win-x64.exe](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe) |
-| Linux x64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb) |
-| Linux arm64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb) |
+| macOS, Apple Silicon | [AgentTerm-mac-arm64.dmg](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg) |
+| macOS, Intel | [AgentTerm-mac-x64.dmg](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg) |
+| Windows 10/11, x64 | [AgentTerm-win-x64.exe](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe) |
+| Linux x64 | [AppImage](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage) · [.deb](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb) |
+| Linux arm64 | [AppImage](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage) · [.deb](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb) |
 
 The installers are **not signed or notarized**, so the first launch needs a manual confirmation:
 
@@ -38,7 +38,7 @@ Each installer is built on its own system by the [release workflow](.github/work
 Use Node.js 24 (22.12.0 or later), npm and Git. On macOS, install the Xcode command line tools in case a native module needs to compile. `npm ci` installs exactly what `package-lock.json` records. The Electron runtime, about 120 MB, downloads on the first `npm start`.
 
 ```sh
-git clone https://github.com/yinghuiwang/AgentTerminal.git
+git clone https://github.com/AgentTerm/AgentTerminal.git
 cd AgentTerminal
 npm ci
 npm start
@@ -115,6 +115,17 @@ Open the **Git** tab in the inspector, or click the branch name in the status ba
 
 Deleting an unmerged branch, a hard reset and a force push each ask again, and the main process checks the confirmation. Force push only uses `--force-with-lease`. AgentTerm does not store, read or pass Git credentials. It relies on your credential helper and SSH agent. When Git needs an interactive login, the operation fails and tells you to run the command once in a terminal. Git hooks run as usual.
 
+## Plugins
+
+The Plugins button in the toolbar opens the plugin panel. A plugin can add assistants, language servers, themes, command snippets and session templates. Plugins with code run in a hidden, isolated window and can use only the permissions you accept in the install dialog.
+
+- **Browse** reads the [plugin index](https://github.com/AgentTerm/agentterm-plugins). The panel asks before going online; the app never uses the network in the background.
+- **Install by address** takes a GitHub repository and installs the package from its latest release. Such plugins have not been reviewed for the index and are marked as unlisted.
+- **The install dialog** lists the source, the permissions, and the commands that assistants and language servers will start. Those run with your user's permissions, so install only plugins you trust.
+- **Writing one**: start from the [template repository](https://github.com/AgentTerm/agentterm-plugin-template); see the [authoring guide](plugin-kit/docs/authoring.md) and the [specification](Docs/Plugins.md).
+
+The index currently lists five official examples, and the plugin format may still change.
+
 ## Command blocks
 
 In shell sessions (zsh and bash), the output of each command is a block with a bar showing success, failure or running. Hover for the exit code and duration, and to copy the command, copy the output, rerun it or send it to an agent. Rerun and send only fill in the input. They never press Return. AgentTerm loads its integration scripts through environment variables and does not edit your shell configuration. Set `AGENTTERM_SHELL_INTEGRATION=0` before launch to turn it off.
@@ -160,7 +171,7 @@ For setup, troubleshooting and manual checks, see the [developer handoff (Chines
 
 In-app approval of agent requests is still planned. Language-server highlighting has been tested with the local clangd, gopls and SourceKit-LSP, not yet with rust-analyzer or a Python server. Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions. Git sync has been tested against local repositories, not yet against real SSH or HTTPS remotes.
 
-The original [Swift preview](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152) is available for comparison. Its build scripts are separate from the Electron workflow.
+The original [Swift preview](https://github.com/AgentTerm/AgentTerminal/tree/6cc3152) is available for comparison. Its build scripts are separate from the Electron workflow.
 
 ## License
 

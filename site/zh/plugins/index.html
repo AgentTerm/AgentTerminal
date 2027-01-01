@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>插件 — AgentTerm</title>
+<meta name="description" content="AgentTerm 插件可以增加助手、语言服务器、主题、命令片段、会话模板，以及在沙箱里运行的面板。每个插件是一个 GitHub 仓库。AgentTerm 0.3 起可用，格式仍可能调整。">
+<meta name="theme-color" content="#071E24">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://agentterm.github.io/AgentTerminal/zh/plugins/">
+<link rel="alternate" hreflang="en" href="https://agentterm.github.io/AgentTerminal/plugins/">
+<link rel="alternate" hreflang="zh-Hans" href="https://agentterm.github.io/AgentTerminal/zh/plugins/">
+<link rel="alternate" hreflang="x-default" href="https://agentterm.github.io/AgentTerminal/plugins/">
+<link rel="icon" href="../../assets/brand/favicon.ico" sizes="32x32">
+<link rel="icon" href="../../assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../assets/brand/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AgentTerm">
+<meta property="og:title" content="插件 — AgentTerm">
+<meta property="og:description" content="为 AgentTerm 增加助手、语言服务器、主题、命令片段、会话模板和在沙箱里运行的面板。每个插件是一个 GitHub 仓库。">
+<meta property="og:url" content="https://agentterm.github.io/AgentTerminal/zh/plugins/">
+<meta property="og:image" content="https://agentterm.github.io/AgentTerminal/assets/brand/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AgentTerm，One prompt. Many hands. 像素风夜景，薄荷绿的章鱼 Mint 站在湖边。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script src="../../assets/site.js" defer></script>
+<script src="../../assets/plugins.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="AgentTerm 首页"><picture><source media="(max-width: 520px)" srcset="../../assets/brand/mark-micro.svg" width="32" height="32"><img src="../../assets/brand/logo-horizontal-on-dark.svg" width="183" height="28" alt="AgentTerm"></picture></a>
+    <nav class="nav" aria-label="页面章节">
+      <a href="../index.html">首页</a>
+      <a href="#kinds">插件能做什么</a>
+      <a href="#safety">安全</a>
+      <a href="#write">编写插件</a>
+      <a href="#gallery">插件列表</a>
+    </nav>
+    <div class="header-actions">
+      <a class="lang" href="../../plugins/index.html" hreflang="en" lang="en">English</a>
+      <a class="btn btn--ghost btn--small" href="https://github.com/AgentTerm/AgentTerminal" rel="noopener">GitHub<span class="visually-hidden"> 仓库</span></a>
+      <details class="menu">
+        <summary><span class="visually-hidden">页面章节</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <nav aria-label="页面章节">
+          <a href="../index.html">首页</a>
+          <a href="#kinds">插件能做什么</a>
+          <a href="#safety">安全</a>
+          <a href="#write">编写插件</a>
+          <a href="#gallery">插件列表</a>
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="page-hero" aria-labelledby="page-title">
+  <div class="wrap">
+    <p class="eyebrow">AgentTerm 0.3 起可用 · 格式仍可能调整</p>
+    <h1 id="page-title">插件</h1>
+    <p class="lede">插件可以为 AgentTerm 增加一个助手、一个语言服务器、一套主题、一组命令片段或一个会话模板，也可以带一个面板，背后的代码在自己的沙箱窗口里运行。每个插件是一个公开的 GitHub 仓库，从这个仓库的 Release 安装。</p>
+    <p class="hero-facts">AgentTerm 0.3 起可以在应用的「插件」面板里浏览、安装和卸载插件。目前收录的是五个官方示例；格式仍可能调整。</p>
+  </div>
+</section>
+
+<section class="section" id="kinds" aria-labelledby="kinds-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">插件能做什么</p>
+      <h2 id="kinds-title">六种贡献。</h2>
+      <p>前五种是声明式的：插件在清单里描述它们，插件自己的代码一行也不运行。</p>
+    </div>
+    <div class="panes panes--three reveal">
+      <div class="pane">
+        <p class="tag">agents</p>
+        <h3>助手</h3>
+        <p>把你已经安装的某个 CLI 加进助手列表。AgentTerm 在你的 <code>PATH</code> 里查找这个命令，插件不能指定自己的路径。</p>
+      </div>
+      <div class="pane">
+        <p class="tag">languageServers</p>
+        <h3>语言服务器</h3>
+        <p>用你已经安装的语言服务器，为更多语言提供语义高亮。仍然按项目开启。</p>
+      </div>
+      <div class="pane">
+        <p class="tag">themes</p>
+        <h3>主题</h3>
+        <p>界面、终端和编辑器的配色。只接受十六进制颜色，不接受 CSS 和字体。目前只支持深色主题。</p>
+      </div>
+      <div class="pane">
+        <p class="tag">snippets</p>
+        <h3>命令片段</h3>
+        <p>出现在搜索面板里的命令。选中后输入到当前 Shell 会话的提示符处，不会替你按回车。</p>
+      </div>
+      <div class="pane">
+        <p class="tag">templates</p>
+        <h3>会话模板</h3>
+        <p>一次打开最多四个会话，前两个可以并排显示。模板不向会话里输入任何内容。</p>
+      </div>
+      <div class="pane">
+        <p class="tag">main · panels</p>
+        <h3>面板与代码</h3>
+        <p>在沙箱窗口里运行的脚本，可以在工作区里显示面板。它只能做权限允许的事，权限在安装时由你授予。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="safety" aria-labelledby="safety-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">安全</p>
+      <h2 id="safety-title">装之前看得见。</h2>
+      <p>插件必须遵守的规则。它们写在规格里，不是可以关掉的选项。</p>
+    </div>
+    <dl class="deflist reveal">
+      <div><dt>安装确认框逐条列出</dt><dd>插件贡献的内容、申请的每项权限，以及它会启动的完整命令行。能读取终端、向终端输入、写文件或联网的权限会单独标出并说明后果。</dd></div>
+      <div><dt>插件代码在自己的沙箱窗口里运行</dt><dd>永远不在主窗口和主进程里。它没有 Node.js，不能启动进程，不能读取会话所属项目目录之外的文件。每次调用都会按你授予的权限检查。</dd></div>
+      <div><dt>默认不联网</dt><dd>只有你打开「浏览」、点击安装或检查更新时，AgentTerm 才为插件访问网络，并且可以整体关闭。不需要 GitHub 账号。插件代码默认不能联网，除非你授予它指定的主机。</dd></div>
+      <div><dt>身份就是仓库</dt><dd>插件的标识是 <code>所有者/仓库名</code>，只能从这个仓库的 Release 安装。解包之前会先核对包的 SHA-256。</dd></div>
+      <div><dt>不在后台更新</dt><dd>更新由你自己发起。新版本申请了旧版本没有的权限时，会再问你一次。</dd></div>
+      <div><dt>收录与未收录</dt><dd>索引里的插件在首次收录时由维护者读过。按仓库地址安装的插件会标为「未收录」。</dd></div>
+    </dl>
+    <div class="note reveal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21.5 20h-19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>
+      <p><b>沙箱管不到的地方。</b>插件增加的助手或语言服务器是你本机上的程序，和任何终端命令一样以你自己的用户权限运行。收录是志愿者的阅读，不是安全审计。请只安装你信任的作者的插件。</p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="write" aria-labelledby="write-title">
+  <div class="wrap">
+    <div class="start">
+      <div class="reveal">
+        <p class="kicker">编写插件</p>
+        <h2 class="h2" id="write-title">从模板到发布。</h2>
+        <ul class="reqs">
+          <li><span>1 · 开始</span><div>用模板创建一个公开仓库。里面有一个能用的最小插件、工具和工作流。</div></li>
+          <li><span>2 · 描述</span><div>编辑 <code>plugin/agentterm-plugin.json</code>，其中的 <code>id</code> 就是你的仓库。</div></li>
+          <li><span>3 · 检查</span><div>两条命令完成校验和打包。需要 Node.js 22，不用安装依赖。</div></li>
+          <li><span>4 · 发布</span><div>推送标签 <code>v1.0.0</code>。工作流会打包并把包附到 Release 上。</div></li>
+          <li><span>5 · 收录</span><div>可选。向索引仓库提交合并请求，机器人会报告插件做了什么，再由维护者审核。</div></li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <p class="start-lead">在用模板创建的仓库里运行：</p>
+        <div class="terminal">
+          <div class="terminal-bar"><span>zsh</span><button class="copy" type="button" data-copy="plugin-commands" data-done="已复制">复制</button></div>
+<pre><code id="plugin-commands" data-text="node tools/validate.mjs plugin
+node tools/pack.mjs plugin dist
+git tag v1.0.0
+git push origin v1.0.0"><span class="l">node tools/validate.mjs plugin</span>
+<span class="l">node tools/pack.mjs plugin dist</span>
+<span class="l">git tag v1.0.0</span>
+<span class="l">git push origin v1.0.0</span></code></pre>
+        </div>
+        <p class="after">发布前想试用，可以在 AgentTerm 的「插件」面板里从本机目录加载，同样要经过校验和确认。</p>
+        <div class="start-links">
+          <a class="btn btn--primary" href="https://github.com/AgentTerm/agentterm-plugin-template" rel="noopener">打开模板仓库</a>
+          <a class="btn btn--ghost" href="https://github.com/AgentTerm/AgentTerminal/blob/main/plugin-kit/docs/authoring.zh-CN.md" rel="noopener">阅读作者指南</a>
+          <a class="btn btn--ghost" href="https://github.com/AgentTerm/AgentTerminal/blob/main/Docs/Plugins.md" rel="noopener">查看规格</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="gallery" aria-labelledby="gallery-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">插件列表</p>
+      <h2 id="gallery-title">已收录的插件。</h2>
+      <p>读取自插件索引，也就是 AgentTerm 浏览插件时读取的那份文件。</p>
+    </div>
+    <!-- data-index 是 index.json 相对于站点根目录的地址，必须与本站同源。 -->
+    <div class="plugins" data-plugins data-index="../agentterm-plugins/index.json"
+         data-loading="正在读取索引…"
+         data-empty="索引里还没有插件。"
+         data-failed="没能读取索引。"
+         data-official="官方" data-listed="已收录"
+         data-code="含代码" data-declarative="声明式"
+         data-permissions="权限" data-none="无" data-version="版本"
+         data-updated="索引生成于">
+      <p class="plugins-status" data-plugins-status role="status"></p>
+      <ul class="plugin-list" data-plugins-list hidden></ul>
+      <div class="plugins-fallback" data-plugins-fallback>
+        <p>能访问索引并且开启了脚本时，列表会显示在这里。你也可以直接查看索引仓库：每个收录的插件在 <code>plugins/</code> 下有一个文件，里面有它自己仓库的地址。</p>
+        <p><a class="btn btn--ghost" href="https://github.com/AgentTerm/agentterm-plugins" rel="noopener">打开索引仓库</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img src="../../assets/brand/logo-horizontal-on-dark.svg" width="157" height="24" alt="AgentTerm" loading="lazy">
+        <span>一条指令，多手协作。</span>
+      </div>
+      <ul class="footer-links">
+        <li><a href="../index.html">首页</a></li>
+        <li><a href="https://github.com/AgentTerm/AgentTerminal" rel="noopener">GitHub</a></li>
+        <li><a href="https://github.com/AgentTerm/AgentTerminal/blob/main/LICENSE" rel="noopener">许可证</a></li>
+        <li><a href="https://github.com/AgentTerm/AgentTerminal/blob/main/NOTICE" rel="noopener">第三方声明</a></li>
+        <li><a href="https://github.com/AgentTerm/AgentTerminal/blob/main/CONTRIBUTING.md" rel="noopener">贡献指南</a></li>
+        <li><a href="../../plugins/index.html" hreflang="en" lang="en">English</a></li>
+      </ul>
+    </div>
+    <div class="legal">
+      <p>AgentTerm 采用 Apache License 2.0。插件是各自作者的独立作品，采用各自的许可证。</p>
+      <p>第三方名称是其各自所有者的商标。AgentTerm 是独立的开源项目，与这些公司和产品没有隶属、赞助或认可关系。第三方 CLI 需要单独安装。</p>
+      <p>© 2026 AgentTerm contributors</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

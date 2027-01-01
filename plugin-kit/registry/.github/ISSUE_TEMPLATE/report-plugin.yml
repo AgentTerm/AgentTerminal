@@ -1,0 +1,41 @@
+name: Report a plugin / 举报插件
+description: A listed plugin is broken, misleading or harmful. / 已收录的插件损坏、有误导或有害。
+title: "Report: owner/repository"
+labels: ["report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If the plugin is stealing data or running commands it did not disclose, do not post the details here. Report it privately as described in SECURITY.md.
+        如果插件在窃取数据或执行未披露的命令，请不要在这里公开细节，按 SECURITY.md 的方式私下报告。
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin / 插件
+      placeholder: owner/repository
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / 版本
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Problem / 问题类型
+      options:
+        - Does not install or does not work / 无法安装或无法使用
+        - Does something its description does not say / 行为与描述不符
+        - Asks for permissions it does not need / 申请了不需要的权限
+        - Licence or trademark problem / 许可证或商标问题
+        - Abandoned / 已无人维护
+        - Other / 其他
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened / 发生了什么
+      description: Steps, what you expected, what you saw. Remove secrets and private paths from anything you paste. / 步骤、预期和实际结果。粘贴内容前请去掉密钥和私人路径。
+    validations:
+      required: true

@@ -185,7 +185,7 @@
 - English: To skip the prebuilt installers, or to change the code, run it from source with four commands:
 
 ```sh
-git clone https://github.com/yinghuiwang/AgentTerminal.git
+git clone https://github.com/AgentTerm/AgentTerminal.git
 cd AgentTerminal
 npm ci
 npm start
@@ -202,8 +202,8 @@ npm start
 
 按钮：
 
-- 中文：「在 GitHub 查看」→ https://github.com/yinghuiwang/AgentTerminal ；「阅读上手指南」→ 仓库 README 的「五分钟上手」
-- English: "View on GitHub" → https://github.com/yinghuiwang/AgentTerminal ; "Read the quick start" → "Try it in five minutes" in the README
+- 中文：「在 GitHub 查看」→ https://github.com/AgentTerm/AgentTerminal ；「阅读上手指南」→ 仓库 README 的「五分钟上手」
+- English: "View on GitHub" → https://github.com/AgentTerm/AgentTerminal ; "Read the quick start" → "Try it in five minutes" in the README
 
 ---
 
@@ -272,7 +272,7 @@ npm start
 - English: AgentTerm is licensed under the Apache License 2.0. Bundled xterm.js, Monaco Editor, marked and DOMPurify retain their license notices.
 - 中文（商标声明）：Claude Code、Codex、Grok Build、Gemini CLI 及其他第三方名称是其各自所有者的商标。AgentTerm 是独立的开源项目，与这些公司和产品没有隶属、赞助或认可关系。第三方助手 CLI 需要单独安装。
 - English (trademarks): Claude Code, Codex, Grok Build, Gemini CLI and other third-party names are trademarks of their respective owners. AgentTerm is an independent open-source project and is not affiliated with, sponsored by or endorsed by those companies or products. Third-party agent CLIs are installed separately.
-- 链接 · Links：GitHub（https://github.com/yinghuiwang/AgentTerminal）· 许可证 License（`LICENSE`）· 第三方声明 Notices（`NOTICE`）· 贡献指南 Contributing（`CONTRIBUTING.md`）
+- 链接 · Links：GitHub（https://github.com/AgentTerm/AgentTerminal）· 许可证 License（`LICENSE`）· 第三方声明 Notices（`NOTICE`）· 贡献指南 Contributing（`CONTRIBUTING.md`）
 - 版权行 · Copyright：© 2026 AgentTerm contributors
 
 ---
@@ -287,3 +287,18 @@ npm start
 4. 7 和 FAQ 里「看到待审批后需要在该会话的终端里批准或拒绝」是由「应用内审批仍在规划中」推出来的说法，README 没有这样写。
 5. 3.2 的「每个会话由独立的辅助进程持有」对应 README 的「每个会话由独立的辅助进程在内存里维护终端画面的镜像」，这里做了简化。
 6. 商标声明是通用写法，没有经过法律审核。
+
+---
+
+## 11. 插件页 · Plugins page
+
+插件页的文案以 `plugins/index.html` 和 `zh/plugins/index.html` 为准，这里不重复。事实来源是 `Docs/Plugins.md`（规格草案，目标版本 0.3.0）。
+
+- 插件自 0.3 起可用。页面首屏和首页「当前状态」里要写明：目前只有官方示例，格式仍可能调整，宿主只在 macOS 上测试过。
+- 说「插件代码在自己的沙箱窗口里运行」时，同一屏要说明沙箱管不到的地方：插件增加的助手和语言服务器是本机程序，以用户权限运行。
+- 收录是志愿者的阅读，不写成「审核通过即安全」。
+- 首页导航、页脚和「当前状态」的「尚未」一栏各有一个入口。
+
+| | 中文 | English |
+| --- | --- | --- |
+| 首页「尚未」条目 | **第三方插件**：目前只有官方示例，插件格式仍可能调整。插件宿主只在 macOS 上测试过。 | **Third-party plugins**: only the official examples exist so far, and the plugin format may still change. The plugin host has only been tested on macOS. |

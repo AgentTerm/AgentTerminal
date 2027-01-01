@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 1,
+  "id": "fixture/hang",
+  "name": "Hang",
+  "version": "1.0.0",
+  "description": "Host smoke test fixture: its command never returns to the event loop.",
+  "engines": { "agentterm": ">=0.3.0" },
+  "contributes": { "commands": [ { "id": "hang", "title": "Hang" } ] },
+  "main": "main.js"
+}

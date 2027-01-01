@@ -3,27 +3,27 @@
   <img src="brand/identity/Horizontal-on-light.svg" alt="AgentTerm" height="44">
 </picture></h1>
 
-[English](README.md) · 简体中文 · [官网](https://yinghuiwang.github.io/AgentTerminal/)
+[English](README.md) · 简体中文 · [官网](https://agentterm.github.io/AgentTerminal/)
 
 **一款基于 Electron 的终端工作台，支持并排运行编程助手、重连仍在运行的 Shell，以及审阅 Git 更改。**
 
 左边让编程助手改代码，右边跑测试。改完后直接打开文件、查看差异，把具体行号和问题发回助手的输入框，再选择要暂存和提交的文件。
 
-**0.2 Electron 预览版** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
+**0.3 Electron 预览版** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
 
 工作台界面目前使用简体中文。只使用 Shell 时，无须注册账号或安装编程助手。
 
 ## 下载安装
 
-0.2 预览版提供五种安装包，也可以到[官网](https://yinghuiwang.github.io/AgentTerminal/zh/#download)按设备自动选择。
+0.3 预览版提供五种安装包，也可以到[官网](https://agentterm.github.io/AgentTerminal/zh/#download)按设备自动选择。
 
 | 系统 | 安装包 |
 | --- | --- |
-| macOS，Apple Silicon | [AgentTerm-mac-arm64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg) |
-| macOS，Intel | [AgentTerm-mac-x64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg) |
-| Windows 10/11，x64 | [AgentTerm-win-x64.exe](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe) |
-| Linux x64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb) |
-| Linux arm64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb) |
+| macOS，Apple Silicon | [AgentTerm-mac-arm64.dmg](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg) |
+| macOS，Intel | [AgentTerm-mac-x64.dmg](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg) |
+| Windows 10/11，x64 | [AgentTerm-win-x64.exe](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe) |
+| Linux x64 | [AppImage](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage) · [.deb](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb) |
+| Linux arm64 | [AppImage](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage) · [.deb](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb) |
 
 安装包**没有签名和公证**，首次打开需要手动确认：
 
@@ -38,7 +38,7 @@
 建议使用 Node.js 24（最低 22.12.0）、npm 和 Git。macOS 上请安装 Xcode 命令行工具，供原生模块在需要时编译。`npm ci` 严格按 `package-lock.json` 安装。Electron 运行时约 120 MB，在首次 `npm start` 时下载。
 
 ```sh
-git clone https://github.com/yinghuiwang/AgentTerminal.git
+git clone https://github.com/AgentTerm/AgentTerminal.git
 cd AgentTerminal
 npm ci
 npm start
@@ -115,6 +115,17 @@ Claude Code 用文字提问和完成一轮是同一个事件，所以没有单�
 
 删除未合并的分支、硬重置和强制推送都需要再次确认，主进程会重新校验。强制推送只使用 `--force-with-lease`。工作台不保存、不读取、不传递 Git 凭证，沿用你已有的 credential helper 和 SSH agent；需要交互式认证时会失败，并提示你在终端里完成一次。Git 钩子照常执行。
 
+## 插件
+
+工具栏的「插件」按钮打开插件面板。插件可以增加助手、语言服务器、主题、命令片段和会话模板；含代码的插件在隔离的隐藏窗口里运行，只能使用你在安装确认框里同意的权限。
+
+- **浏览**：读取[插件索引](https://github.com/AgentTerm/agentterm-plugins)。进入前会先询问是否联网，应用不会在后台访问网络。
+- **按地址安装**：填 GitHub 仓库地址，安装它最新 Release 里的插件包。这类插件没有经过索引审核，显示为「未收录」。
+- **确认框**：安装前列出来源、权限，以及助手和语言服务器会启动的命令。助手和语言服务器以你的用户权限运行，只安装你信任的插件。
+- **写插件**：从[模板仓库](https://github.com/AgentTerm/agentterm-plugin-template)开始，见[作者指南](plugin-kit/docs/authoring.zh-CN.md)和[规格](Docs/Plugins.md)。
+
+目前索引里是五个官方示例，插件格式仍可能调整。
+
 ## 命令分块
 
 Shell 会话（zsh 和 bash）里，每条命令的输出是一个块，左侧色条表示成功、失败或运行中。悬停可以看到退出码和耗时，并复制命令、复制输出、重新运行或发给助手。「重新运行」和「发给助手」只填入输入，不会替你按回车。工作台通过环境变量加载自己的集成脚本，不修改你的 Shell 配置文件。启动前设置 `AGENTTERM_SHELL_INTEGRATION=0` 可关闭。
@@ -160,7 +171,7 @@ npm run test:packaged
 
 在应用内审批助手请求仍在规划中。语言服务器的语义高亮用本机的 clangd、gopls 和 SourceKit-LSP 测试过，rust-analyzer 和 Python 的服务器尚未实测。助手状态与通知目前只用脚本模拟的助手测试过，尚未用真实助手会话验收。Git 同步只用本地仓库测试过，尚未对真实的 SSH 或 HTTPS 远端验收。
 
-[Swift 预览版](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152)保留用于对照，原有 Swift 脚本与 Electron 构建流程相互独立。
+[Swift 预览版](https://github.com/AgentTerm/AgentTerminal/tree/6cc3152)保留用于对照，原有 Swift 脚本与 Electron 构建流程相互独立。
 
 ## 许可证
 

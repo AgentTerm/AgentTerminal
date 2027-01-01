@@ -105,22 +105,40 @@ function reporting(agent,file,options) {
 // and installs from before the rename only provide `cursor-agent`.
 const commands = {claude:['claude'], codex:['codex'], gemini:['gemini'], grok:['grok','cursor-agent']};
 
+// An assistant contributed by a plugin is named `<plugin id>:<contribution id>`. The main process
+// resolves the name to {commands, args} from the validated manifest; the shape is checked again
+// here because this runs in the detached worker. Names are looked up in PATH, never taken as paths.
+function custom(agent, plugin) {
+  if (typeof agent !== 'string' || !/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}:[a-z0-9][a-z0-9-]{0,39}$/.test(agent)) return null;
+  const {commands: names, args = []} = plugin && typeof plugin === 'object' ? plugin : {};
+  if (!Array.isArray(names) || !names.length || names.length > 4 || !names.every(name=>typeof name==='string' && /^[A-Za-z0-9._-]{1,64}$/.test(name) && !/^\.+$/.test(name)) ||
+      !Array.isArray(args) || args.length > 16 || !args.every(arg=>typeof arg==='string' && arg.length<=200 && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(arg)))
+    throw Error('插件助手的启动信息无效。');
+  return {names:[...names], args:[...args]};
+}
+
 // `marks` is the per-session secret that lets a shell session report its command lines.
-function launch({agent, project, cols, rows}, link, marks) {
-  if (agent !== 'shell' && !Object.hasOwn(commands, agent)) throw Error('不支持的终端类型。');
+function launch({agent, project, cols, rows, plugin}, link, marks) {
+  const extra = agent !== 'shell' && !Object.hasOwn(commands, agent) ? custom(agent, plugin) : null;
+  if (agent !== 'shell' && !Object.hasOwn(commands, agent) && !extra) throw Error('不支持的终端类型。');
+  const names = extra ? extra.names : commands[agent];
   const env = environment(link);
   const shell = windows ? 'powershell.exe' : process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash';
   let file = shell, args = windows ? ['-NoLogo'] : integrate(shell,env,agent==='shell' ? marks : undefined);
   if (agent !== 'shell') {
     if (windows) {
-      args = ['-NoLogo','-NoProfile','-Command',commands[agent][0]];
+      // PowerShell single quotes take text literally; a quote inside is doubled. It also reads the
+      // typographic quotes U+2018 to U+201B as single quotes, so those are doubled too.
+      const literal = text=>"'"+text.replace(/['\u2018-\u201b]/g,"$&$&")+"'";
+      args = ['-NoLogo','-NoProfile','-Command',extra ? '& '+[names[0],...extra.args].map(literal).join(' ') : names[0]];
     } else {
-      file = commands[agent].flatMap(name=>env.PATH.split(':').map(p=>path.join(p,name))).find(candidate=>{
+      file = names.flatMap(name=>env.PATH.split(':').map(p=>path.join(p,name))).find(candidate=>{
         try { fs.accessSync(candidate,fs.constants.X_OK); return fs.statSync(candidate).isFile(); }
         catch { return false; }
       });
-      if (!file) throw Error('未找到 ' + commands[agent].join(' 或 ') + ' CLI，请先安装并配置 PATH。');
-      args = link ? reporting(agent,file,{cwd:project,env}) : [];
+      if (!file) throw Error('未找到 ' + names.join(' 或 ') + ' CLI，请先安装并配置 PATH。');
+      // Plugin assistants get their declared arguments and nothing else: they do not report state.
+      args = extra ? extra.args : link ? reporting(agent,file,{cwd:project,env}) : [];
     }
   }
   const [width,height] = size({cols,rows});
@@ -165,4 +183,4 @@ function stop(terminal,done) {
     done();
   },450);
 }
-module.exports = { commands, environment, integrate, launch, reporting, size, stop };
+module.exports = { commands, custom, environment, integrate, launch, reporting, size, stop };

@@ -73,7 +73,7 @@ class Sessions {
       if (op!=='start' || typeof token!=='string' || !token) throw Error('无效连接。');
       const {socket,stale}=await open(addr,true);
       const previous=this.links.get(id);
-      const record={socket,token,count:0,emit};
+      const record={socket,token,count:0,emit,held:[]};
       this.links.set(id,record);
       // Tell a replaced view why it stopped instead of leaving it silent.
       if (previous) {
@@ -93,14 +93,20 @@ class Sessions {
           emit(token,{exit:-1});
         }
       });
-      listen(socket,msg=>{
-        clearTimeout(silent);
-        if (this.links.get(id)!==record) return;
+      // At most 12 output packets are with the view unacknowledged. Pausing the socket stops the
+      // reading, but what one read already delivered may hold more packets: those wait here, in order.
+      record.deliver=msg=>{
         if (msg.exit!=null) this.links.delete(id);
         if ((msg.data || msg.replay) && ++record.count>=12) socket.pause();
         emit(token,msg);
+      };
+      listen(socket,msg=>{
+        clearTimeout(silent);
+        if (this.links.get(id)!==record) return;
+        if (record.held.length || ((msg.data || msg.replay) && record.count>=12)) record.held.push(msg);
+        else record.deliver(msg);
       });
-      send(socket,{op:'attach',key:addr.key,agent:args.agent,project:args.project,cols:args.cols,rows:args.rows});
+      send(socket,{op:'attach',key:addr.key,agent:args.agent,project:args.project,cols:args.cols,rows:args.rows,plugin:args.plugin});
       return true;
     });
     this.pending.set(id,task);
@@ -108,7 +114,11 @@ class Sessions {
   }
   ack(id,token) {
     const link=this.links.get(id);
-    if (link && link.token===token && link.count>0 && --link.count<12) link.socket.resume();
+    if (!link || link.token!==token || link.count<=0) return;
+    link.count--;
+    while (link.held.length && this.links.get(id)===link && !((link.held[0].data || link.held[0].replay) && link.count>=12))
+      link.deliver(link.held.shift());
+    if (link.count<12 && !link.held.length) link.socket.resume();
   }
   detach() {
     for (const {socket} of this.links.values()) socket.destroy();

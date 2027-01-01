@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugins — AgentTerm</title>
+<meta name="description" content="AgentTerm plugins add assistants, language servers, themes, command snippets, session templates and sandboxed panels. Each plugin is a GitHub repository. Available from AgentTerm 0.3; the format may still change.">
+<meta name="theme-color" content="#071E24">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://agentterm.github.io/AgentTerminal/plugins/">
+<link rel="alternate" hreflang="en" href="https://agentterm.github.io/AgentTerminal/plugins/">
+<link rel="alternate" hreflang="zh-Hans" href="https://agentterm.github.io/AgentTerminal/zh/plugins/">
+<link rel="alternate" hreflang="x-default" href="https://agentterm.github.io/AgentTerminal/plugins/">
+<link rel="icon" href="../assets/brand/favicon.ico" sizes="32x32">
+<link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AgentTerm">
+<meta property="og:title" content="Plugins — AgentTerm">
+<meta property="og:description" content="Add assistants, language servers, themes, snippets, session templates and sandboxed panels to AgentTerm. Each plugin is a GitHub repository.">
+<meta property="og:url" content="https://agentterm.github.io/AgentTerminal/plugins/">
+<meta property="og:image" content="https://agentterm.github.io/AgentTerminal/assets/brand/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AgentTerm. One prompt. Many hands. A pixel-art night scene with Mint, the mint-green octopus, beside a lake.">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+<script src="../assets/plugins.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html" aria-label="AgentTerm home"><picture><source media="(max-width: 520px)" srcset="../assets/brand/mark-micro.svg" width="32" height="32"><img src="../assets/brand/logo-horizontal-on-dark.svg" width="183" height="28" alt="AgentTerm"></picture></a>
+    <nav class="nav" aria-label="Sections">
+      <a href="../index.html">Home</a>
+      <a href="#kinds">What plugins add</a>
+      <a href="#safety">Safety</a>
+      <a href="#write">Write one</a>
+      <a href="#gallery">Gallery</a>
+    </nav>
+    <div class="header-actions">
+      <a class="lang" href="../zh/plugins/index.html" hreflang="zh-Hans" lang="zh-Hans">简体中文</a>
+      <a class="btn btn--ghost btn--small" href="https://github.com/AgentTerm/AgentTerminal" rel="noopener">GitHub<span class="visually-hidden"> repository</span></a>
+      <details class="menu">
+        <summary><span class="visually-hidden">Sections</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <nav aria-label="Sections">
+          <a href="../index.html">Home</a>
+          <a href="#kinds">What plugins add</a>
+          <a href="#safety">Safety</a>
+          <a href="#write">Write one</a>
+          <a href="#gallery">Gallery</a>
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="page-hero" aria-labelledby="page-title">
+  <div class="wrap">
+    <p class="eyebrow">From AgentTerm 0.3 · Format may still change</p>
+    <h1 id="page-title">Plugins</h1>
+    <p class="lede">A plugin adds an assistant, a language server, a theme, command snippets or a session template to AgentTerm, or a panel backed by code that runs in its own sandboxed window. Each plugin is a public GitHub repository, installed from that repository's releases.</p>
+    <p class="hero-facts">From AgentTerm 0.3 you can browse, install and remove plugins in the app's Plugins panel. The index currently lists five official examples; the format may still change.</p>
+  </div>
+</section>
+
+<section class="section" id="kinds" aria-labelledby="kinds-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">What plugins add</p>
+      <h2 id="kinds-title">Six kinds of contribution.</h2>
+      <p>The first five are declarative: a plugin describes them in its manifest and none of its code runs.</p>
+    </div>
+    <div class="panes panes--three reveal">
+      <div class="pane">
+        <p class="tag">agents</p>
+        <h3>Assistants</h3>
+        <p>Adds a CLI you have installed to the list of assistants. AgentTerm looks the command up on your <code>PATH</code>. A plugin cannot point at a path of its own.</p>
+      </div>
+      <div class="pane">
+        <p class="tag">languageServers</p>
+        <h3>Language servers</h3>
+        <p>Semantic highlighting for more languages, from a language server you have installed. Still turned on per project.</p>
+      </div>
+      <div class="pane">
+        <p class="tag">themes</p>
+        <h3>Themes</h3>
+        <p>Colours for the interface, the terminal and the editor. Hexadecimal colours only: no CSS, no fonts. Dark themes for now.</p>
+      </div>
+      <div class="pane">
+        <p class="tag">snippets</p>
+        <h3>Command snippets</h3>
+        <p>Commands in the search panel. Choosing one types it at the prompt of the current shell session. It never presses Return for you.</p>
+      </div>
+      <div class="pane">
+        <p class="tag">templates</p>
+        <h3>Session templates</h3>
+        <p>Opens up to four sessions together, the first two side by side if you like. A template types nothing into them.</p>
+      </div>
+      <div class="pane">
+        <p class="tag">main · panels</p>
+        <h3>Panels and code</h3>
+        <p>A script in a sandboxed window, with panels in the work area. It can only do what its permissions allow, and you grant those when you install.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="safety" aria-labelledby="safety-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">Safety</p>
+      <h2 id="safety-title">You see it before you install it.</h2>
+      <p>The rules a plugin lives under. They are part of the specification, not a setting.</p>
+    </div>
+    <dl class="deflist reveal">
+      <div><dt>The install dialog lists everything</dt><dd>What the plugin contributes, each permission it asks for, and the full command line of anything it would start. Permissions that can read the terminal, type into it, write files or reach the network are marked and explained.</dd></div>
+      <div><dt>Plugin code runs in its own sandboxed window</dt><dd>Never in the main window or the main process. It has no Node.js, cannot start a process, and cannot read files outside a session's project directory. Each call is checked against the permissions you granted.</dd></div>
+      <div><dt>Offline by default</dt><dd>AgentTerm goes online for plugins only when you open Browse, install, or check for updates, and you can turn that off altogether. It asks for no GitHub account. Plugin code has no network access unless you grant it named hosts.</dd></div>
+      <div><dt>Identity is the repository</dt><dd>A plugin's id is <code>owner/repository</code>, and it can only be installed from that repository's releases. The package is checked against its SHA-256 before it is unpacked.</dd></div>
+      <div><dt>No background updates</dt><dd>You update a plugin yourself. If a new version asks for a permission the old one did not have, you are asked again.</dd></div>
+      <div><dt>Listed or unlisted</dt><dd>Plugins in the index were read by a maintainer when they were first listed. A plugin installed by repository address is marked as unlisted.</dd></div>
+    </dl>
+    <div class="note reveal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21.5 20h-19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>
+      <p><b>What the sandbox does not cover.</b> An assistant or language server that a plugin adds is a program on your machine, and it runs with your own user permissions like any terminal command. Listing in the index is a reading by volunteers, not an audit. Install plugins from authors you trust.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="write" aria-labelledby="write-title">
+  <div class="wrap">
+    <div class="start">
+      <div class="reveal">
+        <p class="kicker">Write one</p>
+        <h2 class="h2" id="write-title">From template to release.</h2>
+        <ul class="reqs">
+          <li><span>1 · Start</span><div>Create a public repository from the template. It holds a small working plugin, the tools and the workflows.</div></li>
+          <li><span>2 · Describe</span><div>Edit <code>plugin/agentterm-plugin.json</code>. Its <code>id</code> is your repository.</div></li>
+          <li><span>3 · Check</span><div>Validate and pack with two commands. Node.js 22, nothing to install.</div></li>
+          <li><span>4 · Release</span><div>Push a tag <code>v1.0.0</code>. A workflow builds the package and attaches it to a release.</div></li>
+          <li><span>5 · List</span><div>Optional. Open a pull request on the index repository. A bot reports what the plugin does and a maintainer reviews it.</div></li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <p class="start-lead">In a repository made from the template:</p>
+        <div class="terminal">
+          <div class="terminal-bar"><span>zsh</span><button class="copy" type="button" data-copy="plugin-commands" data-done="Copied">Copy</button></div>
+<pre><code id="plugin-commands" data-text="node tools/validate.mjs plugin
+node tools/pack.mjs plugin dist
+git tag v1.0.0
+git push origin v1.0.0"><span class="l">node tools/validate.mjs plugin</span>
+<span class="l">node tools/pack.mjs plugin dist</span>
+<span class="l">git tag v1.0.0</span>
+<span class="l">git push origin v1.0.0</span></code></pre>
+        </div>
+        <p class="after">To try a plugin before a release, load its folder from the Plugins panel in AgentTerm. It goes through the same validation and confirmation.</p>
+        <div class="start-links">
+          <a class="btn btn--primary" href="https://github.com/AgentTerm/agentterm-plugin-template" rel="noopener">Open the template</a>
+          <a class="btn btn--ghost" href="https://github.com/AgentTerm/AgentTerminal/blob/main/plugin-kit/docs/authoring.md" rel="noopener">Read the author guide</a>
+          <a class="btn btn--ghost" href="https://github.com/AgentTerm/AgentTerminal/blob/main/Docs/Plugins.md" rel="noopener">Specification<span class="visually-hidden"> (in Chinese)</span></a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="gallery" aria-labelledby="gallery-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">Gallery</p>
+      <h2 id="gallery-title">Listed plugins.</h2>
+      <p>Read from the plugin index, the same file AgentTerm reads when you browse plugins.</p>
+    </div>
+    <!-- data-index is the address of index.json relative to the site root. It must be on this site's own origin. -->
+    <div class="plugins" data-plugins data-index="../agentterm-plugins/index.json"
+         data-loading="Loading the index…"
+         data-empty="The index has no plugins yet."
+         data-failed="The index could not be loaded."
+         data-official="Official" data-listed="Listed"
+         data-code="Runs code" data-declarative="Declarative"
+         data-permissions="Permissions" data-none="none" data-version="Version"
+         data-updated="Index built">
+      <p class="plugins-status" data-plugins-status role="status"></p>
+      <ul class="plugin-list" data-plugins-list hidden></ul>
+      <div class="plugins-fallback" data-plugins-fallback>
+        <p>The list appears here when the index is reachable and scripts are on. You can always read the index repository directly: every listed plugin has one file under <code>plugins/</code>, and each links to its own repository.</p>
+        <p><a class="btn btn--ghost" href="https://github.com/AgentTerm/agentterm-plugins" rel="noopener">Open the index repository</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img src="../assets/brand/logo-horizontal-on-dark.svg" width="157" height="24" alt="AgentTerm" loading="lazy">
+        <span>One prompt. Many hands.</span>
+      </div>
+      <ul class="footer-links">
+        <li><a href="../index.html">Home</a></li>
+        <li><a href="https://github.com/AgentTerm/AgentTerminal" rel="noopener">GitHub</a></li>
+        <li><a href="https://github.com/AgentTerm/AgentTerminal/blob/main/LICENSE" rel="noopener">License</a></li>
+        <li><a href="https://github.com/AgentTerm/AgentTerminal/blob/main/NOTICE" rel="noopener">Notices</a></li>
+        <li><a href="https://github.com/AgentTerm/AgentTerminal/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+        <li><a href="../zh/plugins/index.html" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li>
+      </ul>
+    </div>
+    <div class="legal">
+      <p>AgentTerm is licensed under the Apache License 2.0. Plugins are separate works by their own authors, under their own licences.</p>
+      <p>Third-party names are trademarks of their respective owners. AgentTerm is an independent open-source project and is not affiliated with, sponsored by or endorsed by those companies or products. Third-party CLIs are installed separately.</p>
+      <p>© 2026 AgentTerm contributors</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

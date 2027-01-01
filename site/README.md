@@ -1,6 +1,6 @@
 # AgentTerm 官网
 
-发布地址：<https://yinghuiwang.github.io/AgentTerminal/>
+发布地址：<https://agentterm.github.io/AgentTerminal/>
 
 纯静态站点，手写 HTML 和 CSS，加一个做渐进增强的脚本。没有构建步骤，整个 `site/` 目录就是发布产物。页面不加载任何第三方资源，离线可用。
 
@@ -10,9 +10,11 @@
 | --- | --- |
 | `index.html` | 英文页（默认） |
 | `zh/index.html` | 简体中文页，内容与英文页对等 |
+| `plugins/index.html`、`zh/plugins/index.html` | 插件页（英文、中文）。内容以 [`Docs/Plugins.md`](../Docs/Plugins.md) 为准；插件功能发布前，页面上要写明 0.2 还不能安装插件 |
 | `404.html` | 找不到页面时显示。样式、图标和标志都内联，因为它会在任意层级的地址下被返回 |
 | `assets/site.css` | 全部样式。色板和字体栈来自品牌规范 A1（[`brand/AgentTerm-Brand-Guide.pdf`](../brand/AgentTerm-Brand-Guide.pdf)、[`brand/developer/AgentTerm.css`](../brand/developer/AgentTerm.css)）。只用系统字体，不分发字体文件 |
 | `assets/site.js` | 复制按钮、截图放大、滚动渐入、小屏菜单的自动收起。关掉脚本页面仍然完整，小屏菜单用 `<details>` 实现，不依赖脚本 |
+| `assets/plugins.js` | 只有插件页加载。读取插件索引并渲染列表；没有脚本或取不到索引时，页面显示说明和指向索引仓库的链接 |
 | `assets/brand/` | 从 [`brand/`](../brand/README.md) 复制或导出的标志、图标、分享图和首屏插画，对应关系见「更新品牌文件」 |
 | `assets/shots/` | 产品截图 |
 | `content/copy.md` | 中英对照的文案稿 |
@@ -102,3 +104,12 @@ magick brand/media/Mint-Night.png -resize 1600x -dither None -colors 96 -strip -
 [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) 在 `main` 分支的 `site/**` 有变更时发布，也可以在 Actions 页面手动触发。它把 `site/` 原样上传为 Pages 产物。
 
 首次使用前，需要在仓库的 Settings → Pages 里把 Source 设为 GitHub Actions。
+
+## 插件页与索引地址
+
+插件页的列表读取插件索引 `index.json`。地址写在两个插件页的 `data-index` 属性里，是**相对于站点根目录**的路径，目前是 `../agentterm-plugins/index.json`，也就是同一个 GitHub Pages 域名下索引仓库的站点。
+
+- 站点不加载第三方资源，所以 `assets/plugins.js` 只接受与本站同源的地址，不同源时不发请求，页面保留说明文字。
+- 站点和索引仓库不在同一个账号或组织下时，这个地址取不到，页面显示的就是说明文字和指向索引仓库的链接。迁入组织后需要确认两者同源，或者改成把 `index.json` 同步进 `site/`。
+- 索引里的文字一律当作不可信数据，用 `textContent` 写入；链接只接受 `https://github.com/` 开头的地址。
+- 页面里指向模板仓库和索引仓库的链接用了占位符 `AgentTerm`，组织名确定后替换，见 [`plugin-kit/README.md`](../plugin-kit/README.md)。

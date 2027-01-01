@@ -10,6 +10,29 @@
     return channel.postMessage({op, args});
   };
   window.agentTermReceive = (token, event) => terminals.get(token)?.receive(event);
+  // Terminal colours. A plugin theme replaces some of them; every value is checked here again,
+  // so only hex colours ever reach xterm.
+  const ansi = ['black','red','green','yellow','blue','magenta','cyan','white','brightBlack','brightRed','brightGreen',
+    'brightYellow','brightBlue','brightMagenta','brightCyan','brightWhite'];
+  const base = {
+    background:'#071e24', foreground:'#deeee7', cursor:'#50f9bf',
+    cursorAccent:'#101719', selectionBackground:'#3b806899',
+    black:'#14323a', red:'#ff7b86', green:'#5cf2bf', yellow:'#e9c176',
+    blue:'#88cbff', magenta:'#c5a2ff', cyan:'#48f8bc', white:'#e0efe9',
+    brightBlack:'#7c9f9d', brightRed:'#ffa2ac', brightGreen:'#77facd',
+    brightYellow:'#ffd78f', brightBlue:'#a1c9ff', brightMagenta:'#d8bdff',
+    brightCyan:'#8afbd4', brightWhite:'#f9fafe'
+  };
+  const hex = value => typeof value === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value);
+  const open = new Set();
+  let palette = base;
+  window.agentTermTerminalTheme = theme => {
+    const next = {...base}, t = theme && typeof theme === 'object' ? theme : {};
+    for (const name of ['background','foreground','cursor']) if (hex(t[name])) next[name] = t[name];
+    if (Array.isArray(t.ansi) && t.ansi.length === 16 && t.ansi.every(hex)) ansi.forEach((name, n) => { next[name] = t.ansi[n]; });
+    palette = next;
+    for (const term of open) term.options.theme = palette;
+  };
   window.addEventListener('menu', e => {
     if (e.detail === 'find' && !document.querySelector('dialog[open]')) focused?.find();
   });
@@ -396,16 +419,9 @@
       allowProposedApi: true, cursorBlink: true, cursorStyle: 'block',
       macOptionIsMeta: false, scrollback: 8000, fontSize: 13, lineHeight: 1.22,
       fontFamily: 'Menlo, "SF Mono", "PingFang SC", monospace',
-      theme: {
-        background:'#071e24', foreground:'#deeee7', cursor:'#50f9bf',
-        cursorAccent:'#101719', selectionBackground:'#3b806899',
-        black:'#14323a', red:'#ff7b86', green:'#5cf2bf', yellow:'#e9c176',
-        blue:'#88cbff', magenta:'#c5a2ff', cyan:'#48f8bc', white:'#e0efe9',
-        brightBlack:'#7c9f9d', brightRed:'#ffa2ac', brightGreen:'#77facd',
-        brightYellow:'#ffd78f', brightBlue:'#a1c9ff', brightMagenta:'#d8bdff',
-        brightCyan:'#8afbd4', brightWhite:'#f9fafe'
-      }
+      theme: palette
     });
+    open.add(term);
     // Emoji are two cells wide for current CLIs. electron/mirror.cjs must use the same table.
     if (window.Unicode11Addon && term.unicode) {
       term.loadAddon(new Unicode11Addon.Unicode11Addon());
@@ -506,7 +522,7 @@
         observer.disconnect();
         blocks?.dispose();
         if (!dead) send('terminate').catch(console.error);
-        term.dispose();
+        open.delete(term); term.dispose();
       }
     };
     terminals.set(token, renderer);

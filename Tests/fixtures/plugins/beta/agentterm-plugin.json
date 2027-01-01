@@ -1,0 +1,9 @@
+{
+  "manifestVersion": 1,
+  "id": "fixture/beta",
+  "name": "Beta",
+  "version": "2.0.0",
+  "description": "Host smoke test fixture: a second plugin whose files and storage the first must not reach.",
+  "engines": { "agentterm": ">=0.3.0" },
+  "main": "main.js"
+}

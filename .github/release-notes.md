@@ -18,6 +18,8 @@ Preview build. The installers are **not signed or notarized**, so each system as
 
 Every file was built on its own platform by the release workflow, which also starts a shell from the packed app, reconnects to it and stops it. The macOS Apple Silicon build is the one used day to day. The Windows and Linux builds have had no hands-on testing yet; please report what breaks.
 
+Plugins (new in 0.3) were tested on macOS only: the five official examples install from the index, run and uninstall. The plugin host has not been run on Windows or Linux.
+
 `SHA256SUMS.txt` lists the checksum of each file.
 
 ---
@@ -29,3 +31,5 @@ Every file was built on its own platform by the release workflow, which also sta
 - **Linux**：给 AppImage 加执行权限后运行（需要 FUSE 2，Ubuntu 上是 `libfuse2`），或 `sudo apt install ./AgentTerm-linux-*.deb`。
 
 每个文件都由发布流程在对应平台上构建，并从打包后的应用里启动、重连、停止过一个 Shell。日常使用的是 macOS Apple Silicon 版；Windows 和 Linux 版还没有人工试用过，遇到问题请提 issue。
+
+插件（0.3 新增）只在 macOS 上测试过：五个官方示例可以从索引安装、运行和卸载。插件宿主还没有在 Windows 和 Linux 上运行过。

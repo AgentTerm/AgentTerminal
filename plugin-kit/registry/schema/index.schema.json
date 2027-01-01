@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://AgentTerm.github.io/agentterm-plugins/schema/index.schema.json",
+  "title": "AgentTerm plugin index (index.json), schema 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "generated", "plugins"],
+  "properties": {
+    "schema": { "const": 1 },
+    "generated": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$", "description": "UTC time the index was built." },
+    "plugins": { "type": "array", "items": { "$ref": "#/$defs/plugin" } }
+  },
+  "$defs": {
+    "plugin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "description", "tier", "repository", "latest"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "author": { "type": "string" },
+        "tier": { "enum": ["official", "listed"], "description": "official: maintained by the index organisation. listed: a third-party plugin accepted through a reviewed pull request." },
+        "repository": { "type": "string", "pattern": "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" },
+        "latest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "url", "sha256", "size", "engines", "permissions", "contributes", "code"],
+          "properties": {
+            "version": { "type": "string" },
+            "url": { "type": "string", "pattern": "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/releases/download/v[^/]+/agentterm-plugin\\.tgz$", "description": "Starts with https://github.com/<id>/releases/download/." },
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "size": { "type": "integer", "minimum": 1, "maximum": 20971520 },
+            "engines": { "type": "object", "additionalProperties": false, "required": ["agentterm"], "properties": { "agentterm": { "type": "string" } } },
+            "permissions": { "type": "array", "items": { "type": "string" } },
+            "contributes": {
+              "type": "object", "additionalProperties": false,
+              "description": "Number of contributions of each kind. Kinds with none are left out.",
+              "properties": { "agents": { "type": "integer", "minimum": 1 }, "languageServers": { "type": "integer", "minimum": 1 }, "themes": { "type": "integer", "minimum": 1 }, "snippets": { "type": "integer", "minimum": 1 }, "templates": { "type": "integer", "minimum": 1 }, "commands": { "type": "integer", "minimum": 1 } }
+            },
+            "code": { "type": "boolean", "description": "True when the plugin has a main script." }
+          }
+        }
+      }
+    }
+  }
+}

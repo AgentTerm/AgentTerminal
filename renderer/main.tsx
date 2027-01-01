@@ -9,8 +9,14 @@ type Question = { title: string; value: string; done: (value: string | null)=>vo
 declare global {
   interface Window {
     agentTermPrompt: (title: string, value: string)=>Promise<string | null>;
-    agentTermWelcome: (existing:boolean)=>void;
+    agentTermWelcome: (existing:boolean, extra?:PluginAgent[])=>void;
+    /** The answer to pluginList, fetched before app.js starts and handed over again on every change. */
+    agentTermPluginData?: unknown;
+    agentTermPlugins?: (data:unknown)=>void;
+    agentTermPluginPanel?: (message:unknown)=>void;
     desktop: {
+      onPlugins: (callback:()=>void)=>void;
+      onPluginPanel: (callback:(message:unknown)=>void)=>void;
       onMenu: (callback:(action:string)=>void)=>void;
       onStatus: (callback:(id:string, status:unknown)=>void)=>void;
       onLanguage: (callback:(root:string)=>void)=>void;
@@ -24,9 +30,15 @@ declare global {
   }
 }
 
+// An assistant contributed by a plugin: its index in app.js's agent list, and an icon app.js has already checked.
+type PluginAgent = { index: number; name: string; icon: string };
 function Welcome() {
   const [existing,setExisting] = useState(false);
-  window.agentTermWelcome = setExisting;
+  const [extra,setExtra] = useState<PluginAgent[]>([]);
+  window.agentTermWelcome = (now,list=[])=>{
+    setExisting(now);
+    setExtra(old=>JSON.stringify(old)===JSON.stringify(list) ? old : list);
+  };
   // [index in the shared agent list, label]. Shell stays at index 3.
   const agents: [number,string][] = [[0,'Claude Code'], [1,'Codex'], [4,'Grok Build'], [2,'Gemini CLI'], [3,'Shell']];
   return <div className="start">
@@ -51,6 +63,11 @@ function Welcome() {
           {i===3 && <path fill="none" stroke="#acb4c5" strokeWidth="2" d="M4 5l7 7-7 7m9 0h7"/>}
           {i===4 && <path fill="none" stroke="#e8eaf2" strokeLinecap="round" strokeWidth="2.2" d="M5 19 19 5M8.5 8.5a6.5 6.5 0 0 0 7 7"/>}
         </svg>
+        <span>{name}</span><svg className="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+      </button>)}
+      {extra.map(({index,name,icon})=>
+      <button key={'plugin-'+index} data-act={'quick:'+index} className="card">
+        <svg className="agent" viewBox="0 0 24 24" fill="#a2bcba" fillRule="evenodd" aria-hidden="true"><path d={icon}/></svg>
         <span>{name}</span><svg className="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
       </button>)}
     </div>
@@ -117,9 +134,22 @@ window.desktop.onMenu(action=>{
 });
 window.desktop.onStatus((id,status)=>window.agentTermStatus?.(id,status));
 window.desktop.onLanguage(root=>window.agentTermLanguage?.(root));
+// Installed plugins and what they contribute. The newest answer wins, and it is kept on the
+// window as well, because a change can arrive before app.js has loaded and can take it.
+let pluginAsk = 0;
+async function pluginRefresh() {
+  const turn = ++pluginAsk, data = await window.desktop.invoke('pluginList',{}).catch(()=>null);
+  if (turn !== pluginAsk) return;
+  window.agentTermPluginData = data;
+  window.agentTermPlugins?.(data);
+}
+window.desktop.onPlugins(()=>{ pluginRefresh(); });
+window.desktop.onPluginPanel(message=>window.agentTermPluginPanel?.(message));
 window.desktop.onPacket(async (token,event)=>{ await window.agentTermReceive(token,event); });
 
 async function boot() {
+  // Saved sessions may use assistants from plugins, so app.js needs the list when it starts.
+  await pluginRefresh();
   for (const file of ['vendor/xterm.js','vendor/addon-search.js','vendor/addon-unicode11.js','bridge.js','app.js']) {
     await new Promise<void>((resolve,reject)=>{
       const script=document.createElement('script');

@@ -1,0 +1,133 @@
+// Part of "npm run test:electron": a fixture plugin in the isolated profile, through the real
+// window, preload allowlist and IPC. The plugin is written to the temporary data directory the
+// way the installer leaves one; its assistant is /bin/sh printing a line, so no real assistant
+// runs and nothing reaches the network.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+
+async function waitFor(check, label, ms=15000) {
+  const until=Date.now()+ms;
+  let last;
+  while (Date.now()<until) {
+    if (last=await check()) return last;
+    await delay(60);
+  }
+  throw Error('Timed out: '+label);
+}
+const id='Smoke/Fixture', agent=id+':echo';
+const manifest={manifestVersion:1,id,name:'冒烟夹具',version:'1.0.0',description:'助手、主题和命令片段各一个。',engines:{agentterm:'>=0.1.0'},
+  contributes:{
+    agents:[{id:'echo',name:'夹具助手',commands:['agentterm-no-such-cli','sh'],args:['-c','echo PLUGIN-AGENT-$((40+2)); exec sleep 600'],icon:'M4 4h16v16H4z'}],
+    themes:[{id:'plum',name:'Plum',colors:{bg:'#2a1030',accent:'#ffcc00'},terminal:{background:'#2a1030',foreground:'#f0e0f0'},editor:{comment:'#998899'}}],
+    snippets:[{id:'sum',title:'夹具片段',command:'echo SNIP-$((6*7))'}]}};
+
+async function run(win,store,sessions,plugins) {
+  if (process.platform==='win32') { console.log('SKIP plugin contributions in the window (POSIX shell fixture)'); return; }
+  const web=win.webContents, project=store.authorize(store.home);
+  const page=(code,gesture=false)=>web.executeJavaScript(code,gesture);
+  const has=selector=>page('Boolean(document.querySelector('+JSON.stringify(selector)+'))');
+  const click=selector=>page('document.querySelector('+JSON.stringify(selector)+').click()',true);
+  const invoke=(op,args={})=>page('window.desktop.invoke('+JSON.stringify(op)+','+JSON.stringify(args)+')');
+  const text=selector=>page('(document.querySelector('+JSON.stringify(selector)+')?.textContent||"").replace(/\\u00a0/g," ")');
+  const color=name=>page('getComputedStyle(document.documentElement).getPropertyValue('+JSON.stringify(name)+').trim()');
+  const stored=async()=>(await invoke('load')).sessions;
+  const directory=path.join(store.home,'Plugins','smoke__fixture','1.0.0');
+  try {
+    assert.deepEqual(await invoke('pluginList'),{plugins:[],contributions:{agents:[],languageServers:[],themes:[],snippets:[],templates:[],commands:[],panels:[]},online:false});
+    assert.equal(await page('typeof window.desktop.onPlugins'),'function');
+    assert.equal(await page('typeof window.desktop.onPluginPanel'),'function');
+    await invoke('store',{state:{projects:[project],folded:[],layout:{},sessions:[],names:{},pins:[]}});
+    await win.loadFile(path.resolve(__dirname,'../ui-dist/index.html'));
+    await waitFor(()=>has('#welcome .cards [data-act="quick:4"]'),'welcome page');
+    assert.ok(!await has('[data-act="quick:5"]'));
+
+    // Installed while the window is open: the change event makes the page ask again.
+    fs.mkdirSync(directory,{recursive:true});
+    fs.writeFileSync(path.join(directory,'agentterm-plugin.json'),JSON.stringify(manifest));
+    store.pluginSave({id,version:'1.0.0',tier:'listed',source:'https://github.com/'+id,sha256:'0'.repeat(64)});
+    plugins.refresh();
+    await waitFor(()=>has('#welcome .cards [data-act="quick:5"]'),'the plugin assistant on the welcome page');
+    assert.match(await text('#welcome .cards [data-act="quick:5"]'),/夹具助手/);
+    assert.equal(await page('document.querySelector(\'#welcome [data-act="quick:5"] svg.agent path\').getAttribute("d")'),'M4 4h16v16H4z');
+    const listed=await invoke('pluginList');
+    assert.deepEqual(listed.plugins.map(item=>[item.id,item.name,item.version,item.enabled,item.tier,item.code,item.problem]),[[id,'冒烟夹具','1.0.0',true,'listed',false,undefined]]);
+    assert.deepEqual(listed.contributions.agents,[{key:agent,plugin:id,id:'echo',name:'夹具助手',icon:'M4 4h16v16H4z'}]);
+    assert.ok(!JSON.stringify(listed.contributions.agents).includes('sleep'),'the window is not told what the assistant runs');
+    // Operations other modules provide pass the preload allowlist and reach the main process.
+    for (const op of ['pluginIndex','pluginPrepare','pluginCommit','pluginCancel','pluginUpdates','pluginCommand','pluginPanelPost','pluginOnline'])
+      assert.match(await page('window.desktop.invoke('+JSON.stringify(op)+',{}).then(()=>"",error=>error.message)'),/^$|Error invoking remote method/,op);
+    console.log('PASS pluginList over IPC; a plugin installed at run time appears on the welcome page');
+
+    // Start the assistant from the new-session dialog. What runs comes from the manifest.
+    await click('#welcome [data-act="quick:5"]');
+    await waitFor(()=>has('#dialog[open] .options .active[data-act="agent:5"]'),'new-session dialog with the plugin assistant chosen');
+    await click('#dialog [data-act="create"]');
+    await waitFor(async()=>/PLUGIN-AGENT-42/.test(await text('.pane:not([hidden]) .xterm-rows')),'the plugin assistant to run');
+    await waitFor(()=>has('.pane:not([hidden]) .heading .tag.s-online'),'plugin assistant shown as online');
+    await waitFor(async()=>(await stored()).length===1,'the session to be stored');
+    const echo=(await stored())[0];
+    assert.equal(echo.agent,agent);
+    // The window cannot substitute its own command line for the plugin's.
+    await assert.rejects(invoke('start',{id:'11111111-1111-4111-8111-111111111111',token:'t',project,agent:'Smoke/Fixture:other',plugin:{commands:['sh'],args:[]},cols:80,rows:24}),/已停用或已卸载/);
+    console.log('PASS plugin assistant starts from the dialog with the arguments of its manifest');
+
+    // Theme: chosen in the search panel, applied to the page and the terminal at once, and stored.
+    const before=await color('--bg');
+    await click('#toolbar [data-act="search"]');
+    await waitFor(()=>has('#results [data-act="theme:0"]'),'theme in the search panel');
+    assert.match(await text('#results [data-act="theme:0"]'),/主题：Plum/);
+    assert.match(await text('#results [data-act="snippet:0"]'),/夹具片段.*echo SNIP/);
+    await click('#results [data-act="theme:0"]');
+    await waitFor(async()=>await color('--bg')==='#2a1030','theme colours on the page');
+    assert.equal(await color('--mint'),'#ffcc00');
+    await waitFor(()=>page('[...document.querySelectorAll(".pane:not([hidden]) .xterm, .pane:not([hidden]) .xterm *")].some(node=>getComputedStyle(node).backgroundColor==="rgb(42, 16, 48)")'),'theme colours in the terminal');
+    await waitFor(async()=>(await invoke('load')).layout.theme===id+':plum','the choice to be stored');
+    await waitFor(()=>page('Boolean(window.agentTermEditor)'),'the editor chunk');
+    assert.deepEqual(await page('window.agentTermPluginState.theme.editor'),{comment:'#998899'});
+    console.log('PASS plugin theme switches the page and the terminal and is stored');
+
+    // Snippet: typed at the prompt of a shell session, not run.
+    await click('.pane:not([hidden]) .heading [data-act^="new:"]');
+    await waitFor(()=>has('#dialog[open] [data-act="agent:3"]'),'new-session dialog');
+    await click('#dialog [data-act="agent:3"]');
+    await click('#dialog [data-act="create"]');
+    await waitFor(async()=>(await stored()).length===2,'shell session');
+    await waitFor(()=>has('.pane:not([hidden]) .heading .tag.s-online'),'shell online');
+    await delay(1500);
+    await click('#toolbar [data-act="search"]');
+    await waitFor(()=>has('#results [data-act="snippet:0"]'),'snippet in the search panel');
+    await click('#results [data-act="snippet:0"]');
+    await waitFor(async()=>(await text('.pane:not([hidden]) .xterm-rows')).includes('echo SNIP-$((6*7))'),'snippet typed at the prompt');
+    await delay(700);
+    assert.ok(!(await text('.pane:not([hidden]) .xterm-rows')).includes('SNIP-42'),'the snippet is not executed');
+    console.log('PASS command snippet is typed into the shell prompt without running');
+
+    // Switched off: contributions leave the interface, the theme falls back, the assistant cannot start.
+    const off=await invoke('pluginEnable',{id:'smoke/fixture',enabled:false});
+    assert.deepEqual([off.plugins[0].enabled,off.contributions.agents,off.contributions.themes],[false,[],[]]);
+    await waitFor(async()=>await color('--bg')===before,'built-in colours after the plugin is switched off');
+    await click('#toolbar [data-act="search"]');
+    await waitFor(()=>has('#results button'),'search panel');
+    assert.ok(!await has('#results [data-act="snippet:0"]')&&!await has('#results [data-act="theme:0"]'));
+    await click('#dialog [data-act="dismiss"]');
+    await sessions.call('terminate',{id:echo.id});
+    await click('.srow [data-act="select:'+echo.id+'"]');
+    await waitFor(()=>has('.pane:not([hidden]) [data-act="restart:'+echo.id+'"]'),'the stopped plugin session offers a restart');
+    await click('.pane:not([hidden]) [data-act="restart:'+echo.id+'"]');
+    await waitFor(async()=>/插件已停用或已卸载/.test(await text('.pane:not([hidden]) .term')),'the session explains why it cannot start');
+    assert.ok(await has('.srow [data-sid="'+echo.id+'"] .s-off'));
+    await assert.rejects(invoke('start',{id:echo.id,token:'t',project,agent,cols:80,rows:24}),/已停用或已卸载/);
+    const removed=await invoke('pluginRemove',{id});
+    assert.deepEqual(removed.plugins,[]);
+    assert.equal(fs.existsSync(path.dirname(directory)),false);
+    await assert.rejects(invoke('pluginEnable',{id,enabled:true}),/没有安装/);
+    console.log('PASS switching the plugin off removes its contributions; its session stays and explains itself; uninstall deletes it');
+  } finally {
+    for (const item of await stored().catch(()=>[])) await sessions.call('terminate',{id:item.id}).catch(()=>{});
+    if (plugins.get(id)) plugins.remove(id);
+    await invoke('store',{state:{projects:[project],folded:[],layout:{},sessions:[],names:{},pins:[]}}).catch(()=>{});
+  }
+}
+module.exports={run};

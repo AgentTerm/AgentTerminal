@@ -1,13 +1,13 @@
 {
   "name": "agent-terminal",
   "productName": "AgentTerm",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "A local Electron terminal workspace for coding agents and Git review.",
   "license": "Apache-2.0",
   "author": "AgentTerm contributors",
-  "repository": "github:yinghuiwang/AgentTerminal",
-  "homepage": "https://yinghuiwang.github.io/AgentTerminal/",
+  "repository": "github:AgentTerm/AgentTerminal",
+  "homepage": "https://agentterm.github.io/AgentTerminal/",
   "main": "electron/main.cjs",
   "engines": {
     "node": ">=22.12.0"
@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit",
     "build": "node Scripts/build-ui.mjs",
     "start": "npm run build && electron .",
-    "test": "node --experimental-sqlite --test Tests/*.test.cjs && node Tests/Bridge.cjs && node Tests/Web.cjs && node Tests/Xterm.cjs",
+    "test": "node --experimental-sqlite --test Tests/*.test.cjs && node Tests/Bridge.cjs && node Tests/Web.cjs && node Tests/WebPlugins.cjs && node Tests/Xterm.cjs",
     "test:electron": "npm run build && electron . --smoke-test",
     "shots": "npm run build && electron . --site-shots=site/assets/shots",
     "package": "npm run build && electron-builder --dir",
