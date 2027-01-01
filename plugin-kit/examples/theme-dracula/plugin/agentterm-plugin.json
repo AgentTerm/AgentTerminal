@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 1,
+  "id": "AgentTerm/agentterm-theme-dracula",
+  "name": "Dracula theme",
+  "version": "1.0.0",
+  "description": "The Dracula palette for the interface, the terminal and the editor: deep blue-grey surfaces with purple, pink, green and cyan.",
+  "author": "AgentTerm contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/AgentTerm/agentterm-theme-dracula",
+  "engines": { "agentterm": ">=0.3.0" },
+  "contributes": {
+    "themes": [
+      {
+        "id": "dracula",
+        "name": "Dracula",
+        "appearance": "dark",
+        "colors": {
+          "bg": "#282a36", "side": "#21222c", "panel": "#242530", "tile": "#343746", "line": "#44475a",
+          "muted": "#a7abbe", "ink": "#f8f8f2", "accent": "#bd93f9", "red": "#ff5555", "green": "#50fa7b"
+        },
+        "terminal": {
+          "background": "#282a36", "foreground": "#f8f8f2", "cursor": "#f8f8f2",
+          "ansi": [
+            "#21222c", "#ff5555", "#50fa7b", "#f1fa8c", "#bd93f9", "#ff79c6", "#8be9fd", "#f8f8f2",
+            "#6272a4", "#ff6e6e", "#69ff94", "#ffffa5", "#d6acff", "#ff92df", "#a4ffff", "#ffffff"
+          ]
+        },
+        "editor": {
+          "comment": "#6272a4", "keyword": "#ff79c6", "string": "#f1fa8c", "number": "#bd93f9",
+          "type": "#8be9fd", "function": "#50fa7b", "variable": "#f8f8f2"
+        }
+      }
+    ]
+  }
+}

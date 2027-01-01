@@ -370,7 +370,7 @@ test('command line: exit codes and output files', t => {
 
 test('every example and the template validate and pack', () => {
   const plugins = [path.join(kit, 'template', 'plugin'), ...fs.readdirSync(path.join(kit, 'examples')).map(name => path.join(kit, 'examples', name, 'plugin'))];
-  assert.equal(plugins.length, 6);
+  assert.ok(plugins.length >= 6);
   for (const directory of plugins) {
     const result = pack(directory);
     assert.deepEqual(result.errors, [], directory);
