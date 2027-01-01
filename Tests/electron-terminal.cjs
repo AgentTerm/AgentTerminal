@@ -23,7 +23,7 @@ const helper = `(()=>{
   window.__mount=(name,id,project)=>{
     const host=document.createElement('div');
     host.className='term';
-    host.style.cssText='position:fixed;left:0;top:0;width:900px;height:520px;z-index:99999;background:#111215';
+    host.style.cssText='position:fixed;left:0;top:0;width:900px;height:520px;z-index:99999;background:#071e24';
     document.body.append(host);
     const state=terms[name]={host,exit:null};
     state.view=window.mountTerminal(host,{id,project,agent:'shell'},code=>{state.exit=code;});

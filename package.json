@@ -46,7 +46,7 @@
     "asar": false,
     "files": ["electron/**/*", "ui-dist/**/*", "LICENSE", "NOTICE", "Web/vendor/LICENSE*", "package.json"],
     "afterPack": "./Scripts/prepare-pty.cjs",
-    "mac": { "icon": "brand/icon.icns", "category": "public.app-category.developer-tools", "identity": null },
+    "mac": { "icon": "brand/icons/AgentTerm.icns", "category": "public.app-category.developer-tools", "identity": null },
     "linux": { "category": "Development" }
   }
 }

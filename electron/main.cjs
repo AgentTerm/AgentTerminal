@@ -182,7 +182,7 @@ async function launch() {
   installIPC();
   menu();
   win=new BrowserWindow({title:'AgentTerm',width:1350,height:840,minWidth:890,minHeight:540,
-    backgroundColor:'#111215',show:false,
+    backgroundColor:'#071e24',show:false,
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,webSecurity:true,backgroundThrottling:false}});
   const web=win.webContents;

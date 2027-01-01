@@ -1,0 +1,19 @@
+:root {
+  --at-mint: #50F9BF;
+  --at-ink: #071E24;
+  --at-pine: #006951;
+  --at-snow: #F3FAF7;
+  --at-slate: #A2BCBA;
+  --at-panel: #103139;
+  --at-blue: #88CBFF;
+  --at-amber: #FFD37A;
+  --at-red: #FF938B;
+  --at-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  --at-code: "SFMono-Regular", Menlo, Consolas, monospace;
+  --at-background: var(--at-ink);
+  --at-text: var(--at-snow);
+  --at-accent: var(--at-mint);
+}
+@media (prefers-color-scheme: light) {
+  :root { --at-background: var(--at-snow); --at-text: var(--at-ink); --at-accent: var(--at-pine); }
+}

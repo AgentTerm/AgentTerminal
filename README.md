@@ -1,6 +1,6 @@
 <h1><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="brand/logo-horizontal.svg">
-  <img src="brand/logo-horizontal-on-light.svg" alt="AgentTerm" height="44">
+  <source media="(prefers-color-scheme: dark)" srcset="brand/identity/Horizontal-on-dark.svg">
+  <img src="brand/identity/Horizontal-on-light.svg" alt="AgentTerm" height="44">
 </picture></h1>
 
 English · [简体中文](README.zh-CN.md) · [Website](https://yinghuiwang.github.io/AgentTerminal/)

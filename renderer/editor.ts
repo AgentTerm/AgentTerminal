@@ -285,22 +285,22 @@ monaco.editor.defineTheme('agentterm', {
     { token: 'event', foreground: 'ffd78f' }, { token: 'decorator', foreground: 'd8bdff' }
   ],
   colors: {
-    'editor.background': '#121317', 'editor.foreground': '#e1e4eb',
-    'editorLineNumber.foreground': '#6b7180', 'editorLineNumber.activeForeground': '#c4c8d3',
-    'editorCursor.foreground': '#75eac9', 'editor.selectionBackground': '#46756d99',
-    'editor.inactiveSelectionBackground': '#46756d55', 'editor.lineHighlightBackground': '#1a1c21',
-    'editor.lineHighlightBorder': '#00000000', 'editorGutter.background': '#121317',
-    'editorWidget.background': '#1c1e24', 'editorWidget.border': '#3b3e49',
-    'editorSuggestWidget.background': '#1c1e24', 'editorHoverWidget.background': '#1c1e24',
-    'input.background': '#1e2026', 'input.border': '#393c46', 'focusBorder': '#5eaca0',
-    'editor.findMatchBackground': '#68dfbe55', 'editor.findMatchHighlightBackground': '#68dfbe26',
-    'editorIndentGuide.background1': '#24262c', 'editorIndentGuide.activeBackground1': '#3b3e49',
-    'scrollbarSlider.background': '#393d4699', 'scrollbarSlider.hoverBackground': '#4b505b',
-    'scrollbarSlider.activeBackground': '#5b606b', 'editorOverviewRuler.border': '#00000000',
-    'diffEditor.insertedTextBackground': '#78dfab26', 'diffEditor.removedTextBackground': '#ff8a9026',
-    'diffEditor.insertedLineBackground': '#15322880', 'diffEditor.removedLineBackground': '#381f2780',
-    'menu.background': '#1c1e24', 'menu.foreground': '#e6e7ed', 'menu.selectionBackground': '#203633',
-    'menu.border': '#3b3e49', 'editorBracketMatch.border': '#5eaca0', 'editorBracketMatch.background': '#68dfbe1c'
+    'editor.background': '#071e24', 'editor.foreground': '#deeee7',
+    'editorLineNumber.foreground': '#648786', 'editorLineNumber.activeForeground': '#c4d3d3',
+    'editorCursor.foreground': '#50f9bf', 'editor.selectionBackground': '#3b806899',
+    'editor.inactiveSelectionBackground': '#3b806855', 'editor.lineHighlightBackground': '#0e272d',
+    'editor.lineHighlightBorder': '#00000000', 'editorGutter.background': '#071e24',
+    'editorWidget.background': '#0f2a31', 'editorWidget.border': '#2b5059',
+    'editorSuggestWidget.background': '#0f2a31', 'editorHoverWidget.background': '#0f2a31',
+    'input.background': '#112c33', 'input.border': '#294d56', 'focusBorder': '#4cbe97',
+    'editor.findMatchBackground': '#50f9bf55', 'editor.findMatchHighlightBackground': '#50f9bf26',
+    'editorIndentGuide.background1': '#15333b', 'editorIndentGuide.activeBackground1': '#2b5059',
+    'scrollbarSlider.background': '#294d5699', 'scrollbarSlider.hoverBackground': '#3c616a',
+    'scrollbarSlider.activeBackground': '#547271', 'editorOverviewRuler.border': '#00000000',
+    'diffEditor.insertedTextBackground': '#61f6c326', 'diffEditor.removedTextBackground': '#ff938b26',
+    'diffEditor.insertedLineBackground': '#0d3a2f80', 'diffEditor.removedLineBackground': '#381f2780',
+    'menu.background': '#0f2a31', 'menu.foreground': '#e3f0eb', 'menu.selectionBackground': '#183e34',
+    'menu.border': '#2b5059', 'editorBracketMatch.border': '#4cbe97', 'editorBracketMatch.background': '#50f9bf1c'
   }
 });
 
