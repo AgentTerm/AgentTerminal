@@ -1,6 +1,6 @@
 # AgentTerm 0.2.0 开发交接
 
-更新于 2026-12-30 · [公开仓库](https://github.com/yinghuiwang/AgentTerminal) · [Electron 迁移基线 `a61cfa2`](https://github.com/yinghuiwang/AgentTerminal/commit/a61cfa21d8e7ad86930f7ee439d49b8996e888d9) · [Apache-2.0](../LICENSE)
+更新于 2026-12-30 · [公开仓库](https://github.com/AgentTerm/AgentTerminal) · [Electron 迁移基线 `a61cfa2`](https://github.com/AgentTerm/AgentTerminal/commit/a61cfa21d8e7ad86930f7ee439d49b8996e888d9) · [Apache-2.0](../LICENSE)
 
 **接手结论**　`main` 已切换到 Electron。当前预览版可运行并排终端、重连存活的 Shell 并恢复全屏程序画面、显示 Claude Code 会话是否在等待输入或审批、编辑文本、按文件或差异块暂存，以及安全清理工作树。本机全部自动化检查通过。仍需用真实助手验收状态与通知，验证中文输入法候选窗、打包后的窗口和跨平台行为，尚无签名公证的发行包。
 
@@ -15,7 +15,7 @@
 仓库名为 `AgentTerminal`，应用名为 `AgentTerm`。建议用 Node.js 24 与 CI 保持一致，最低版本为 22.12.0。准备 npm、Git 和 macOS Xcode 命令行工具。只验证 Shell 无需安装或登录任何助手。
 
 ```sh
-git clone https://github.com/yinghuiwang/AgentTerminal.git
+git clone https://github.com/AgentTerm/AgentTerminal.git
 cd AgentTerminal
 git rev-parse --short HEAD
 node -v
@@ -33,7 +33,7 @@ npm start
 
 ## 验证记录
 
-[迁移基线的 GitHub Actions](https://github.com/yinghuiwang/AgentTerminal/actions/runs/52665314688) 在 macOS、Node.js 24 下完成了以下检查。工作流见 [macos.yml](../.github/workflows/macos.yml)。
+[迁移基线的 GitHub Actions](https://github.com/AgentTerm/AgentTerminal/actions/runs/52665314688) 在 macOS、Node.js 24 下完成了以下检查。工作流见 [macos.yml](../.github/workflows/macos.yml)。
 
 | 检查 | 结果 | 覆盖范围 |
 | --- | --- | --- |
@@ -147,7 +147,7 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 | 文件、暂存和工作树 | [workspace.cjs](../electron/workspace.cjs)、[main.cjs](../electron/main.cjs) | 磁盘操作排队执行。保留目录身份、文件版本、路径边界及提交前的分支、HEAD、暂存内容校验。工作树操作先校验路径位于 `Worktrees/` 下且登记在 `git worktree list` 中。按块暂存先校验差异摘要，不接受界面传来的补丁正文 |
 | 原生依赖与打包 | [package.json](../package.json)、[prepare-pty.cjs](../Scripts/prepare-pty.cjs)、[packaged-smoke.cjs](../Tests/packaged-smoke.cjs) | 安装后和打包后均检查 spawn-helper 的执行权限。变更 Electron、node-pty 或 @xterm 依赖后运行 `npm run package` 和 `npm run test:packaged`。若启用 asar，需把 `electron/hook.cjs` 和 `worker.cjs` 加入 asarUnpack |
 
-完整的新旧技术对应关系见[架构与测试记录](Delivery.md)。[Swift 0.1 基线](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152)可作行为对照。旧版构建脚本和 `dist/AgentTerm.app` 对应 Swift，Electron 无需运行它们。修改共享 Web 文件时注意两端兼容性。
+完整的新旧技术对应关系见[架构与测试记录](Delivery.md)。[Swift 0.1 基线](https://github.com/AgentTerm/AgentTerminal/tree/6cc3152)可作行为对照。旧版构建脚本和 `dist/AgentTerm.app` 对应 Swift，Electron 无需运行它们。修改共享 Web 文件时注意两端兼容性。
 
 ## 数据与会话
 

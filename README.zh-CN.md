@@ -3,7 +3,7 @@
   <img src="brand/identity/Horizontal-on-light.svg" alt="AgentTerm" height="44">
 </picture></h1>
 
-[English](README.md) · 简体中文 · [官网](https://yinghuiwang.github.io/AgentTerminal/)
+[English](README.md) · 简体中文 · [官网](https://agentterm.github.io/AgentTerminal/)
 
 **一款基于 Electron 的终端工作台，支持并排运行编程助手、重连仍在运行的 Shell，以及审阅 Git 更改。**
 
@@ -15,15 +15,15 @@
 
 ## 下载安装
 
-0.2 预览版提供五种安装包，也可以到[官网](https://yinghuiwang.github.io/AgentTerminal/zh/#download)按设备自动选择。
+0.2 预览版提供五种安装包，也可以到[官网](https://agentterm.github.io/AgentTerminal/zh/#download)按设备自动选择。
 
 | 系统 | 安装包 |
 | --- | --- |
-| macOS，Apple Silicon | [AgentTerm-mac-arm64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg) |
-| macOS，Intel | [AgentTerm-mac-x64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg) |
-| Windows 10/11，x64 | [AgentTerm-win-x64.exe](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe) |
-| Linux x64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb) |
-| Linux arm64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb) |
+| macOS，Apple Silicon | [AgentTerm-mac-arm64.dmg](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg) |
+| macOS，Intel | [AgentTerm-mac-x64.dmg](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg) |
+| Windows 10/11，x64 | [AgentTerm-win-x64.exe](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe) |
+| Linux x64 | [AppImage](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage) · [.deb](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb) |
+| Linux arm64 | [AppImage](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage) · [.deb](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb) |
 
 安装包**没有签名和公证**，首次打开需要手动确认：
 
@@ -38,7 +38,7 @@
 建议使用 Node.js 24（最低 22.12.0）、npm 和 Git。macOS 上请安装 Xcode 命令行工具，供原生模块在需要时编译。`npm ci` 严格按 `package-lock.json` 安装。Electron 运行时约 120 MB，在首次 `npm start` 时下载。
 
 ```sh
-git clone https://github.com/yinghuiwang/AgentTerminal.git
+git clone https://github.com/AgentTerm/AgentTerminal.git
 cd AgentTerminal
 npm ci
 npm start
@@ -160,7 +160,7 @@ npm run test:packaged
 
 在应用内审批助手请求仍在规划中。语言服务器的语义高亮用本机的 clangd、gopls 和 SourceKit-LSP 测试过，rust-analyzer 和 Python 的服务器尚未实测。助手状态与通知目前只用脚本模拟的助手测试过，尚未用真实助手会话验收。Git 同步只用本地仓库测试过，尚未对真实的 SSH 或 HTTPS 远端验收。
 
-[Swift 预览版](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152)保留用于对照，原有 Swift 脚本与 Electron 构建流程相互独立。
+[Swift 预览版](https://github.com/AgentTerm/AgentTerminal/tree/6cc3152)保留用于对照，原有 Swift 脚本与 Electron 构建流程相互独立。
 
 ## 许可证
 

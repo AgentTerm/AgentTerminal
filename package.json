@@ -6,8 +6,8 @@
   "description": "A local Electron terminal workspace for coding agents and Git review.",
   "license": "Apache-2.0",
   "author": "AgentTerm contributors",
-  "repository": "github:yinghuiwang/AgentTerminal",
-  "homepage": "https://yinghuiwang.github.io/AgentTerminal/",
+  "repository": "github:AgentTerm/AgentTerminal",
+  "homepage": "https://agentterm.github.io/AgentTerminal/",
   "main": "electron/main.cjs",
   "engines": {
     "node": ">=22.12.0"
