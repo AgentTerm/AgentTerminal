@@ -1,5 +1,5 @@
 'use strict';
-const {app, BrowserWindow, dialog, ipcMain, Menu, Notification, session, shell} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, session, shell} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -181,8 +181,13 @@ async function launch() {
   session.defaultSession.setPermissionCheckHandler(()=>false);
   installIPC();
   menu();
+  // The toolbar doubles as the title bar: macOS keeps only the traffic lights, inset into it, and
+  // Windows draws its window buttons over its right end. Linux keeps the native frame, in dark.
+  const chrome=mac ? {titleBarStyle:'hiddenInset',trafficLightPosition:{x:17,y:17}} :
+    process.platform==='win32' ? {titleBarStyle:'hidden',titleBarOverlay:{color:'#0d242a',symbolColor:'#e3f0eb',height:49}} : {};
+  nativeTheme.themeSource='dark';
   win=new BrowserWindow({title:'AgentTerm',width:1350,height:840,minWidth:890,minHeight:540,
-    backgroundColor:'#071e24',show:false,
+    backgroundColor:'#071e24',show:false,...chrome,
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,webSecurity:true,backgroundThrottling:false}});
   const web=win.webContents;
@@ -190,6 +195,13 @@ async function launch() {
   web.on('will-navigate',event=>event.preventDefault());
   web.on('will-attach-webview',event=>event.preventDefault());
   web.on('render-process-gone',()=>{sessions.detach();if (!closing) win.loadFile(index);});
+  // Tell the page where the system's window buttons sit, so the toolbar leaves room for them.
+  // Website screenshots are taken without that gap: a capture shows the page, not the buttons.
+  const inset=shots ? '' : mac ? 'inset-mac' : process.platform==='win32' ? 'inset-win' : '';
+  const mark=(name,on)=>web.executeJavaScript(`document.documentElement.classList.toggle(${JSON.stringify(name)},${!!on})`).catch(()=>{});
+  web.on('did-finish-load',()=>{ if (inset) mark(inset,true); mark('fullscreen',win.isFullScreen()); });
+  win.on('enter-full-screen',()=>mark('fullscreen',true));
+  win.on('leave-full-screen',()=>mark('fullscreen',false));
   win.on('focus',()=>watcher.look());
   win.on('close',event=>{
     if (closing) return;
