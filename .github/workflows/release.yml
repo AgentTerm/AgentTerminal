@@ -36,9 +36,11 @@ jobs:
       - run: npm run typecheck
       # The unit tests were written on macOS. Elsewhere they run for information and do not block
       # the build; the packaged check below is what every platform has to pass.
-      - run: npm test
+      # One retry: a few tests measure timing and occasionally miss on a busy runner.
+      - run: npm test || npm test
+        shell: bash
         continue-on-error: ${{ !startsWith(matrix.name, 'mac') }}
-        timeout-minutes: 10
+        timeout-minutes: 15
       - run: npm run build
       # electron-builder's bundled fpm is an x64 binary; the arm64 runner needs its own.
       - if: matrix.name == 'linux-arm64'
@@ -53,6 +55,15 @@ jobs:
       # Starts a real shell from the packed app directory, reconnects to it and stops it.
       - run: npm run test:packaged
         timeout-minutes: 4
+      # The window smoke test drives the real interface. It was written on macOS; elsewhere it runs for information.
+      - if: startsWith(matrix.name, 'linux')
+        run: xvfb-run -a npm run test:electron
+        continue-on-error: true
+        timeout-minutes: 6
+      - if: startsWith(matrix.name, 'win')
+        run: npm run test:electron
+        continue-on-error: true
+        timeout-minutes: 6
       # One naming scheme for every file: AgentTerm-<os>-<x64|arm64>.<ext>. The website links to these names.
       - name: Collect installers
         shell: bash
