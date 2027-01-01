@@ -15,10 +15,17 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const inside = process.argv.indexOf('--inside');
 const alive = pid=>{ try { process.kill(pid,0); return true; } catch (error) { return error.code==='EPERM'; } };
+const windows = process.platform==='win32';
+// Windows has no ps: PowerShell reads the same two facts, start time and command line.
+const ask = script=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{encoding:'utf8'}).trim();
 const started = pid=>{
-  try { return execFileSync('/bin/ps',['-p',String(pid),'-o','lstart='],{encoding:'utf8'}).trim(); }
-  catch { return ''; }
+  try {
+    return windows ? ask('(Get-Process -Id '+Number(pid)+').StartTime.Ticks') :
+      execFileSync('/bin/ps',['-p',String(pid),'-o','lstart='],{encoding:'utf8'}).trim();
+  } catch { return ''; }
 };
+const commandOf = pid=>windows ? ask('(Get-CimInstance Win32_Process -Filter "ProcessId='+Number(pid)+'").CommandLine') :
+  execFileSync('/bin/ps',['-p',String(pid),'-o','command='],{encoding:'utf8'});
 async function waitFor(check,label) {
   for (let n=0;n<200;n++) {
     if (await check()) return;
@@ -35,14 +42,16 @@ function locate() {
   const found=given ? [path.resolve(given)] : !fs.existsSync(out) ? [] :
     fs.readdirSync(out).map(name=>path.join(out,name)).filter(dir=>fs.statSync(dir).isDirectory())
       .map(dir=>process.platform==='darwin' ? path.join(dir,meta.productName+'.app') : dir)
-      .filter(dir=>fs.existsSync(dir));
+      // electron-builder also leaves work directories here (.icon-set on Linux); only an unpacked app has resources/app.
+      .filter(dir=>fs.existsSync(process.platform==='darwin' ? dir : path.join(dir,'resources/app')));
   if (found.length!==1) throw Error(found.length ? '找到多个打包产物，请用 AGENTTERM_PACKAGED_APP 指定：\n'+found.join('\n') :
     '未找到打包产物，请先运行 npm run package。');
   const bundle=found[0];
   const mac=bundle.endsWith('.app');
   return { meta, bundle,
     binary: mac ? path.join(bundle,'Contents/MacOS',meta.productName) :
-      path.join(bundle,process.platform==='win32' ? meta.productName+'.exe' : meta.name),
+      path.join(bundle,process.platform==='win32' ? meta.productName+'.exe' :
+        [meta.name,meta.productName].find(name=>fs.existsSync(path.join(bundle,name))) || meta.name),
     app: path.join(bundle,mac ? 'Contents/Resources/app' : 'resources/app') };
 }
 
@@ -63,7 +72,6 @@ function inspect({meta,binary,app}) {
 }
 
 async function outer() {
-  if (process.platform==='win32') throw Error('打包后验收暂不支持 Windows。');
   const target=locate();
   inspect(target);
   const scratch=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'agentterm-packaged-')));
@@ -98,7 +106,7 @@ function helper(app) {
   const base=path.join(app,'node_modules/node-pty');
   // Same lookup order as node-pty's loadNativeModule.
   const dir=['build/Release','build/Debug','prebuilds/'+process.platform+'-'+process.arch]
-    .find(dir=>fs.existsSync(path.join(base,dir,'pty.node')));
+    .find(dir=>fs.existsSync(path.join(base,dir,windows ? 'conpty.node' : 'pty.node')));
   assert.ok(dir,'打包产物缺少当前平台的 pty.node（'+process.platform+'-'+process.arch+'）');
   const file=path.join(base,dir,'spawn-helper');
   if (process.platform==='darwin') {
@@ -138,12 +146,14 @@ async function driver(app,scratch) {
   let shell, worker, stopped=false;
   try {
     await attach();
-    await input('export AT_PACKAGED=live; echo FIRST-$AT_PACKAGED-$$-$PPID-END');
+    // PowerShell on Windows, zsh or bash elsewhere: same check, each shell's own syntax.
+    await input(windows ? `$env:AT_PACKAGED='live'; echo "FIRST-$($env:AT_PACKAGED)-$PID-$((Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId)-END"` :
+      'export AT_PACKAGED=live; echo FIRST-$AT_PACKAGED-$$-$PPID-END');
     let match;
     await waitFor(()=>match=/FIRST-live-(\d+)-(\d+)-END/.exec(output),'写入与读回');
     shell=Number(match[1]); worker=Number(match[2]);
     note(worker); note(shell);
-    const command=execFileSync('/bin/ps',['-p',String(worker),'-o','command='],{encoding:'utf8'});
+    const command=commandOf(worker);
     assert.ok(command.includes(process.execPath) && command.includes(path.join(app,'electron/worker.cjs')),
       '后台进程不是打包产物里的 worker：'+command);
     console.log('PASS 打包后的 Electron '+process.versions.electron+' 启动 Shell，写入并读回（worker '+worker+'，shell '+shell+'）');
@@ -156,7 +166,7 @@ async function driver(app,scratch) {
     await attach();
     assert.ok(/FIRST-live-\d+-\d+-END/.test(output),'重连后缺少回放。');
     await assert.rejects(sessions.call('input',{id,token:previous,data:'YQ=='}));
-    await input('echo AGAIN-$AT_PACKAGED-$$-END');
+    await input(windows ? 'echo "AGAIN-$($env:AT_PACKAGED)-$PID-END"' : 'echo AGAIN-$AT_PACKAGED-$$-END');
     await waitFor(()=>match=/AGAIN-live-(\d+)-END/.exec(output),'重连后读回');
     assert.equal(Number(match[1]),shell,'重连到了另一个进程。');
     console.log('PASS 断开后重连到同一进程，环境变量与回放仍在，旧连接输入被拒绝');
@@ -164,7 +174,7 @@ async function driver(app,scratch) {
     assert.equal(await sessions.call('terminate',{id}),true);
     stopped=true;
     await waitFor(()=>!alive(shell) && !alive(worker),'进程结束');
-    await waitFor(()=>!fs.existsSync(endpoint),'套接字清理');
+    if (!windows) await waitFor(()=>!fs.existsSync(endpoint),'套接字清理');   // a named pipe is not a file
     assert.equal(await sessions.call('terminate',{id}),true);
     console.log('PASS 停止后 Shell 与后台进程均已结束，套接字已清理');
   } finally {
