@@ -16,12 +16,12 @@
 
 | 字段 | 中文 | English |
 | --- | --- | --- |
-| `<title>` | AgentTerm：并排运行编程助手的终端工作台 | AgentTerm: a terminal workspace for coding agents |
+| `<title>` | AgentTerm — 面向开发者的 AI 智能体终端 | AgentTerm — An AI agent terminal for developers |
 | `description` | AgentTerm 是开源的 macOS 终端工作台。并排运行编程助手和 Shell，重连仍在运行的会话，在同一个窗口里编辑文件、审阅差异、管理 Git。Apache-2.0，目前是 0.2 预览版，需从源码构建。 | AgentTerm is an open-source terminal workspace for macOS. Run coding agents and shells side by side, reconnect to sessions that are still running, and edit files, review diffs and manage Git in the same window. Apache-2.0. Currently a 0.2 preview, built from source. |
-| `og:title` | AgentTerm：并排运行编程助手的终端工作台 | AgentTerm: a terminal workspace for coding agents |
+| `og:title` | AgentTerm — 面向开发者的 AI 智能体终端 | AgentTerm — An AI agent terminal for developers |
 | `og:description` | 左边让助手改代码，右边跑测试，改完在同一个窗口里审阅和提交。开源，在本机运行，不需要账号。 | Let an agent change code in one pane and run the tests in another, then review and commit in the same window. Open source, runs on your machine, no account. |
-| `og:image` | `site/assets/shots/hero-1600.png` | same |
-| `og:image:alt` | AgentTerm 窗口：左侧是项目和会话列表，中间的助手会话在等待审批，右边的 Shell 刚跑完测试 | The AgentTerm window: projects and sessions in the sidebar, an agent session waiting for approval, and a shell that has just run the tests |
+| `og:image` | `site/assets/brand/social-card.png`（1200×630，来自 `brand/media/Social-Card.png`） | same |
+| `og:image:alt` | AgentTerm，One prompt. Many hands. 像素风夜景，薄荷绿的章鱼 Mint 站在湖边。 | AgentTerm. One prompt. Many hands. A pixel-art night scene with Mint, the mint-green octopus, beside a lake. |
 | `og:type` / `og:site_name` | `website` / AgentTerm | same |
 | `keywords`（可选） | 终端, 编程助手, Claude Code, Codex, Gemini CLI, Git 审阅, 工作树, 开源, macOS | terminal, coding agents, Claude Code, Codex, Gemini CLI, Git review, worktree, open source, macOS |
 
@@ -29,41 +29,28 @@
 
 ## 2. 首屏 · Hero
 
-主图：`hero.png`。
+首屏按品牌规范 A1 排：夜景插画（`brand/media/Mint-Night.png`）铺在首屏，字标和文案放在左上方的夜空留白处，避开右侧的角色 Mint。产品主图 `hero.png` 放在插画下方。
 
-### 2.1 候选 A（首选）
-
-| | 中文 | English |
-| --- | --- | --- |
-| 标题 | 并排运行编程助手的终端 | Run coding agents side by side |
-| 副标题 | 左边让助手改代码，右边跑测试。改完后在同一个窗口里看差异、暂存和提交。AgentTerm 启动你本机已经装好的 CLI，会话在后台继续运行，随时可以重连。 | Let an agent change code in one pane and run the tests in another. Then read the diff, stage and commit in the same window. AgentTerm starts the CLIs already installed on your machine, and sessions keep running in the background until you reconnect. |
-| 主按钮 | 从源码构建 | Build from source |
-| 次按钮 | 在 GitHub 查看 | View on GitHub |
-
-首选理由：标题直接说出产品做什么，与 README 第一句一致；副标题覆盖并排、审阅、重连三件事。
-
-### 2.2 候选 B
+### 2.1 现行文案
 
 | | 中文 | English |
 | --- | --- | --- |
-| 标题 | 助手、终端和审阅，在一个窗口里 | Agents, shells and review in one window |
-| 副标题 | AgentTerm 是开源的 macOS 终端工作台。并排运行编程助手和 Shell，看出哪个会话在等你，再把它改过的代码逐块审阅后提交。 | AgentTerm is an open-source terminal workspace for macOS. Run coding agents and shells side by side, see which session is waiting for you, and review what it changed hunk by hunk before you commit. |
-| 主按钮 | 开始使用 | Get started |
-| 次按钮 | 查看源码 | Read the source |
+| 字标 | AgentTerm（矢量字标，不用字体拼写） | same |
+| 标语（`<h1>`） | 一条指令，多手协作。 | One prompt. Many hands. |
+| 一句话介绍 | 面向开发者的 AI 智能体终端。 | An AI agent terminal for developers. |
+| 说明 | 左边让助手改代码，右边跑测试。改完后在同一个窗口里看差异、暂存和提交。AgentTerm 启动你本机已经装好的 CLI，会话在后台继续运行，随时可以重连。 | Let an agent change code in one pane and run the tests in another. Then read the diff, stage and commit in the same window. AgentTerm starts the CLIs already installed on your machine, and sessions keep running in the background until you reconnect. |
+| 主按钮 | 在 GitHub 查看 | View on GitHub |
+| 次按钮 | 从源码构建 | Build from source |
+| 插画 alt | 像素风夜景：AgentTerm 的章鱼 Mint 站在湖边的崖上，天上有极光和一弯新月 | Pixel-art night scene: Mint, the AgentTerm octopus, stands on a cliff above a lake, under an aurora and a crescent moon |
 
-### 2.3 候选 C
-
-| | 中文 | English |
-| --- | --- | --- |
-| 标题 | 知道哪个助手在等你 | Know which agent is waiting for you |
-| 副标题 | 同时开着几个编程助手时，AgentTerm 在侧栏标出哪个要审批、哪个已经做完。打开它，看差异，回一句话，再回到自己的终端。 | With several coding agents open at once, AgentTerm marks in the sidebar which one needs approval and which one has finished. Open it, read the diff, answer, and go back to your own terminal. |
-| 主按钮 | 从源码构建 | Build from source |
-| 次按钮 | 在 GitHub 查看 | View on GitHub |
+标语和一句话介绍来自品牌规范，中文是原文，英文的一句话介绍是等义的直译。标语同时用在页脚标志旁边。
 
 ### 2.4 首屏下方的一行说明 · Line under the buttons
 
-- 中文：开源 · Apache-2.0 · macOS（Apple Silicon）· 0.2 预览版 · 界面目前为简体中文
-- English: Open source · Apache-2.0 · macOS on Apple Silicon · 0.2 preview · UI currently in Simplified Chinese
+页面上拆成两行：字标上方一行，按钮下方一行。
+
+- 中文：0.2 预览版 · 开源 · Apache-2.0 ／ macOS（Apple Silicon）· 界面目前为简体中文
+- English: 0.2 preview · Open source · Apache-2.0 / macOS on Apple Silicon · UI currently in Simplified Chinese
 
 ### 2.9 主图说明 · Caption for the main screenshot
 
