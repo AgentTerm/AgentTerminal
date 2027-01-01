@@ -30,13 +30,12 @@ function Welcome() {
   // [index in the shared agent list, label]. Shell stays at index 3.
   const agents: [number,string][] = [[0,'Claude Code'], [1,'Codex'], [4,'Grok Build'], [2,'Gemini CLI'], [3,'Shell']];
   return <div className="start">
-    {/* Brand mark, same art as brand/logo-mark.svg and Web/app.js */}
-    <svg className="mark" viewBox="0 0 64 64" aria-hidden="true">
-      <path fill="#75eac9" d="M17 4H33a3 3 0 0 1 3 3V57a3 3 0 0 1-3 3H17A13 13 0 0 1 4 47V17A13 13 0 0 1 17 4Z"/>
-      <path fill="#3fb898" d="M43 4H47a13 13 0 0 1 13 13V47a13 13 0 0 1-13 13H43a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/>
-      <path d="M15 21l11 11-11 11M45.5 43h9" fill="none" stroke="#0d322a" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round"/>
+    {/* Brand mark "Mint", same art as brand/identity/Mark-on-dark.svg and Web/app.js */}
+    <svg className="mark" viewBox="0 0 40 40" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#50f9bf" fillRule="evenodd" d="M14 5H26V7H30V9H32V13H33V23H31V26H34V28H36V32H31V30H29V28H26V32H28V35H23V33H21V28H19V33H17V35H12V32H14V28H11V30H9V32H4V28H6V26H9V23H7V13H8V9H10V7H14ZM13 13H15V14H17V15H19V16H20V18H19V19H17V20H15V21H13V19H15V18H17V16H15V15H13ZM22 19H28V21H22Z"/>
     </svg>
     <h1>AgentTerm</h1>
+    <div className="tagline">One prompt. Many hands.</div>
     <p>{existing?'选择左侧会话继续工作，或创建一个新会话。':'把终端、编码助手和代码审阅放在同一个工作区。'}</p>
     <button data-act={existing?'new':'open'} className="primary">
       <svg className="i" viewBox="0 0 24 24"><path d="M3 6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM9 13h6m-3-3v6"/></svg>

@@ -298,6 +298,9 @@ async function run(win, store, sessions, out) {
 
     // 1. The assistant session: two turns, each checkpointed when its prompt is submitted, then an approval request.
     live.push(agent.id, shell.id);
+    // 0. Nothing selected yet: the welcome page with the brand mark.
+    await waitFor(() => has('#welcome .start .mark'), 'welcome page');
+    await shot('welcome');
     await click(row(agent.id));
     await waitFor(async () => (await text('.pane .xterm-rows'))?.includes('demo-agent'), 'scripted assistant');
     await waitFor(() => has(row(agent.id) + ' .s-ready'), 'assistant ready');

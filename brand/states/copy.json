@@ -1,0 +1,44 @@
+[
+  {
+    "id": "ready",
+    "zh": "就绪",
+    "color": "#50F9BF",
+    "message": "可以输入下一条指令。",
+    "en": "Ready for a command."
+  },
+  {
+    "id": "thinking",
+    "zh": "思考中",
+    "color": "#88CBFF",
+    "message": "正在整理步骤…",
+    "en": "Planning the next steps…"
+  },
+  {
+    "id": "running",
+    "zh": "执行中",
+    "color": "#50F9BF",
+    "message": "正在运行测试…",
+    "en": "Running tests…"
+  },
+  {
+    "id": "approval",
+    "zh": "等待确认",
+    "color": "#FFD37A",
+    "message": "确认后才会写入文件。",
+    "en": "Waiting for approval to write files."
+  },
+  {
+    "id": "done",
+    "zh": "已完成",
+    "color": "#50F9BF",
+    "message": "测试已通过。",
+    "en": "Tests passed."
+  },
+  {
+    "id": "error",
+    "zh": "出错",
+    "color": "#FF938B",
+    "message": "命令未完成，请查看日志。",
+    "en": "Command failed. Check the log."
+  }
+]

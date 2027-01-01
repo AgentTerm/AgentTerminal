@@ -21,13 +21,13 @@
     function search(reverse = false) {
       if (!input.value) { term.clearSelection(); return; }
       const ok = reverse ? addon.findPrevious(input.value) : addon.findNext(input.value);
-      input.style.color = ok ? '#e6e7ef' : '#ff8188';
+      input.style.color = ok ? '#e4f1ec' : '#ff8188';
     }
     function dismiss() { bar.hidden = true; term.focus(); }
     return () => {
       if (!bar) {
         bar = document.createElement('div');
-        bar.style.cssText = 'position:absolute;top:5px;right:12px;background:#202328;border:1px solid #444854;border-radius:8px;padding:5px;box-shadow:0 6px 25px #0005;z-index:12';
+        bar.style.cssText = 'position:absolute;top:5px;right:12px;background:#122f36;border:1px solid #365962;border-radius:8px;padding:5px;box-shadow:0 6px 25px #0005;z-index:12';
         input = document.createElement('input');
         input.placeholder = '在当前终端查找';
         input.style.cssText = 'width:160px;padding:4px';
@@ -397,13 +397,13 @@
       macOptionIsMeta: false, scrollback: 8000, fontSize: 13, lineHeight: 1.22,
       fontFamily: 'Menlo, "SF Mono", "PingFang SC", monospace',
       theme: {
-        background:'#111215', foreground:'#e1e4eb', cursor:'#75eac9',
-        cursorAccent:'#101719', selectionBackground:'#46756d99',
-        black:'#21252d', red:'#ff7b86', green:'#73dba5', yellow:'#e9c176',
-        blue:'#7db4ff', magenta:'#c5a2ff', cyan:'#62dec3', white:'#e2e4ed',
-        brightBlack:'#858a96', brightRed:'#ffa2ac', brightGreen:'#88e9b9',
+        background:'#071e24', foreground:'#deeee7', cursor:'#50f9bf',
+        cursorAccent:'#101719', selectionBackground:'#3b806899',
+        black:'#14323a', red:'#ff7b86', green:'#5cf2bf', yellow:'#e9c176',
+        blue:'#88cbff', magenta:'#c5a2ff', cyan:'#48f8bc', white:'#e0efe9',
+        brightBlack:'#7c9f9d', brightRed:'#ffa2ac', brightGreen:'#77facd',
         brightYellow:'#ffd78f', brightBlue:'#a1c9ff', brightMagenta:'#d8bdff',
-        brightCyan:'#95f0df', brightWhite:'#f9fafe'
+        brightCyan:'#8afbd4', brightWhite:'#f9fafe'
       }
     });
     // Emoji are two cells wide for current CLIs. electron/mirror.cjs must use the same table.

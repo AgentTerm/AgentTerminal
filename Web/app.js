@@ -46,9 +46,9 @@ const agentOrder=[0,1,4,2,3];
 function logo(n){
 let content=[
 Array.from({length:12},(_,j)=>'<path transform="rotate('+j*30+' 12 12)" d="M10.8 12L10.4 '+(j%3?1.3:0)+'h2.9L13 12Z"/>').join(''),
-Array.from({length:6},(_,j)=>'<path transform="rotate('+j*60+' 12 12)" fill="none" stroke="#d6d9e4" stroke-linejoin="round" stroke-width="1.6" d="M11.9 15.8 6.2 12.5V6.7a5.55 5.55 0 0 1 10.2-2.8"/>').join(''),
+Array.from({length:6},(_,j)=>'<path transform="rotate('+j*60+' 12 12)" fill="none" stroke="#d3e7df" stroke-linejoin="round" stroke-width="1.6" d="M11.9 15.8 6.2 12.5V6.7a5.55 5.55 0 0 1 10.2-2.8"/>').join(''),
 '<path fill="#91a6ff" d="M12 0C13 7 17 11 24 12C17 13 13 17 12 24C11 17 7 13 0 12C7 11 11 7 12 0"/>',
-'<path fill="none" stroke="#acb4c5" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5l7 7-7 7m9 0h7"/>',
+'<path fill="none" stroke="#aec3c2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5l7 7-7 7m9 0h7"/>',
 '<path fill="none" stroke="#e8eaf2" stroke-linecap="round" stroke-width="2.2" d="M5 19 19 5M8.5 8.5a6.5 6.5 0 0 0 7 7"/>'][n];
 return '<svg class="agent" viewBox="0 0 24 24" fill="#ed956f">'+content+'</svg>'}
 
@@ -74,9 +74,10 @@ const live=id=>running.has(id)&&running.get(id).code==null;
 const request=(s,op,args={})=>api(op,{project:s.project,...args});
 const empty=(text,icon='folder',action='')=>`<div class="empty scroll">${ic(icon)}${esc(text)}${action?'<br>'+action:''}</div>`;
 const smallNotice=text=>`<div class="emptyLabel">${esc(text)}</div>`;
-// Brand mark (brand/logo-mark.svg): two side-by-side panes sharing one ">_" prompt.
-const markArt=`<path fill="#75eac9" d="M17 4H33a3 3 0 0 1 3 3V57a3 3 0 0 1-3 3H17A13 13 0 0 1 4 47V17A13 13 0 0 1 17 4Z"/><path fill="#3fb898" d="M43 4H47a13 13 0 0 1 13 13V47a13 13 0 0 1-13 13H43a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/><path d="M15 21l11 11-11 11M45.5 43h9" fill="none" stroke="#0d322a" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>`;
-const mark=`<svg class="mark" viewBox="0 0 64 64" aria-hidden="true">${markArt}</svg>`;
+// Brand mark "Mint", same art as brand/identity/Mark-on-dark.svg (40 grid) and Micro.svg (16 grid, for 16–32 px).
+const markArt=`<path fill="#50f9bf" fill-rule="evenodd" d="M14 5H26V7H30V9H32V13H33V23H31V26H34V28H36V32H31V30H29V28H26V32H28V35H23V33H21V28H19V33H17V35H12V32H14V28H11V30H9V32H4V28H6V26H9V23H7V13H8V9H10V7H14ZM13 13H15V14H17V15H19V16H20V18H19V19H17V20H15V21H13V19H15V18H17V16H15V15H13ZM22 19H28V21H22Z"/>`;
+const markMicro=`<path fill="#50f9bf" fill-rule="evenodd" d="M5 2H11V3H13V5H14V10H13V11H15V14H13V13H11V12H10V15H9V12H7V15H6V12H5V13H3V14H1V11H3V10H2V5H3V3H5ZM4 5H6V6H7V7H8V8H7V9H6V10H4V9H5V8H6V7H5V6H4ZM9 9H12V10H9Z"/>`;
+const mark=`<svg class="mark" viewBox="0 0 40 40" shape-rendering="crispEdges" aria-hidden="true">${markArt}</svg>`;
 function notify(text){
   $('toast').textContent=text;
   $('toast').hidden=false;
@@ -239,7 +240,7 @@ function status(){
 }
 function toolbar(){
   const count=waiting().length;
-  $('toolbar').innerHTML=`<div class="brand row"><svg viewBox="2 2 60 60" width="24" height="24" aria-hidden="true">${markArt}</svg><span>AgentTerm</span></div>
+  $('toolbar').innerHTML=`<div class="brand row"><svg viewBox="0 0 16 16" width="24" height="24" shape-rendering="crispEdges" aria-hidden="true">${markMicro}</svg><span>AgentTerm</span></div>
     <div class="vline"></div>${ib('left','panelL','项目侧栏  ⌘B')}
     <button data-act="search" class="find">${ic('search')}<span>搜索会话或命令</span><kbd class="end">⌘ K</kbd></button>
     <span class="end"></span>${count?`<button class="pending" data-act="inbox" data-n="${count}" title="查看需要你处理的会话">${ic('inbox')}${count} 个会话等待处理</button>`:''}
@@ -298,6 +299,7 @@ function welcome(){
   if(window.agentTermWelcome)return window.agentTermWelcome(existing);
   $('welcome').innerHTML=`<div class="start">${mark}
     <h1>AgentTerm</h1>
+    <div class="tagline">One prompt. Many hands.</div>
     <p>${existing?'选择左侧会话继续工作，或创建一个新会话。':'把终端、编码助手和代码审阅放在同一个工作区。'}</p>
     ${btn(existing?'new':'open',existing?'新建会话':'打开本地项目',existing?'plus':'folderPlus','primary')}
     <div class="caption row">快速启动<span class="grow" style="height:1px;background:var(--line)"></span></div>
@@ -2084,7 +2086,7 @@ function gitGraph(lanes,c){
     outs.push(at);
   });
   while(lanes.length&&lanes.at(-1)==null)lanes.pop();
-  const max=9,x=i=>7+Math.min(i,max)*11,h=38,mid=h/2,color=i=>['#68dfbe','#8fb8ff','#f2b65c','#d9a0ff','#ff8a90','#9fe08a'][i%6];
+  const max=9,x=i=>7+Math.min(i,max)*11,h=38,mid=h/2,color=i=>['#50f9bf','#8fb8ff','#ffd37a','#d9a0ff','#ff938b','#9fe08a'][i%6];
   const path=(x1,y1,x2,y2,i)=>`<path stroke="${color(i)}" d="M${x1} ${y1}${x1===x2?'L'+x2+' '+y2:'C'+x1+' '+(y1+y2)/2+' '+x2+' '+(y1+y2)/2+' '+x2+' '+y2}"/>`;
   const parts=[];
   before.forEach((oid,i)=>{
@@ -2093,7 +2095,7 @@ function gitGraph(lanes,c){
   });
   outs.forEach(at=>parts.push(path(x(col),mid,x(at),h,at)));
   const width=x(Math.max(before.length,lanes.length,1)-1)+7;
-  return `<svg class="gitGraph" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}" aria-hidden="true">${parts.join('')}<circle cx="${x(col)}" cy="${mid}" r="${c.parents.length>1?3:3.6}" fill="${c.parents.length>1?'#15161a':color(col)}" stroke="${color(col)}"/></svg>`;
+  return `<svg class="gitGraph" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}" aria-hidden="true">${parts.join('')}<circle cx="${x(col)}" cy="${mid}" r="${c.parents.length>1?3:3.6}" fill="${c.parents.length>1?'#0a1f25':color(col)}" stroke="${color(col)}"/></svg>`;
 }
 const gitRefs=refs=>refs.map(r=>`<span class="gitTag ${r.kind}${r.head?' head':''}" title="${esc(r.name)}">${r.kind==='tag'?ic('tag'):''}${esc(r.name)}</span>`).join('');
 function gitLogRow(c,i,lanes){

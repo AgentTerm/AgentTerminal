@@ -3,34 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AgentTerm — 给编程助手的终端工作台</title>
+<title>AgentTerm — 面向开发者的 AI 智能体终端</title>
 <meta name="description" content="AgentTerm 是开源的 macOS 终端工作台。并排运行编程助手和 Shell，重连仍在运行的会话，在同一个窗口里编辑文件、审阅差异、管理 Git。Apache-2.0，目前是 0.2 预览版，需从源码构建。">
-<meta name="theme-color" content="#121317">
+<meta name="theme-color" content="#071E24">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://yinghuiwang.github.io/AgentTerminal/zh/">
 <link rel="alternate" hreflang="en" href="https://yinghuiwang.github.io/AgentTerminal/">
 <link rel="alternate" hreflang="zh-Hans" href="https://yinghuiwang.github.io/AgentTerminal/zh/">
 <link rel="alternate" hreflang="x-default" href="https://yinghuiwang.github.io/AgentTerminal/">
+<link rel="icon" href="../assets/brand/favicon.ico" sizes="32x32">
 <link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="../assets/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AgentTerm">
-<meta property="og:title" content="AgentTerm — 给编程助手的终端工作台">
+<meta property="og:title" content="AgentTerm — 面向开发者的 AI 智能体终端">
 <meta property="og:description" content="左边让助手改代码，右边跑测试，改完在同一个窗口里审阅和提交。开源，在本机运行，不需要账号。">
 <meta property="og:url" content="https://yinghuiwang.github.io/AgentTerminal/zh/">
 <meta property="og:image" content="https://yinghuiwang.github.io/AgentTerminal/assets/brand/social-card.png">
-<meta property="og:image:width" content="1280">
-<meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="AgentTerm — The terminal workbench for coding agents">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AgentTerm，One prompt. Many hands. 像素风夜景，薄荷绿的章鱼 Mint 站在湖边。">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="AgentTerm — 给编程助手的终端工作台">
+<meta name="twitter:title" content="AgentTerm — 面向开发者的 AI 智能体终端">
 <meta name="twitter:description" content="左边让助手改代码，右边跑测试，改完在同一个窗口里审阅和提交。开源，在本机运行，不需要账号。">
 <meta name="twitter:image" content="https://yinghuiwang.github.io/AgentTerminal/assets/brand/social-card.png">
-<link rel="preload" href="../assets/fonts/space-grotesk-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="../assets/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/site.css">
 <script src="../assets/site.js" defer></script>
 </head>
@@ -39,7 +37,7 @@
 
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="index.html" aria-label="AgentTerm 首页"><img src="../assets/brand/logo-horizontal.svg" width="123" height="28" alt="AgentTerm"></a>
+    <a class="brand" href="index.html" aria-label="AgentTerm 首页"><picture><source media="(max-width: 520px)" srcset="../assets/brand/mark-micro.svg" width="32" height="32"><img src="../assets/brand/logo-horizontal-on-dark.svg" width="183" height="28" alt="AgentTerm"></picture></a>
     <nav class="nav" aria-label="页面章节">
       <a href="#features">功能</a>
       <a href="#principles">原则</a>
@@ -67,27 +65,33 @@
 <main id="main">
 
 <section class="hero" aria-labelledby="hero-title">
-  <div class="wrap">
-    <div class="hero-split">
-      <div class="hero-main">
-        <p class="eyebrow">0.2 预览版 · 开源 · Apache-2.0</p>
-        <h1 id="hero-title"><span>给编程助手的</span><span>终端工作台</span></h1>
-      </div>
-      <div class="hero-side">
-        <p class="lede">左边让助手改代码，右边跑测试。改完后在同一个窗口里看差异、暂存和提交。AgentTerm 启动你本机已经装好的 CLI，会话在后台继续运行，随时可以重连。</p>
-        <div class="hero-cta">
-          <a class="btn btn--primary" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">在 GitHub 查看
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
-          <a class="btn btn--ghost" href="#start">从源码构建</a>
-        </div>
-        <p class="hero-facts">macOS（Apple Silicon）· 界面目前为简体中文</p>
-      </div>
+  <div class="wrap hero-copy">
+    <p class="eyebrow">0.2 预览版 · 开源 · Apache-2.0</p>
+    <img class="hero-wordmark" src="../assets/brand/wordmark-on-dark.svg" width="246" height="43" alt="AgentTerm">
+    <h1 id="hero-title">一条指令，多手协作。</h1>
+    <p class="hero-intro">面向开发者的 AI 智能体终端。</p>
+    <p class="lede">左边让助手改代码，右边跑测试。改完后在同一个窗口里看差异、暂存和提交。AgentTerm 启动你本机已经装好的 CLI，会话在后台继续运行，随时可以重连。</p>
+    <div class="hero-cta">
+      <a class="btn btn--primary" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">在 GitHub 查看
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+      <a class="btn btn--ghost" href="#start">从源码构建</a>
     </div>
+    <p class="hero-facts">macOS（Apple Silicon）· 界面目前为简体中文</p>
+  </div>
+  <div class="scene">
+    <picture>
+      <source type="image/webp" srcset="../assets/brand/mint-night-960.webp 960w, ../assets/brand/mint-night-1774.webp 1774w" sizes="(max-width: 720px) 150vw, (max-width: 1600px) 100vw, 1600px">
+      <img src="../assets/brand/mint-night-1600.png" width="1600" height="800" fetchpriority="high" decoding="async" alt="像素风夜景：AgentTerm 的章鱼 Mint 站在湖边的崖上，天上有极光和一弯新月">
+    </picture>
+  </div>
+
+  <div class="hero-rest">
+  <div class="wrap">
     <figure class="stage">
       <a class="shot" href="../assets/shots/hero.png" data-zoom>
   <picture>
     <source type="image/webp" srcset="../assets/shots/hero-1600.webp">
-    <img src="../assets/shots/hero-1600.png" width="1600" height="1000" fetchpriority="high" decoding="async" alt="AgentTerm 窗口：左侧是项目和会话列表，中间的助手会话在等待审批，右边的 Shell 刚跑完测试">
+    <img src="../assets/shots/hero-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="AgentTerm 窗口：左侧是项目和会话列表，中间的助手会话在等待审批，右边的 Shell 刚跑完测试">
   </picture>
 </a>
       <figcaption>截图使用演示项目。图中助手面板的输出来自演示脚本，不是真实助手会话。</figcaption>
@@ -130,6 +134,7 @@
       </ul>
     </div>
   </div>
+  </div>
 </section>
 
 <section class="section" id="features" aria-labelledby="features-title">
@@ -155,20 +160,20 @@
         </div>
         <div class="diagram">
           <svg viewBox="0 0 800 500" role="img" aria-label="示意图：一个窗口分成两个窗格，左边是助手，右边是 Shell。">
-            <g fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5">
+            <g fill="rgba(243,250,247,0.025)" stroke="rgba(243,250,247,0.10)" stroke-width="1.5">
               <rect x="48" y="48" width="424" height="404" rx="12"/><rect x="488" y="48" width="264" height="404" rx="12"/>
             </g>
-            <g font-family="JetBrains Mono, SF Mono, Menlo, monospace" font-size="14" fill="#989ca9">
+            <g font-family="SFMono-Regular, Menlo, Consolas, PingFang SC, monospace" font-size="14" fill="#A2BCBA">
               <text x="72" y="84">claude</text><text x="512" y="84">zsh</text>
             </g>
-            <g fill="rgba(255,255,255,0.07)">
+            <g fill="rgba(243,250,247,0.07)">
               <rect x="72" y="112" width="250" height="10" rx="5"/><rect x="72" y="138" width="330" height="10" rx="5"/><rect x="72" y="164" width="190" height="10" rx="5"/><rect x="72" y="216" width="300" height="10" rx="5"/><rect x="72" y="242" width="220" height="10" rx="5"/><rect x="72" y="268" width="340" height="10" rx="5"/><rect x="72" y="294" width="150" height="10" rx="5"/>
               <rect x="512" y="112" width="170" height="10" rx="5"/><rect x="512" y="138" width="210" height="10" rx="5"/><rect x="512" y="164" width="120" height="10" rx="5"/><rect x="512" y="216" width="180" height="10" rx="5"/><rect x="512" y="242" width="140" height="10" rx="5"/><rect x="512" y="294" width="200" height="10" rx="5"/><rect x="512" y="320" width="110" height="10" rx="5"/>
             </g>
-            <g fill="none" stroke="#68dfbe" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+            <g fill="none" stroke="#50F9BF" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter">
               <path d="M74 384l18 18-18 18"/><path d="M514 418h28"/>
             </g>
-            <rect x="110" y="397" width="200" height="10" rx="5" fill="rgba(255,255,255,0.12)"/>
+            <rect x="110" y="397" width="200" height="10" rx="5" fill="rgba(243,250,247,0.12)"/>
           </svg>
         </div>
       </article>
@@ -341,20 +346,20 @@
         </div>
         <div class="diagram">
           <svg viewBox="0 0 800 500" role="img" aria-label="示意图：两个会话各自从 HEAD 检出到独立的工作树目录。">
-            <g fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="2" stroke-linecap="round">
+            <g fill="none" stroke="rgba(243,250,247,0.14)" stroke-width="2" stroke-linecap="round">
               <path d="M72 250h196"/><path d="M268 250c70 0 60-110 150-110"/><path d="M268 250c70 0 60 110 150 110"/>
             </g>
-            <g fill="#18191d" stroke="rgba(255,255,255,0.22)" stroke-width="2"><circle cx="96" cy="250" r="8"/><circle cx="168" cy="250" r="8"/></g>
-            <circle cx="268" cy="250" r="10" fill="#68dfbe"/>
-            <g fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5">
+            <g fill="#071E24" stroke="rgba(243,250,247,0.22)" stroke-width="2"><circle cx="96" cy="250" r="8"/><circle cx="168" cy="250" r="8"/></g>
+            <circle cx="268" cy="250" r="10" fill="#50F9BF"/>
+            <g fill="rgba(243,250,247,0.025)" stroke="rgba(243,250,247,0.10)" stroke-width="1.5">
               <rect x="418" y="66" width="318" height="148" rx="12"/><rect x="418" y="286" width="318" height="148" rx="12"/>
             </g>
-            <g font-family="JetBrains Mono, SF Mono, Menlo, PingFang SC, monospace" font-size="14" fill="#989ca9">
+            <g font-family="SFMono-Regular, Menlo, Consolas, PingFang SC, monospace" font-size="14" fill="#A2BCBA">
               <text x="246" y="290">HEAD</text>
               <text x="442" y="102">会话 1 · 工作树</text><text x="442" y="322">会话 2 · 工作树</text>
               <text x="442" y="190">分离头指针</text><text x="442" y="410">你填写的分支</text>
             </g>
-            <g fill="rgba(255,255,255,0.07)">
+            <g fill="rgba(243,250,247,0.07)">
               <rect x="442" y="124" width="220" height="10" rx="5"/><rect x="442" y="148" width="150" height="10" rx="5"/>
               <rect x="442" y="344" width="190" height="10" rx="5"/><rect x="442" y="368" width="240" height="10" rx="5"/>
             </g>
@@ -523,8 +528,8 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
   <div class="wrap">
     <div class="footer-top">
       <div class="footer-brand">
-        <img src="../assets/brand/logo-horizontal.svg" width="105" height="24" alt="AgentTerm" loading="lazy">
-        <span>给编程助手的终端工作台</span>
+        <img src="../assets/brand/logo-horizontal-on-dark.svg" width="157" height="24" alt="AgentTerm" loading="lazy">
+        <span>一条指令，多手协作。</span>
       </div>
       <ul class="footer-links">
         <li><a href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">GitHub</a></li>
@@ -535,7 +540,7 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
       </ul>
     </div>
     <div class="legal">
-      <p>AgentTerm 采用 Apache License 2.0。内置的 xterm.js、Monaco Editor、marked 和 DOMPurify 保留各自的许可声明。本站使用的 Space Grotesk、Inter 和 JetBrains Mono 字体采用 SIL Open Font License 1.1。</p>
+      <p>AgentTerm 采用 Apache License 2.0。内置的 xterm.js、Monaco Editor、marked 和 DOMPurify 保留各自的许可声明。</p>
       <p>Claude Code、Codex、Grok Build、Gemini CLI 及其他第三方名称是其各自所有者的商标。AgentTerm 是独立的开源项目，与这些公司和产品没有隶属、赞助或认可关系。第三方助手 CLI 需要单独安装。</p>
       <p>© 2026 AgentTerm contributors</p>
     </div>

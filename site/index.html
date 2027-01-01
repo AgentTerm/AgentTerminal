@@ -3,34 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AgentTerm — The terminal workbench for coding agents</title>
+<title>AgentTerm — An AI agent terminal for developers</title>
 <meta name="description" content="AgentTerm is an open-source terminal workbench for macOS. Run coding agents and shells side by side, reconnect to sessions that are still running, and edit files, review diffs and manage Git in the same window. Apache-2.0. Currently a 0.2 preview, built from source.">
-<meta name="theme-color" content="#121317">
+<meta name="theme-color" content="#071E24">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://yinghuiwang.github.io/AgentTerminal/">
 <link rel="alternate" hreflang="en" href="https://yinghuiwang.github.io/AgentTerminal/">
 <link rel="alternate" hreflang="zh-Hans" href="https://yinghuiwang.github.io/AgentTerminal/zh/">
 <link rel="alternate" hreflang="x-default" href="https://yinghuiwang.github.io/AgentTerminal/">
+<link rel="icon" href="assets/brand/favicon.ico" sizes="32x32">
 <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="assets/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AgentTerm">
-<meta property="og:title" content="AgentTerm — The terminal workbench for coding agents">
+<meta property="og:title" content="AgentTerm — An AI agent terminal for developers">
 <meta property="og:description" content="Let an agent change code in one pane and run the tests in another, then review and commit in the same window. Open source, runs on your machine, no account.">
 <meta property="og:url" content="https://yinghuiwang.github.io/AgentTerminal/">
 <meta property="og:image" content="https://yinghuiwang.github.io/AgentTerminal/assets/brand/social-card.png">
-<meta property="og:image:width" content="1280">
-<meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="AgentTerm — The terminal workbench for coding agents">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AgentTerm. One prompt. Many hands. A pixel-art night scene with Mint, the mint-green octopus, beside a lake.">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="AgentTerm — The terminal workbench for coding agents">
+<meta name="twitter:title" content="AgentTerm — An AI agent terminal for developers">
 <meta name="twitter:description" content="Let an agent change code in one pane and run the tests in another, then review and commit in the same window. Open source, runs on your machine, no account.">
 <meta name="twitter:image" content="https://yinghuiwang.github.io/AgentTerminal/assets/brand/social-card.png">
-<link rel="preload" href="assets/fonts/space-grotesk-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
 <script src="assets/site.js" defer></script>
 </head>
@@ -39,7 +37,7 @@
 
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="index.html" aria-label="AgentTerm home"><img src="assets/brand/logo-horizontal.svg" width="123" height="28" alt="AgentTerm"></a>
+    <a class="brand" href="index.html" aria-label="AgentTerm home"><picture><source media="(max-width: 520px)" srcset="assets/brand/mark-micro.svg" width="32" height="32"><img src="assets/brand/logo-horizontal-on-dark.svg" width="183" height="28" alt="AgentTerm"></picture></a>
     <nav class="nav" aria-label="Sections">
       <a href="#features">Features</a>
       <a href="#principles">Principles</a>
@@ -67,27 +65,33 @@
 <main id="main">
 
 <section class="hero" aria-labelledby="hero-title">
-  <div class="wrap">
-    <div class="hero-split">
-      <div class="hero-main">
-        <p class="eyebrow">0.2 preview · Open source · Apache-2.0</p>
-        <h1 id="hero-title">The terminal workbench for <span>coding agents.</span></h1>
-      </div>
-      <div class="hero-side">
-        <p class="lede">Let an agent change code in one pane and run the tests in another. Then read the diff, stage and commit in the same window. AgentTerm starts the CLIs already installed on your machine, and sessions keep running in the background until you reconnect.</p>
-        <div class="hero-cta">
-          <a class="btn btn--primary" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">View on GitHub
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
-          <a class="btn btn--ghost" href="#start">Build from source</a>
-        </div>
-        <p class="hero-facts">macOS on Apple Silicon · UI currently in Simplified Chinese</p>
-      </div>
+  <div class="wrap hero-copy">
+    <p class="eyebrow">0.2 preview · Open source · Apache-2.0</p>
+    <img class="hero-wordmark" src="assets/brand/wordmark-on-dark.svg" width="246" height="43" alt="AgentTerm">
+    <h1 id="hero-title">One prompt. Many hands.</h1>
+    <p class="hero-intro">An AI agent terminal for developers.</p>
+    <p class="lede">Let an agent change code in one pane and run the tests in another. Then read the diff, stage and commit in the same window. AgentTerm starts the CLIs already installed on your machine, and sessions keep running in the background until you reconnect.</p>
+    <div class="hero-cta">
+      <a class="btn btn--primary" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">View on GitHub
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+      <a class="btn btn--ghost" href="#start">Build from source</a>
     </div>
+    <p class="hero-facts">macOS on Apple Silicon · UI currently in Simplified Chinese</p>
+  </div>
+  <div class="scene">
+    <picture>
+      <source type="image/webp" srcset="assets/brand/mint-night-960.webp 960w, assets/brand/mint-night-1774.webp 1774w" sizes="(max-width: 720px) 150vw, (max-width: 1600px) 100vw, 1600px">
+      <img src="assets/brand/mint-night-1600.png" width="1600" height="800" fetchpriority="high" decoding="async" alt="Pixel-art night scene: Mint, the AgentTerm octopus, stands on a cliff above a lake, under an aurora and a crescent moon">
+    </picture>
+  </div>
+
+  <div class="hero-rest">
+  <div class="wrap">
     <figure class="stage">
       <a class="shot" href="assets/shots/hero.png" data-zoom>
   <picture>
     <source type="image/webp" srcset="assets/shots/hero-1600.webp">
-    <img src="assets/shots/hero-1600.png" width="1600" height="1000" fetchpriority="high" decoding="async" alt="The AgentTerm window: projects and sessions in the sidebar, an agent session waiting for approval, and a shell that has just run the tests">
+    <img src="assets/shots/hero-1600.png" width="1600" height="1000" loading="lazy" decoding="async" alt="The AgentTerm window: projects and sessions in the sidebar, an agent session waiting for approval, and a shell that has just run the tests">
   </picture>
 </a>
       <figcaption>Screenshots use a demo project. The output in the agent pane comes from a demo script, not a real agent session.</figcaption>
@@ -130,6 +134,7 @@
       </ul>
     </div>
   </div>
+  </div>
 </section>
 
 <section class="section" id="features" aria-labelledby="features-title">
@@ -155,20 +160,20 @@
         </div>
         <div class="diagram">
           <svg viewBox="0 0 800 500" role="img" aria-label="Diagram: one window split into two panes, an agent on the left and a shell on the right.">
-            <g fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5">
+            <g fill="rgba(243,250,247,0.025)" stroke="rgba(243,250,247,0.10)" stroke-width="1.5">
               <rect x="48" y="48" width="424" height="404" rx="12"/><rect x="488" y="48" width="264" height="404" rx="12"/>
             </g>
-            <g font-family="JetBrains Mono, SF Mono, Menlo, monospace" font-size="14" fill="#989ca9">
+            <g font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#A2BCBA">
               <text x="72" y="84">claude</text><text x="512" y="84">zsh</text>
             </g>
-            <g fill="rgba(255,255,255,0.07)">
+            <g fill="rgba(243,250,247,0.07)">
               <rect x="72" y="112" width="250" height="10" rx="5"/><rect x="72" y="138" width="330" height="10" rx="5"/><rect x="72" y="164" width="190" height="10" rx="5"/><rect x="72" y="216" width="300" height="10" rx="5"/><rect x="72" y="242" width="220" height="10" rx="5"/><rect x="72" y="268" width="340" height="10" rx="5"/><rect x="72" y="294" width="150" height="10" rx="5"/>
               <rect x="512" y="112" width="170" height="10" rx="5"/><rect x="512" y="138" width="210" height="10" rx="5"/><rect x="512" y="164" width="120" height="10" rx="5"/><rect x="512" y="216" width="180" height="10" rx="5"/><rect x="512" y="242" width="140" height="10" rx="5"/><rect x="512" y="294" width="200" height="10" rx="5"/><rect x="512" y="320" width="110" height="10" rx="5"/>
             </g>
-            <g fill="none" stroke="#68dfbe" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+            <g fill="none" stroke="#50F9BF" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter">
               <path d="M74 384l18 18-18 18"/><path d="M514 418h28"/>
             </g>
-            <rect x="110" y="397" width="200" height="10" rx="5" fill="rgba(255,255,255,0.12)"/>
+            <rect x="110" y="397" width="200" height="10" rx="5" fill="rgba(243,250,247,0.12)"/>
           </svg>
         </div>
       </article>
@@ -341,20 +346,20 @@
         </div>
         <div class="diagram">
           <svg viewBox="0 0 800 500" role="img" aria-label="Diagram: two sessions, each checked out from HEAD into its own worktree directory.">
-            <g fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="2" stroke-linecap="round">
+            <g fill="none" stroke="rgba(243,250,247,0.14)" stroke-width="2" stroke-linecap="round">
               <path d="M72 250h196"/><path d="M268 250c70 0 60-110 150-110"/><path d="M268 250c70 0 60 110 150 110"/>
             </g>
-            <g fill="#18191d" stroke="rgba(255,255,255,0.22)" stroke-width="2"><circle cx="96" cy="250" r="8"/><circle cx="168" cy="250" r="8"/></g>
-            <circle cx="268" cy="250" r="10" fill="#68dfbe"/>
-            <g fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5">
+            <g fill="#071E24" stroke="rgba(243,250,247,0.22)" stroke-width="2"><circle cx="96" cy="250" r="8"/><circle cx="168" cy="250" r="8"/></g>
+            <circle cx="268" cy="250" r="10" fill="#50F9BF"/>
+            <g fill="rgba(243,250,247,0.025)" stroke="rgba(243,250,247,0.10)" stroke-width="1.5">
               <rect x="418" y="66" width="318" height="148" rx="12"/><rect x="418" y="286" width="318" height="148" rx="12"/>
             </g>
-            <g font-family="JetBrains Mono, SF Mono, Menlo, monospace" font-size="14" fill="#989ca9">
+            <g font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#A2BCBA">
               <text x="246" y="290">HEAD</text>
               <text x="442" y="102">session 1 · worktree</text><text x="442" y="322">session 2 · worktree</text>
               <text x="442" y="190">detached HEAD</text><text x="442" y="410">branch you name</text>
             </g>
-            <g fill="rgba(255,255,255,0.07)">
+            <g fill="rgba(243,250,247,0.07)">
               <rect x="442" y="124" width="220" height="10" rx="5"/><rect x="442" y="148" width="150" height="10" rx="5"/>
               <rect x="442" y="344" width="190" height="10" rx="5"/><rect x="442" y="368" width="240" height="10" rx="5"/>
             </g>
@@ -523,8 +528,8 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
   <div class="wrap">
     <div class="footer-top">
       <div class="footer-brand">
-        <img src="assets/brand/logo-horizontal.svg" width="105" height="24" alt="AgentTerm" loading="lazy">
-        <span>The terminal workbench for coding agents.</span>
+        <img src="assets/brand/logo-horizontal-on-dark.svg" width="157" height="24" alt="AgentTerm" loading="lazy">
+        <span>One prompt. Many hands.</span>
       </div>
       <ul class="footer-links">
         <li><a href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">GitHub</a></li>
@@ -535,7 +540,7 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
       </ul>
     </div>
     <div class="legal">
-      <p>AgentTerm is licensed under the Apache License 2.0. Bundled xterm.js, Monaco Editor, marked and DOMPurify retain their license notices. This site uses Space Grotesk, Inter and JetBrains Mono under the SIL Open Font License 1.1.</p>
+      <p>AgentTerm is licensed under the Apache License 2.0. Bundled xterm.js, Monaco Editor, marked and DOMPurify retain their license notices.</p>
       <p>Claude Code, Codex, Grok Build, Gemini CLI and other third-party names are trademarks of their respective owners. AgentTerm is an independent open-source project and is not affiliated with, sponsored by or endorsed by those companies or products. Third-party agent CLIs are installed separately.</p>
       <p>© 2026 AgentTerm contributors</p>
     </div>

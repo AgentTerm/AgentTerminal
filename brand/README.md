@@ -1,45 +1,35 @@
 # AgentTerm 品牌文件
 
-用法与规则见 [Docs/Brand.md](../Docs/Brand.md)。SVG 是源文件，PNG 和 icns 由 `render.sh` 生成。
+方案 A1。用法与规则见 [Docs/Brand.md](../Docs/Brand.md) 和 [AgentTerm-Brand-Guide.pdf](AgentTerm-Brand-Guide.pdf)。
 
-## 标志
+## 快速选用
 
-| 文件 | 用途 |
+| 用途 | 文件 |
 | --- | --- |
-| `logo-mark.svg` | 图形标，彩色，用于深色背景（默认） |
-| `logo-mark-on-light.svg` | 图形标，彩色，用于浅色背景（深色窗格加薄荷绿字符） |
-| `logo-mark-mono-light.svg` | 图形标，单色，用于浅色背景（图形为深色 `#111215`，字符镂空） |
-| `logo-mark-mono-dark.svg` | 图形标，单色，用于深色背景（图形为白色，字符镂空） |
-| `logo-wordmark.svg` | 字标「AgentTerm」，用于深色背景 |
-| `logo-wordmark-on-light.svg` | 字标，用于浅色背景 |
-| `logo-horizontal.svg` | 图形标加字标的横排组合，用于深色背景 |
-| `logo-horizontal-on-light.svg` | 横排组合，用于浅色背景 |
+| macOS 应用打包 | `icons/AgentTerm.icns`（`package.json` 的 `build.mac.icon` 指向它） |
+| Windows 应用打包 | `icons/AgentTerm.ico` |
+| 菜单栏 | `icons/MenuBarTemplate.png` 及 `@2x`、`@3x`，作为模板图使用 |
+| 透明底图形标 | `identity/Mark-on-dark.svg` |
+| 深色底横排 | `identity/Horizontal-on-dark.svg` |
+| 浅色底文档 | `identity/Horizontal-on-light.svg` |
+| 网站图标 | `icons/favicon.svg`、`icons/favicon.ico`、`icons/apple-touch-icon.png` |
+| 各尺寸圆角图标 | `icons/png/AgentTerm-16.png` 至 `AgentTerm-1024.png`，无外边距 |
+| 头像和分享图 | `media/Avatar.png`、`media/Social-Card.png` |
 
-## 图标
+## 目录
 
-| 文件 | 用途 |
+| 目录 | 内容 |
 | --- | --- |
-| `app-icon.svg` | 应用图标源文件，1024 画布，824 圆角方形居中 |
-| `app-icon-1024.png` | 应用图标位图，1024×1024，透明背景 |
-| `icon.icns` | macOS 应用图标，`package.json` 的 `build.mac.icon` 指向它 |
-| `favicon.svg` | 网站图标，随系统深浅色切换配色 |
-| `favicon-static.svg` | `favicon-32.png` 的源文件，固定为薄荷绿配色 |
-| `favicon-32.png` | 网站图标位图，32×32，供不支持 SVG 图标的浏览器使用 |
-| `apple-touch-icon.svg` | `apple-touch-icon.png` 的源文件，满版深色底 |
-| `apple-touch-icon.png` | iOS 主屏幕图标，180×180，不透明 |
+| `identity/` | 图形标 `Mark`、精简版 `Micro`（16 网格）、横排 `Horizontal`、竖排 `Stacked`、字标 `Wordmark`。后缀 `on-dark` 用于深底，`on-light` 用于浅底，`black` 和 `white` 用于单色场景 |
+| `icons/` | 应用图标（`AgentTerm.svg` 带透明边距，`AgentTerm-square.svg` 为方形无圆角母版）、icns、ico、网站图标、菜单栏模板图 |
+| `states/` | 六种状态表情和双语示例文案 `copy.json`。应用界面尚未接入 |
+| `media/` | 分享图（1200 × 630）、横幅（1600 × 800）、无字夜景插画 `Mint-Night.png`、欢迎页、头像、纹样、总览图 |
+| `developer/` | 色板：`palette.json` 和 CSS 自定义属性 `AgentTerm.css` |
+| `explorations/` | 设计过程的草稿，不是可用的标志 |
 
-## 分享图
+## 注意
 
-| 文件 | 用途 |
-| --- | --- |
-| `social-card.svg` | 社交分享图源文件，文字已转成路径 |
-| `social-card.png` | 社交分享图，1280×640，用于 GitHub 仓库预览和 `og:image` |
-
-## 其他
-
-| 文件 | 用途 |
-| --- | --- |
-| `render.sh` | 从 SVG 重新生成全部 PNG 和 `icon.icns`，需要 `rsvg-convert`，生成 icns 还需要 macOS 的 `iconutil` |
-| `explorations/` | 设计过程中的三个图形标方向，仅作记录，不要使用 |
-
-字标和分享图里的字形来自 Space Grotesk 与 JetBrains Mono，均为 SIL Open Font License 1.1。
+- 字标是矢量路径，缩放时描边等比缩放。版面上的普通文字用系统字体，不附带字体文件。
+- 应用内的标志直接内联了同一条路径（`Web/app.js` 的 `markArt` 和 `markMicro`，`renderer/main.tsx`）。图形有变动时三处一起改。
+- 官网用到的文件复制在 `site/assets/brand/`，这里更新后要重新复制。
+- 品牌名和图形未做商标检索。

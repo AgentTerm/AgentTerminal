@@ -10,11 +10,10 @@
 | --- | --- |
 | `index.html` | 英文页（默认） |
 | `zh/index.html` | 简体中文页，内容与英文页对等 |
-| `404.html` | 找不到页面时显示。样式和标志都内联，因为它会在任意层级的地址下被返回 |
-| `assets/site.css` | 全部样式。色板、字体角色和动效时长来自 [`Docs/Brand.md`](../Docs/Brand.md) |
+| `404.html` | 找不到页面时显示。样式、图标和标志都内联，因为它会在任意层级的地址下被返回 |
+| `assets/site.css` | 全部样式。色板和字体栈来自品牌规范 A1（[`brand/AgentTerm-Brand-Guide.pdf`](../brand/AgentTerm-Brand-Guide.pdf)、[`brand/developer/AgentTerm.css`](../brand/developer/AgentTerm.css)）。只用系统字体，不分发字体文件 |
 | `assets/site.js` | 复制按钮、截图放大、滚动渐入、小屏菜单的自动收起。关掉脚本页面仍然完整，小屏菜单用 `<details>` 实现，不依赖脚本 |
-| `assets/brand/` | 从 [`brand/`](../brand/README.md) 复制来的标志、图标和分享图 |
-| `assets/fonts/` | Space Grotesk、Inter、JetBrains Mono 的拉丁子集，以及各自的 OFL 许可文本 |
+| `assets/brand/` | 从 [`brand/`](../brand/README.md) 复制或导出的标志、图标、分享图和首屏插画，对应关系见「更新品牌文件」 |
 | `assets/shots/` | 产品截图 |
 | `content/copy.md` | 中英对照的文案稿 |
 | `robots.txt`、`sitemap.xml`、`.nojekyll` | 给搜索引擎和 GitHub Pages 用 |
@@ -44,7 +43,7 @@ python3 -m http.server -d /tmp/agentterm-site 4173
 
 | 名称 | 用在 |
 | --- | --- |
-| `hero` | 首屏 |
+| `hero` | 首屏插画下方的主图 |
 | `editor`、`review`、`git-history` | 首屏下方的三张小图，也用在 04 和 05 |
 | `session-menu` | 02 关掉窗口，会话还在 |
 | `states`、`states-legend` | 03 看出哪个会话在等你 |
@@ -61,7 +60,7 @@ python3 -m http.server -d /tmp/agentterm-site 4173
 
 截图里的助手面板输出来自演示脚本。首屏图片下方有一行说明，换图后如果这一点变了，要同步改这行字。
 
-截图里不要出现真实用户名、主机名、本机路径或密钥，见品牌规范第 8 节。
+截图里不要出现真实用户名、主机名、本机路径或密钥，见 [`Docs/Brand.md`](../Docs/Brand.md) 第 8 节。
 
 ## 更新文案
 
@@ -69,12 +68,34 @@ python3 -m http.server -d /tmp/agentterm-site 4173
 2. 把改动同步到 `index.html` 和 `zh/index.html`。两个页面结构相同，逐段对应。
 3. 页面上的每一句都要和 [`README.md`](../README.md)、[`README.zh-CN.md`](../README.zh-CN.md) 一致。尚未验证的部分照实写在「当前状态」一节。
 
-目前没有经过签名和公证的发行包，页面上不要出现下载按钮。语气和用词见品牌规范第 4 节。
+目前没有经过签名和公证的发行包，页面上不要出现下载按钮。语气和用词见 [`Docs/Brand.md`](../Docs/Brand.md) 第 6 节。
 
-## 更新品牌文件和字体
+## 更新品牌文件
 
-- 标志或图标变了：把 `brand/` 里的对应文件重新复制到 `assets/brand/`。
-- 字体文件取自 npm 的 `@fontsource/space-grotesk`、`@fontsource/inter`、`@fontsource/jetbrains-mono` 包里的 `files/*-latin-<字重>-normal.woff2`。新增字重时在 `assets/site.css` 顶部补一条 `@font-face`。中文使用系统字体，不随站点分发。
+站点必须自包含，页面只引用 `assets/brand/` 里的副本，不引用 `site/` 之外的路径。文件名一律小写。标志或插画变了，按下表重新复制或导出：
+
+| `assets/brand/` 里的文件 | 来源 | 用在 |
+| --- | --- | --- |
+| `favicon.svg`、`favicon.ico`、`apple-touch-icon.png` | `brand/icons/` 同名文件 | 两个页面的 `<head>`。`404.html` 把 `favicon.svg` 内联成了 data URI，图标变了要一起改 |
+| `logo-horizontal-on-dark.svg` | `brand/identity/Horizontal-on-dark.svg` | 页眉、页脚 |
+| `mark-micro.svg` | `brand/identity/Micro.svg` | 宽度不超过 520px 时的页眉，这时放不下横排标志，按规范只用图形，显示为 32px |
+| `wordmark-on-dark.svg` | `brand/identity/Wordmark-on-dark.svg` | 首屏夜空里的字标 |
+| （内联在 `404.html` 里） | `brand/identity/Mark-on-dark.svg` 的路径 | `404.html` 的标志 |
+| `pattern.svg` | `brand/media/Pattern.svg` | 页面末尾那块面板的底纹 |
+| `social-card.png` | `brand/media/Social-Card.png`（1200×630） | `og:image`、`twitter:image`。尺寸变了要同步改两个页面里的 `og:image:width` 和 `og:image:height` |
+| `mint-night-1774.webp`、`mint-night-960.webp`、`mint-night-1600.png` | 由 `brand/media/Mint-Night.png` 导出 | 首屏插画。WebP 给页面用，PNG 给不支持 WebP 的浏览器回退 |
+
+首屏插画的导出命令（在仓库根目录运行，需要 ImageMagick）：
+
+```sh
+magick brand/media/Mint-Night.png -strip -quality 88 -define webp:method=6 site/assets/brand/mint-night-1774.webp
+magick brand/media/Mint-Night.png -strip -resize 960x -quality 84 -define webp:method=6 site/assets/brand/mint-night-960.webp
+magick brand/media/Mint-Night.png -resize 1600x -dither None -colors 96 -strip -define png:compression-level=9 site/assets/brand/mint-night-1600.png
+```
+
+使用标志时遵守规范：不拉伸，不加描边或发光，薄荷绿只用在深色底上，字标只用矢量文件，不用字体重新拼写。插画是像素图，样式里用 `image-rendering: pixelated` 保持直角。首屏文案叠在插画左上方的夜空里，改文案长度后要在各个宽度下确认文字没有压到角色。`brand/states/` 里的状态表情只用于应用内，不放到官网上。
+
+字体只用系统字体栈（`-apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif` 和 `"SFMono-Regular", Menlo, Consolas, monospace`），站点不分发也不加载任何字体文件。
 
 ## 部署
 
