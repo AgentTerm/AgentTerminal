@@ -41,7 +41,7 @@
     <nav class="nav" aria-label="页面章节">
       <a href="#features">功能</a>
       <a href="#principles">原则</a>
-      <a href="#start">开始使用</a>
+      <a href="#download">下载</a>
       <a href="#status">当前状态</a>
       <a href="#faq">常见问题</a>
     </nav>
@@ -53,7 +53,7 @@
         <nav aria-label="页面章节">
           <a href="#features">功能</a>
           <a href="#principles">原则</a>
-          <a href="#start">开始使用</a>
+          <a href="#download">下载</a>
           <a href="#status">当前状态</a>
           <a href="#faq">常见问题</a>
         </nav>
@@ -72,11 +72,11 @@
     <p class="hero-intro">面向开发者的 AI 智能体终端。</p>
     <p class="lede">左边让助手改代码，右边跑测试。改完后在同一个窗口里看差异、暂存和提交。AgentTerm 启动你本机已经装好的 CLI，会话在后台继续运行，随时可以重连。</p>
     <div class="hero-cta">
-      <a class="btn btn--primary" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">在 GitHub 查看
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
-      <a class="btn btn--ghost" href="#start">从源码构建</a>
+      <a class="btn btn--primary" href="#download" data-download>下载 AgentTerm
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg></a>
+      <a class="btn btn--ghost" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">在 GitHub 查看</a>
     </div>
-    <p class="hero-facts">macOS（Apple Silicon）· 界面目前为简体中文</p>
+    <p class="hero-facts" data-download-hint>macOS · Windows · Linux · 0.2 预览版，安装包未签名 · 界面目前为简体中文</p>
   </div>
   <div class="scene">
     <picture>
@@ -401,8 +401,58 @@
     </div>
     <div class="note reveal">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21.5 20h-19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>
-      <p><b>请只打开你信任的项目。</b>终端、Git 钩子和助手进程以你的 macOS 用户权限运行，可能访问网络。终端命令没有沙箱隔离。</p>
+      <p><b>请只打开你信任的项目。</b>终端、Git 钩子和助手进程以你的系统用户权限运行，可能访问网络。终端命令没有沙箱隔离。</p>
     </div>
+  </div>
+</section>
+
+<section class="section" id="download" aria-labelledby="download-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">下载</p>
+      <h2 id="download-title">下载安装包</h2>
+      <p>0.2 预览版。安装包没有签名和公证，所以首次打开时系统会要求你确认，各系统的步骤写在对应卡片里。</p>
+    </div>
+    <div class="downloads reveal" data-yours="你的设备">
+      <article class="dl" data-os="mac">
+        <h3>macOS</h3>
+        <p class="dl-note">Apple Silicon 是 M 系列芯片的 Mac。不确定的话，点屏幕左上角的苹果菜单，选「关于本机」查看。</p>
+        <div class="dl-files">
+          <a class="dl-file" data-asset="mac-arm64" data-ext="dmg" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg"><b>Apple Silicon</b><span>AgentTerm-mac-arm64.dmg</span></a>
+          <a class="dl-file" data-asset="mac-x64" data-ext="dmg" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg"><b>Intel</b><span>AgentTerm-mac-x64.dmg</span></a>
+        </div>
+        <details>
+          <summary>首次打开</summary>
+          <p>打开 .dmg，把 AgentTerm 拖进「应用程序」。首次打开会被系统拦截：到「系统设置 → 隐私与安全性」里点「仍要打开」。也可以在终端里运行 <code>xattr -dr com.apple.quarantine /Applications/AgentTerm.app</code>。</p>
+        </details>
+      </article>
+      <article class="dl" data-os="win">
+        <h3>Windows</h3>
+        <p class="dl-note">Windows 10 或 11，64 位。</p>
+        <div class="dl-files">
+          <a class="dl-file" data-asset="win-x64" data-ext="exe" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe"><b>x64</b><span>AgentTerm-win-x64.exe</span></a>
+        </div>
+        <details>
+          <summary>首次打开</summary>
+          <p>运行安装程序。SmartScreen 提示「Windows 已保护你的电脑」时，点「更多信息」，再点「仍要运行」。</p>
+        </details>
+      </article>
+      <article class="dl" data-os="linux">
+        <h3>Linux</h3>
+        <p class="dl-note">AppImage 适用于大多数发行版；Debian 和 Ubuntu 可以用 .deb。</p>
+        <div class="dl-files">
+          <a class="dl-file" data-asset="linux-x64" data-ext="AppImage" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage"><b>x64 · AppImage</b><span>AgentTerm-linux-x64.AppImage</span></a>
+          <a class="dl-file" data-asset="linux-x64" data-ext="deb" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb"><b>x64 · .deb</b><span>AgentTerm-linux-x64.deb</span></a>
+          <a class="dl-file" data-asset="linux-arm64" data-ext="AppImage" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage"><b>arm64 · AppImage</b><span>AgentTerm-linux-arm64.AppImage</span></a>
+          <a class="dl-file" data-asset="linux-arm64" data-ext="deb" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb"><b>arm64 · .deb</b><span>AgentTerm-linux-arm64.deb</span></a>
+        </div>
+        <details>
+          <summary>首次打开</summary>
+          <p>AppImage：<code>chmod +x AgentTerm-linux-*.AppImage</code> 后运行，需要 FUSE 2（Ubuntu 上是 <code>libfuse2</code>）。.deb：<code>sudo apt install ./AgentTerm-linux-*.deb</code>。</p>
+        </details>
+      </article>
+    </div>
+    <p class="dl-foot reveal">每个安装包都由发布流程在对应的系统上构建，并从打包后的应用里启动、重连、停止过一个 Shell。日常使用的是 macOS Apple Silicon 版；Windows 和 Linux 版还没有人工试用过。 <a href="https://github.com/yinghuiwang/AgentTerminal/releases" rel="noopener">全部版本与校验和</a> · <a href="#start">从源码构建</a></p>
   </div>
 </section>
 
@@ -410,17 +460,17 @@
   <div class="wrap">
     <div class="start">
       <div class="reveal">
-        <p class="kicker">开始使用</p>
-        <h2 class="h2" id="start-title">从源码构建</h2>
+        <p class="kicker">从源码构建</p>
+        <h2 class="h2" id="start-title">自己构建</h2>
         <ul class="reqs">
-          <li><span>系统</span><div>macOS，Apple Silicon（当前验证平台）。Windows 和 Linux 尚未验证。</div></li>
+          <li><span>系统</span><div>macOS、Windows 或 Linux。开发和日常使用都在 macOS Apple Silicon 上。</div></li>
           <li><span>Node.js</span><div>22.12.0 或更高，建议 24。另需 npm 和 Git。</div></li>
-          <li><span>编译工具</span><div>Xcode 命令行工具，供原生模块在需要时编译。</div></li>
+          <li><span>编译工具</span><div>原生模块需要编译时会用到：macOS 上是 Xcode 命令行工具，Linux 上是 <code>build-essential</code>，Windows 上是 Visual Studio 生成工具。</div></li>
           <li><span>首次启动</span><div>Electron 运行时约 120 MB，在首次 <code>npm start</code> 时获取。</div></li>
         </ul>
       </div>
       <div class="reveal">
-        <p class="start-lead">目前没有安装包，需要从源码构建。四条命令：</p>
+        <p class="start-lead">不想用预编译的安装包，或者想改代码，可以从源码运行。四条命令：</p>
         <div class="terminal">
           <div class="terminal-bar"><span>zsh</span><button class="copy" type="button" data-copy="build-commands" data-done="已复制">复制</button></div>
 <pre><code id="build-commands" data-text="git clone https://github.com/yinghuiwang/AgentTerminal.git
@@ -451,7 +501,8 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
       <div class="status-col">
         <h3><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11"/></svg>已测试</h3>
         <ul>
-          <li><b>macOS Apple Silicon</b> 是当前验证平台。</li>
+          <li><b>macOS Apple Silicon</b> 是开发和日常使用的平台。</li>
+          <li><b>五个安装包</b>都在对应系统上构建，并从打包后的应用里启动、重连、停止过一个 Shell。</li>
           <li><b>语言服务器的语义高亮</b>：用本机的 clangd、gopls 和 SourceKit-LSP 测试过。</li>
           <li><b>Git 同步</b>：用本地仓库测试过。</li>
           <li><b>助手状态与通知</b>：用脚本模拟的助手测试过。</li>
@@ -460,12 +511,12 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
       <div class="status-col">
         <h3><svg class="pending" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>尚未完成</h3>
         <ul>
-          <li><b>Windows 和 Linux</b>：尚未验证。</li>
+          <li><b>Windows 和 Linux</b>：还没有人工试用过。命令分块只支持 zsh 和 bash，Windows 上的 PowerShell 没有。</li>
           <li><b>真实助手会话</b>：助手状态与通知尚未用它验收。</li>
           <li><b>真实的 SSH 或 HTTPS 远端</b>：Git 同步尚未对它验收。</li>
           <li><b>rust-analyzer 和 Python 的服务器</b>：尚未实测。</li>
           <li><b>在应用内审批助手请求</b>：仍在规划中。现在看到「待审批」后，需要在该会话的终端里批准或拒绝。</li>
-          <li><b>经过签名和公证的安装包</b>：没有，需要从源码构建。</li>
+          <li><b>签名和公证</b>：安装包都没有，首次打开需要手动确认。也没有自动更新。</li>
         </ul>
       </div>
     </div>
@@ -482,7 +533,7 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
       <div class="faq-list reveal">
         <details>
           <summary>有安装包吗？</summary>
-          <p>还没有。目前没有经过签名和公证的发行包，需要按「从源码构建」的四条命令自己构建。</p>
+          <p>有，macOS、Windows 和 Linux 都有，见<a href="#download">下载</a>。它们没有签名和公证，首次打开时系统会要求你确认。没有自动更新，新版本需要重新下载。</p>
         </details>
         <details>
           <summary>需要注册账号吗？AgentTerm 会联网吗？</summary>
@@ -502,7 +553,7 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
         </details>
         <details>
           <summary>支持 Windows 和 Linux 吗？界面有英文吗？</summary>
-          <p>当前只在 macOS Apple Silicon 上验证过，Windows 和 Linux 尚未验证。界面目前只有简体中文。</p>
+          <p>有 Windows 和 Linux 的安装包，它们通过了发布流程里的自动检查，但还没有人工试用过；日常使用的是 macOS Apple Silicon 版。界面目前只有简体中文。</p>
         </details>
       </div>
     </div>

@@ -13,7 +13,27 @@
 
 工作台界面目前使用简体中文。只使用 Shell 时，无须注册账号或安装编程助手。
 
-## 构建与启动
+## 下载安装
+
+0.2 预览版提供五种安装包，也可以到[官网](https://yinghuiwang.github.io/AgentTerminal/zh/#download)按设备自动选择。
+
+| 系统 | 安装包 |
+| --- | --- |
+| macOS，Apple Silicon | [AgentTerm-mac-arm64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg) |
+| macOS，Intel | [AgentTerm-mac-x64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg) |
+| Windows 10/11，x64 | [AgentTerm-win-x64.exe](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe) |
+| Linux x64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb) |
+| Linux arm64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb) |
+
+安装包**没有签名和公证**，首次打开需要手动确认：
+
+- **macOS**：把 AgentTerm 拖进「应用程序」后，到「系统设置 → 隐私与安全性」里点「仍要打开」，或运行 `xattr -dr com.apple.quarantine /Applications/AgentTerm.app`。
+- **Windows**：SmartScreen 提示时点「更多信息」，再点「仍要运行」。
+- **Linux**：AppImage 需要 `chmod +x` 和 FUSE 2（Ubuntu 上是 `libfuse2`）；.deb 用 `sudo apt install ./AgentTerm-linux-*.deb`。
+
+每个安装包都由[发布流程](.github/workflows/release.yml)在对应的系统上构建，并从打包后的应用里启动、重连、停止过一个 Shell。日常使用的是 macOS Apple Silicon 版；Windows 和 Linux 版还没有人工试用过。没有自动更新。
+
+## 从源码构建
 
 建议使用 Node.js 24（最低 22.12.0）、npm 和 Git。macOS 上请安装 Xcode 命令行工具，供原生模块在需要时编译。`npm ci` 严格按 `package-lock.json` 安装。Electron 运行时约 120 MB，在首次 `npm start` 时下载。
 

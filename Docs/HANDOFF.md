@@ -175,6 +175,23 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 | 编辑器是纯文本框、没有高亮 | Monaco 分块未加载。运行 `npm run build` 后检查 `ui-dist/assets` 下是否有 editor 和三个 worker 文件，并看开发者工具里有无 CSP 报错 |
 | 授权失效或 Git 面板为空 | 目录移动或被替换后重新选择并确认信任。用 `git rev-parse --show-toplevel` 核对仓库根目录，普通文件夹可编辑但没有 Git 审阅 |
 
+## 发布安装包
+
+安装包由 [release.yml](../.github/workflows/release.yml) 构建，不在本机手工打包上传。
+
+1. 改 `package.json` 的 `version`，合并到 `main`。
+2. 在该提交上打标签并推送：`git tag v0.2.0 && git push origin v0.2.0`。
+3. 工作流在五个运行器上各自构建并检查（macOS arm64 / x64、Windows x64、Linux x64 / arm64），全部通过后创建 GitHub Release，附上安装包和 `SHA256SUMS.txt`。发布说明取自 [.github/release-notes.md](../.github/release-notes.md)。
+
+要点：
+
+- 文件名固定为 `AgentTerm-<mac|win|linux>-<x64|arm64>.<扩展名>`，不带版本号。官网和 README 链接的是 `releases/latest/download/<文件名>`，改名会让下载按钮失效。
+- 官网的设备检测在 [site/assets/site.js](../site/assets/site.js)：Chromium 能报告芯片架构；Safari 和 Firefox 分不清 Mac 的芯片，默认给 Apple Silicon 版并在旁边放 Intel 版链接。
+- 安装包没有签名和公证。macOS 版是 ad-hoc 签名（`build.mac.identity` 为 `-`），没有它 Apple Silicon 上无法启动。
+- 打包时 [prepare-pty.cjs](../Scripts/prepare-pty.cjs) 只保留目标平台的 node-pty 预编译模块，并删掉本机编译的 `build/`，否则在 Apple Silicon 上打出的 Intel 包会加载到 arm64 模块。
+- 想在打标签前试一次构建，到 Actions 里手动运行 Release 工作流，产物会作为构建附件保留 14 天，不会发布。
+- 各平台的验证程度不同：单元测试只在 macOS 上是硬性关卡；`test:packaged` 在全部五个平台上是硬性关卡；窗口冒烟测试在 Windows 和 Linux 上只作参考。Windows 和 Linux 版还没有人工试用过。
+
 ## 建议接续顺序
 
 以下为建议优先级，尚未排期。

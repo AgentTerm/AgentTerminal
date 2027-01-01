@@ -41,7 +41,7 @@
     <nav class="nav" aria-label="Sections">
       <a href="#features">Features</a>
       <a href="#principles">Principles</a>
-      <a href="#start">Get started</a>
+      <a href="#download">Download</a>
       <a href="#status">Status</a>
       <a href="#faq">FAQ</a>
     </nav>
@@ -53,7 +53,7 @@
         <nav aria-label="Sections">
           <a href="#features">Features</a>
           <a href="#principles">Principles</a>
-          <a href="#start">Get started</a>
+          <a href="#download">Download</a>
           <a href="#status">Status</a>
           <a href="#faq">FAQ</a>
         </nav>
@@ -72,11 +72,11 @@
     <p class="hero-intro">An AI agent terminal for developers.</p>
     <p class="lede">Let an agent change code in one pane and run the tests in another. Then read the diff, stage and commit in the same window. AgentTerm starts the CLIs already installed on your machine, and sessions keep running in the background until you reconnect.</p>
     <div class="hero-cta">
-      <a class="btn btn--primary" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">View on GitHub
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
-      <a class="btn btn--ghost" href="#start">Build from source</a>
+      <a class="btn btn--primary" href="#download" data-download>Download AgentTerm
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg></a>
+      <a class="btn btn--ghost" href="https://github.com/yinghuiwang/AgentTerminal" rel="noopener">View on GitHub</a>
     </div>
-    <p class="hero-facts">macOS on Apple Silicon · UI currently in Simplified Chinese</p>
+    <p class="hero-facts" data-download-hint>macOS · Windows · Linux · 0.2 preview, unsigned installers · UI currently in Simplified Chinese</p>
   </div>
   <div class="scene">
     <picture>
@@ -401,8 +401,58 @@
     </div>
     <div class="note reveal">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21.5 20h-19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>
-      <p><b>Open only projects you trust.</b> Terminals, Git hooks and agent processes run with your macOS user permissions and may access the network. Terminal commands are not sandboxed.</p>
+      <p><b>Open only projects you trust.</b> Terminals, Git hooks and agent processes run with your own user permissions and may access the network. Terminal commands are not sandboxed.</p>
     </div>
+  </div>
+</section>
+
+<section class="section" id="download" aria-labelledby="download-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="kicker">Download</p>
+      <h2 id="download-title">Download the installer.</h2>
+      <p>Version 0.2, a preview. The installers are not signed or notarized, so your system asks you to confirm the first launch. The steps for each system are on its card.</p>
+    </div>
+    <div class="downloads reveal" data-yours="Your device">
+      <article class="dl" data-os="mac">
+        <h3>macOS</h3>
+        <p class="dl-note">Apple Silicon means a Mac with an M-series chip. If you are not sure, open the Apple menu and choose About This Mac.</p>
+        <div class="dl-files">
+          <a class="dl-file" data-asset="mac-arm64" data-ext="dmg" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg"><b>Apple Silicon</b><span>AgentTerm-mac-arm64.dmg</span></a>
+          <a class="dl-file" data-asset="mac-x64" data-ext="dmg" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg"><b>Intel</b><span>AgentTerm-mac-x64.dmg</span></a>
+        </div>
+        <details>
+          <summary>First launch</summary>
+          <p>Open the .dmg and drag AgentTerm to Applications. macOS blocks the first launch: open System Settings → Privacy &amp; Security and choose "Open Anyway". Or run <code>xattr -dr com.apple.quarantine /Applications/AgentTerm.app</code> in a terminal.</p>
+        </details>
+      </article>
+      <article class="dl" data-os="win">
+        <h3>Windows</h3>
+        <p class="dl-note">Windows 10 or 11, 64-bit.</p>
+        <div class="dl-files">
+          <a class="dl-file" data-asset="win-x64" data-ext="exe" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe"><b>x64</b><span>AgentTerm-win-x64.exe</span></a>
+        </div>
+        <details>
+          <summary>First launch</summary>
+          <p>Run the installer. When SmartScreen shows "Windows protected your PC", choose "More info", then "Run anyway".</p>
+        </details>
+      </article>
+      <article class="dl" data-os="linux">
+        <h3>Linux</h3>
+        <p class="dl-note">The AppImage runs on most distributions. Debian and Ubuntu can use the .deb.</p>
+        <div class="dl-files">
+          <a class="dl-file" data-asset="linux-x64" data-ext="AppImage" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage"><b>x64 · AppImage</b><span>AgentTerm-linux-x64.AppImage</span></a>
+          <a class="dl-file" data-asset="linux-x64" data-ext="deb" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb"><b>x64 · .deb</b><span>AgentTerm-linux-x64.deb</span></a>
+          <a class="dl-file" data-asset="linux-arm64" data-ext="AppImage" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage"><b>arm64 · AppImage</b><span>AgentTerm-linux-arm64.AppImage</span></a>
+          <a class="dl-file" data-asset="linux-arm64" data-ext="deb" href="https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb"><b>arm64 · .deb</b><span>AgentTerm-linux-arm64.deb</span></a>
+        </div>
+        <details>
+          <summary>First launch</summary>
+          <p>AppImage: <code>chmod +x AgentTerm-linux-*.AppImage</code>, then run it. It needs FUSE 2 (<code>libfuse2</code> on Ubuntu). .deb: <code>sudo apt install ./AgentTerm-linux-*.deb</code>.</p>
+        </details>
+      </article>
+    </div>
+    <p class="dl-foot reveal">Each installer is built on its own system by the release workflow, which also starts a shell from the packed app, reconnects to it and stops it. The macOS Apple Silicon build is the one in daily use. The Windows and Linux builds have had no hands-on testing yet. <a href="https://github.com/yinghuiwang/AgentTerminal/releases" rel="noopener">All releases and checksums</a> · <a href="#start">Build from source</a></p>
   </div>
 </section>
 
@@ -410,17 +460,17 @@
   <div class="wrap">
     <div class="start">
       <div class="reveal">
-        <p class="kicker">Get started</p>
-        <h2 class="h2" id="start-title">Build from source.</h2>
+        <p class="kicker">From source</p>
+        <h2 class="h2" id="start-title">Build it yourself.</h2>
         <ul class="reqs">
-          <li><span>System</span><div>macOS on Apple Silicon (the platform tested so far). Windows and Linux are unverified.</div></li>
+          <li><span>System</span><div>macOS, Windows or Linux. Development and daily use happen on macOS with Apple Silicon.</div></li>
           <li><span>Node.js</span><div>22.12.0 or later, 24 recommended. Also npm and Git.</div></li>
-          <li><span>Build tools</span><div>The Xcode command line tools, in case a native module needs to compile.</div></li>
+          <li><span>Build tools</span><div>Needed if a native module has to compile: the Xcode command line tools on macOS, <code>build-essential</code> on Linux, the Visual Studio build tools on Windows.</div></li>
           <li><span>First launch</span><div>The Electron runtime, about 120 MB, is fetched on the first <code>npm start</code>.</div></li>
         </ul>
       </div>
       <div class="reveal">
-        <p class="start-lead">There is no installer yet. Build it from source with four commands:</p>
+        <p class="start-lead">To skip the prebuilt installers, or to change the code, run it from source with four commands:</p>
         <div class="terminal">
           <div class="terminal-bar"><span>zsh</span><button class="copy" type="button" data-copy="build-commands" data-done="Copied">Copy</button></div>
 <pre><code id="build-commands" data-text="git clone https://github.com/yinghuiwang/AgentTerminal.git
@@ -451,7 +501,8 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
       <div class="status-col">
         <h3><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11"/></svg>Tested</h3>
         <ul>
-          <li><b>Apple Silicon macOS</b> is the platform it has been tested on.</li>
+          <li><b>Apple Silicon macOS</b> is where it is developed and used daily.</li>
+          <li><b>All five installers</b> are built on their own system, and each starts a shell from the packed app, reconnects to it and stops it.</li>
           <li><b>Language-server highlighting</b> has been tested with the local clangd, gopls and SourceKit-LSP.</li>
           <li><b>Git sync</b> has been tested against local repositories.</li>
           <li><b>Assistant state and notifications</b> have been tested with a scripted stand-in.</li>
@@ -460,12 +511,12 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
       <div class="status-col">
         <h3><svg class="pending" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>Not yet</h3>
         <ul>
-          <li><b>Windows and Linux</b> are unverified.</li>
+          <li><b>Windows and Linux</b> have had no hands-on testing. Command blocks work in zsh and bash only, not in PowerShell on Windows.</li>
           <li><b>Real agent sessions</b> have not yet been used to check assistant state and notifications.</li>
           <li><b>Real SSH or HTTPS remotes</b> have not yet been used to check Git sync.</li>
           <li><b>rust-analyzer and a Python server</b> have not yet been tested.</li>
           <li><b>Approving agent requests inside the app</b> is still planned. For now, when a session shows "approval", you approve or deny in that session's terminal.</li>
-          <li><b>A signed and notarized installer</b> does not exist. You build it from source.</li>
+          <li><b>Signing and notarization</b>: none of the installers have them, so the first launch needs a manual confirmation. There is no auto-update either.</li>
         </ul>
       </div>
     </div>
@@ -482,7 +533,7 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
       <div class="faq-list reveal">
         <details>
           <summary>Is there an installer?</summary>
-          <p>Not yet. There is no signed and notarized release, so you build it yourself with the four commands under "Build from source".</p>
+          <p>Yes, for macOS, Windows and Linux. See <a href="#download">Download</a>. They are not signed or notarized, so your system asks you to confirm the first launch. There is no auto-update: download again to get a new version.</p>
         </details>
         <details>
           <summary>Do I need an account? Does AgentTerm go online?</summary>
@@ -502,7 +553,7 @@ npm start"><span class="l">git clone https://github.com/yinghuiwang/AgentTermina
         </details>
         <details>
           <summary>Windows, Linux, an English UI?</summary>
-          <p>It has only been tested on Apple Silicon macOS so far. Windows and Linux are unverified. The UI is currently in Simplified Chinese only.</p>
+          <p>There are installers for Windows and Linux. They pass the automated checks in the release workflow but have had no hands-on testing yet; the macOS Apple Silicon build is the one in daily use. The UI is currently in Simplified Chinese only.</p>
         </details>
       </div>
     </div>

@@ -245,6 +245,29 @@ figcaption { margin-top: 12px; font-size: 14px; color: var(--muted); }
 .start-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 
 /* ---------- Status ---------- */
+/* Download */
+.hero-facts a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.hero-facts a:hover { color: var(--mint-hi); }
+.downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; align-items: start; }
+.dl { min-width: 0; padding: 28px clamp(20px, 2.4vw, 30px) 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.dl.is-current { border-color: var(--mint); }
+.dl h3 { font-size: 22px; }
+.dl-note { margin-top: 8px; min-height: 4.8em; font-size: 14.5px; color: var(--muted); }
+.dl-files { display: grid; gap: 10px; margin-top: 18px; }
+.dl-file { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line-hi); border-radius: 10px; color: var(--text); text-decoration: none; }
+.dl-file:hover { background: var(--panel-hi); border-color: var(--mint); color: var(--text); }
+.dl-file b { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.dl-file span { font: 400 12.5px/1.5 var(--font-mono); color: var(--muted); overflow-wrap: anywhere; }
+.dl-file.is-yours { border-color: var(--mint); background: var(--panel-hi); }
+.dl-file .badge { padding: 2px 8px; border-radius: 999px; background: var(--mint); color: var(--ink); font: 600 11.5px/1.5 var(--font-body); }
+.dl details { margin-top: 18px; border-top: 1px solid var(--line); }
+.dl summary { cursor: pointer; padding: 14px 0; font-weight: 600; font-size: 15px; }
+.dl summary:hover { color: var(--mint-hi); }
+.dl details p { padding-bottom: 16px; font-size: 14.5px; color: var(--muted); }
+.dl-foot { margin-top: 28px; max-width: 60em; font-size: 15px; color: var(--muted); }
+.dl-foot a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.dl-foot a:hover { color: var(--mint-hi); }
+
 .status { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .status-col { padding: 32px clamp(22px, 3vw, 36px) 36px; background: var(--panel); }
 .status-col + .status-col { border-left: 1px solid var(--line); background: transparent; }
@@ -305,6 +328,8 @@ figcaption { margin-top: 12px; font-size: 14px; color: var(--muted); }
   .pane:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }
 @media (max-width: 900px) {
+  .downloads { grid-template-columns: 1fr; }
+  .dl-note { min-height: 0; }
   .nav { display: none; }
   .menu { display: block; }
   .feature, .feature:nth-of-type(even), .feature--wide .feature-text, .start, .faq { grid-template-columns: 1fr; }
