@@ -5,7 +5,7 @@ description: 发布 AgentTerm 应用的新版本（五个平台的安装包 + Gi
 
 # 发布 AgentTerm
 
-安装包只由 `.github/workflows/release.yml` 构建，**不在本机打包上传**。推送 `v*` 标签会公开发布，无法悄悄撤回，所以第 4 步之前必须得到用户对「版本号 + 发布」的明确同意；此前的同意不延续到下一次发布。
+安装包只由 `.github/workflows/release.yml` 构建，**不在本机打包上传**。推送 `v*` 标签会公开发布，无法悄悄撤回，所以第 4 步（合并）之前必须让用户先在本机试用，并得到用户对「版本号 + 发布」的明确同意；此前的同意不延续到下一次发布。
 
 ## 1. 确认要发布的内容
 
@@ -29,11 +29,20 @@ npm run package && npm run test:packaged
 
 这些测试不启动真实的 claude / codex / gemini / grok，也不读写真实数据目录；不要为了验证去启动它们。
 
-## 3. 合并到 main
+## 3. 安装到本机，让用户先试用
+
+把第 2 步打出的应用装到本机，再问用户是否发布。用户没有试用并同意之前，不合并、不打标签。
+
+- 应用正在运行时，先征得同意再让它正常退出（`osascript -e 'tell application id "<bundle id>" to quit'`），不要强行结束进程。
+- 旧版移到 `/tmp` 作备份，再用 `ditto` 把 `dist/electron/mac-arm64/AgentTerm.app` 复制到 `/Applications/AgentTerm.app`。
+- 安装后核对版本号、`codesign --verify --deep`，并跑 `AGENTTERM_PACKAGED_APP=/Applications/AgentTerm.app npm run test:packaged`，然后重新打开应用。
+- 告诉用户装好了、这一版改了什么、哪些只经过自动化测试，等用户的答复。
+
+## 4. 合并到 main
 
 版本号和文案改动走合并请求。PR 的 `macos` 检查通过后，经用户同意再合并。合并会触发 `pages.yml` 重新部署官网。
 
-## 4. 打标签发布
+## 5. 打标签发布
 
 ```bash
 git checkout main && git pull --ff-only origin main
@@ -42,7 +51,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 标签必须打在 `package.json` 版本与之一致的提交上。想先试一次构建而不发布：在 Actions 里手动运行 Release 工作流，产物只作为构建附件保留。
 
-## 5. 等待并核对
+## 6. 等待并核对
 
 ```bash
 gh run list --workflow release.yml --limit 1
@@ -64,7 +73,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://agentterm.github.io/AgentTermin
 
 文件名固定、不带版本号；官网和 README 链接的就是这七个地址，改名会让下载按钮失效。
 
-## 6. 汇报
+## 7. 汇报
 
 告诉用户：版本、六个任务的结果、七个链接的状态、官网是否已更新，以及**没有验证的事**（通常是 Windows 和 Linux 的人工试用、真实助手会话）。
 

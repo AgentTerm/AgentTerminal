@@ -458,3 +458,26 @@ button.danger:hover:not(:disabled){background:#74272f;color:white}
 @container(max-width:325px){.tab.ponly .i{display:block}}
 .ptab .clip{max-width:100%}
 @media(prefers-reduced-motion:reduce){.switch span{transition:none}}
+/* A plugin's page */
+.plugBack{gap:8px;margin-bottom:8px}
+.plugBack .back .i{transform:rotate(180deg)}
+.plugDetail{display:flex;flex-direction:column;gap:8px;font-size:12.5px;min-width:0}
+.plugDetail h3{margin:0;font-size:16px;overflow-wrap:anywhere}
+.plugDetail h4{margin:10px 0 0;font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.02em;border-top:1px solid var(--line);padding-top:10px}
+.plugDetail>p{margin:0;line-height:1.6;overflow-wrap:anywhere}
+.plugItem>p.clip{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plugReadme{line-height:1.65;overflow-wrap:anywhere;min-width:0}
+.plugReadme h3,.plugReadme h4,.plugReadme h5,.plugReadme h6{margin:14px 0 6px;padding:0;border:0;color:var(--ink);letter-spacing:0;font-weight:650}
+.plugReadme h3{font-size:15px}.plugReadme h4{font-size:13.5px}.plugReadme h5,.plugReadme h6{font-size:12.5px}
+.plugReadme>:first-child{margin-top:0}
+.plugReadme p{margin:0 0 8px}
+.plugReadme ul,.plugReadme ol{margin:0 0 8px;padding-left:20px}
+.plugReadme li{margin:2px 0}
+.plugReadme code{font-family:var(--mono,ui-monospace,Menlo,monospace);font-size:11.5px;background:#133039;border-radius:4px;padding:1px 4px}
+.plugReadme pre{margin:0 0 8px;padding:8px 10px;background:#0a1f25;border:1px solid var(--line);border-radius:7px;overflow:auto;font-family:var(--mono,ui-monospace,Menlo,monospace);font-size:11.5px;line-height:1.5;white-space:pre}
+.plugReadme blockquote{margin:0 0 8px;padding:2px 0 2px 10px;border-left:3px solid var(--line);color:var(--muted)}
+.plugReadme hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.plugReadme table{border-collapse:collapse;margin:0 0 8px;display:block;overflow:auto;max-width:100%}
+.plugReadme th,.plugReadme td{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+.plugReadme th{background:#0f2a31}
+.plugReadme .mdLink{color:var(--blue,#88cbff);text-decoration:underline dotted;cursor:help}

@@ -121,6 +121,7 @@ Claude Code 用文字提问和完成一轮是同一个事件，所以没有单�
 
 - **浏览**：读取[插件索引](https://github.com/AgentTerm/agentterm-plugins)。进入前会先询问是否联网，应用不会在后台访问网络。
 - **按地址安装**：填 GitHub 仓库地址，安装它最新 Release 里的插件包。这类插件没有经过索引审核，显示为「未收录」。
+- **详情页**：点任一插件进入，依次显示简介、访问权限、仓库的 README 和下载量，可一键在 GitHub 打开。
 - **确认框**：安装前列出来源、权限，以及助手和语言服务器会启动的命令。助手和语言服务器以你的用户权限运行，只安装你信任的插件。
 - **写插件**：从[模板仓库](https://github.com/AgentTerm/agentterm-plugin-template)开始，见[作者指南](plugin-kit/docs/authoring.zh-CN.md)和[规格](Docs/Plugins.md)。
 

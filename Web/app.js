@@ -2620,7 +2620,7 @@ window.addEventListener('focus',()=>{
 const PLUG_MESSAGE=256*1024;
 const plug={solo:'',view:'installed',list:null,error:'',loading:false,turn:0,contrib:{},online:false,ack:false,
   index:null,generated:'',indexState:'idle',indexError:'',indexTurn:0,query:'',open:new Set(),updates:new Map(),checked:'',
-  rows:[],found:[],tabs:[],cmds:[],themes:[],pending:null,prep:0,busy:false,addr:'',addrError:'',theme:'default',frame:null,removing:''};
+  rows:[],found:[],tabs:[],cmds:[],themes:[],pending:null,prep:0,busy:false,addr:'',addrError:'',theme:'default',frame:null,removing:'',detail:null,info:new Map()};
 const plugIdRule=/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 // Control and bidirectional-override characters could hide or reorder what a label says.
 const plugClean=text=>String(text??'').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,' ');
@@ -2779,6 +2779,7 @@ function plugRender(){
   const body=plug.loading?empty('正在读取插件列表…','plug'):
     plug.error?empty('无法读取插件列表：'+plugClip(plug.error,300)+' 已安装的插件和会话不受影响。','alert',btn('plugRefresh','重试','refresh','linebtn')):
     !plug.list?empty('正在读取插件列表…','plug'):
+    plug.detail?plugDetailHtml():
     plug.view==='browse'?plugBrowseHtml():plug.view==='address'?plugAddressHtml():plug.view==='themes'?plugThemesHtml():plugInstalledHtml();
   $('panel').innerHTML=`<div class="tools row"><strong class="grow">插件</strong>${ib('plugRefresh','refresh','重新读取插件列表')}</div>
     <div class="plugSeg row" role="group" aria-label="插件分区">${views.map(([id,text])=>
@@ -2794,27 +2795,136 @@ function plugRender(){
   // Entering the list is the only moment the index is read without a click, and only after consent.
   if(plug.list&&plug.view==='browse'&&(plug.online||plug.ack)&&plug.indexState==='idle')plugIndexLoad();
 }
+// ---- A plugin's page: summary, permissions, README ----
+// README text comes from the plugin's repository and is untrusted. It is turned into a small,
+// fixed set of elements: every piece of text is escaped first, links are shown but cannot be
+// followed, and images and HTML are dropped. Nothing in it can add markup, styles or addresses.
+function plugMarkdown(source){
+  const lines=String(source||'').slice(0,80000).replace(/\r\n?/g,'\n').replace(/<!--[\s\S]*?-->/g,'').split('\n').slice(0,1500);
+  const inline=text=>{
+    const codes=[];
+    let s=plugClean(text).replace(/`([^`]{1,400})`/g,(_all,code)=>'\u0001'+(codes.push(code)-1)+'\u0001');
+    s=s.replace(/<\/?[A-Za-z][^<>]{0,300}>/g,'');
+    s=esc(s).replace(/!\[([^\]]{0,200})\]\([^)\s]{0,600}(?:\s+&quot;[^)]*)?\)/g,(_all,alt)=>alt?'〔图片：'+alt+'〕':'')
+      .replace(/\[([^\]]{1,300})\]\(((?:[^()\s]|\([^()\s]*\)){1,600})(?:\s+&quot;[^)]*)?\)/g,(_all,label,url)=>`<span class="mdLink" title="${url}">${label}</span>`)
+      .replace(/\*\*([^*]{1,400})\*\*|__([^_]{1,400})__/g,(_all,a,b)=>'<b>'+(a||b)+'</b>')
+      .replace(/(^|[\s(])\*([^*\s][^*]{0,400})\*(?=$|[\s).,;:!?])/g,(_all,lead,body)=>lead+'<i>'+body+'</i>');
+    return s.replace(/\u0001(\d+)\u0001/g,(_all,n)=>'<code>'+esc(codes[Number(n)])+'</code>');
+  };
+  const out=[];
+  let para=[],list='',quote=[];
+  const flush=()=>{
+    if(para.length){const made=inline(para.join(' ')).trim();if(made)out.push('<p>'+made+'</p>');para=[]}
+    if(list){out.push('</'+list+'>');list=''}
+    if(quote.length){out.push('<blockquote>'+inline(quote.join(' '))+'</blockquote>');quote=[]}
+  };
+  const cells=line=>line.trim().replace(/^\||\|$/g,'').split('|').map(cell=>cell.trim());
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i],fence=/^\s{0,3}(```|~~~)/.exec(line);
+    if(fence){
+      flush();
+      const body=[];
+      for(i++;i<lines.length&&!lines[i].trimStart().startsWith(fence[1]);i++)body.push(lines[i]);
+      out.push('<pre class="selectable">'+esc(plugClean(body.join('\n')).slice(0,20000))+'</pre>');
+      continue;
+    }
+    const head=/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    if(head){flush();const level=Math.min(6,head[1].length+2);out.push(`<h${level}>${inline(head[2])}</h${level}>`);continue}
+    if(/^\s{0,3}(?:[-*_]\s*){3,}$/.test(line)){flush();out.push('<hr>');continue}
+    if(line.includes('|')&&/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i+1]||'')){
+      flush();
+      const rows=[cells(line)];
+      for(i+=2;i<lines.length&&lines[i].includes('|')&&lines[i].trim();i++)rows.push(cells(lines[i]));
+      i--;
+      out.push('<table>'+rows.slice(0,200).map((row,n)=>'<tr>'+row.slice(0,12).map(cell=>n?`<td>${inline(cell)}</td>`:`<th>${inline(cell)}</th>`).join('')+'</tr>').join('')+'</table>');
+      continue;
+    }
+    const item=/^\s{0,8}(?:([-*+])|(\d{1,4})[.)])\s+(.*)$/.exec(line);
+    if(item){
+      const kind=item[1]?'ul':'ol';
+      if(para.length||quote.length||list&&list!==kind)flush();
+      if(!list){out.push('<'+kind+'>');list=kind}
+      out.push('<li>'+inline(item[3].replace(/^\[[ xX]\]\s+/,''))+'</li>');
+      continue;
+    }
+    const cite=/^\s{0,3}>\s?(.*)$/.exec(line);
+    if(cite){if(para.length||list)flush();quote.push(cite[1]);continue}
+    if(!line.trim()){flush();continue}
+    if(list||quote.length)flush();
+    para.push(line.trim());
+  }
+  flush();
+  return out.join('');
+}
+// What is known about a plugin from the installed list and from the index, whichever has it.
+const plugEntry=id=>plug.index?.find(p=>plugSame(p.id,id));
+const plugCount=n=>n>=10000?(n/10000).toFixed(n>=100000?0:1)+' 万':String(n);
+function plugShow(id){
+  plug.detail={id};
+  plugRender();
+  $('plugBody')?.scrollTo?.(0,0);
+  if((plug.online||plug.ack)&&!plug.info.has(String(id).toLowerCase()))plugInfoLoad(id);
+}
+async function plugInfoLoad(id){
+  const name=String(id).toLowerCase();
+  plug.info.set(name,{state:'loading'});plugRender();
+  try{
+    const result=await api('pluginDetails',{id});
+    plug.info.set(name,{state:'ready',readme:typeof result?.readme==='string'?result.readme:'',
+      downloads:Number.isSafeInteger(result?.downloads)?result.downloads:null,releases:Number.isSafeInteger(result?.releases)?result.releases:null});
+  }catch(error){plug.info.set(name,{state:'error',error:message(error)})}
+  if(plug.detail&&plugSame(plug.detail.id,id))plugRender();
+}
+function plugDetailHtml(){
+  const id=plug.detail.id,had=plugFind(id),entry=plugEntry(id);
+  if(!had&&!entry)return `<div class="plugBack row">${btn('plugBack','返回','right','linebtn back')}</div>`+empty('这个插件已不在列表里。','plug');
+  const latest=entry?.latest,name=pt(had?.name||entry?.name||id,60),local=had?.tier==='local';
+  const newer=had&&latest&&plugCompare(latest.version,had.version)>0,to=had&&(plug.updates.get(id.toLowerCase())||(newer?latest.version:''));
+  const permissions=plugStrings(had?had.permissions:latest?.permissions),code=had?had.code:latest?.code===true;
+  const info=plug.info.get(id.toLowerCase()),asked=plug.online||plug.ack;
+  const facts=[['标识',`<span class="mono selectable">${pt(id,141)}</span>`],
+    ['版本',pt(had?.version||latest?.version,24)+(had&&to?'　可更新到 '+pt(to,24):'')],
+    ...(entry?.author?[['作者',pt(entry.author,60)]]:[]),
+    ...(info?.state==='ready'&&info.downloads!=null?[['下载量',`<b>${esc(plugCount(info.downloads))}</b> 次<span class="dim">（${info.releases} 个版本的插件包合计）</span>`]]:[])];
+  const readme=local?'<p class="dim tiny">这是从本机目录加载的插件，没有可读取的仓库说明。</p>':
+    !info?(asked?'':`<div class="plugNotice"><p>读取说明和下载量需要访问 GitHub 的公开接口（api.github.com），不发送任何个人信息。</p>
+      <div class="row">${btn('plugInfo','读取说明与下载量','arrowDown','linebtn')}</div></div>`):
+    info.state==='loading'?'<p class="dim tiny" role="status">正在从 GitHub 读取…</p>':
+    info.state==='error'?`<div class="plugNote bad row">${ic('alert')}<span>无法读取：${pt(info.error,200)}</span></div><div class="row">${btn('plugInfo','重试','refresh','linebtn')}</div>`:
+    info.readme?`<div class="plugReadme selectable">${plugMarkdown(info.readme)}</div>`:'<p class="dim tiny">这个仓库没有 README。</p>';
+  return `<div class="plugBack row">${btn('plugBack','返回','right','linebtn back')}<span class="end"></span>
+      ${local?'':btn('plugGithub','在 GitHub 打开','expand','linebtn')}</div>
+    <section class="plugDetail">
+      <div class="row"><h3 class="grow selectable">${name}</h3>
+        ${had?`<button class="switch" role="switch" aria-checked="${had.enabled===true}" data-act="plugEnable:d" title="${had.enabled?'已启用，点击停用':'已停用，点击启用'}" aria-label="启用 ${name}"><span></span></button>`:''}</div>
+      <div class="row plugMeta">${plugTierTag(had?had.tier:entry.tier)}${plugCodeTag(code)}${had?plugTag('have','已安装'):''}${had&&!had.enabled?plugTag('','已停用'):''}<span class="end"></span>
+        ${!had?btn('plugInstall:d','安装','arrowDown','primary'):to?btn('plugUpdate:d','更新到 '+pt(to,24),'arrowDown','linebtn'):''}${had?btn('plugRemove:d','卸载','trash','linebtn'):''}</div>
+      ${had?.problem?`<div class="plugNote bad row">${ic('alert')}<span class="selectable">${pt(had.problem,300)}</span></div>`:''}
+      <h4>简介</h4>
+      <p class="selectable">${pt(had?.description||entry?.description,400)||'<span class="dim">没有填写简介。</span>'}</p>
+      <ul class="plugList">${facts.map(([label,value])=>`<li><span class="dim">${label}</span><span>${value}</span></li>`).join('')}</ul>
+      <h4>${had?'已授予的访问权限':'安装时会申请的访问权限'}</h4>
+      ${permissions.length?plugPerms(permissions):`<p class="dim tiny">${code?'不申请任何权限。':'不含可执行代码，不需要权限。'}</p>`}
+      <h4>贡献的内容</h4>${plugContributes(had?had.contributes:latest?.contributes)}
+      <h4 class="row">说明（README）<span class="end"></span>${info?.state==='ready'&&info.readme&&!local?btn('plugTranslate','用 Google 翻译','expand','linebtn'):''}</h4>${readme}
+    </section>`;
+}
 function plugInstalledHtml(){
   plug.rows=plug.list.map(p=>p.id);
   if(!plug.list.length)return empty('还没有安装插件。可以浏览已收录的插件，或按仓库地址安装一个。','plug',
     btn('plugView:browse','浏览插件','search','linebtn')+' '+btn('plugView:address','按地址安装','','linebtn'));
   return `<div class="row plugBar"><span class="dim tiny grow" role="status">${pt(plug.checked||'AgentTerm 不会在后台检查更新。',200)}</span>${btn('plugCheck','检查更新','refresh','linebtn')}</div>`+
     plug.list.map((p,i)=>{
-      const open=plug.open.has(p.id),to=plug.updates.get(p.id.toLowerCase()),name=pt(p.name||p.id,60),granted=plugStrings(p.permissions);
+      const to=plug.updates.get(p.id.toLowerCase()),name=pt(p.name||p.id,60),count=plugStrings(p.permissions).length;
       return `<section class="plugItem${p.enabled?'':' off'}">
         <div class="row">
-          <button class="plugName grow" data-act="plugOpen:${i}" aria-expanded="${open}">${ic(open?'down':'right')}<span class="clip">${name}</span><span class="dim tiny mono">${pt(p.version,24)}</span></button>
+          <button class="plugName grow" data-act="plugOpen:${i}" title="查看详情">${ic('right')}<span class="clip">${name}</span><span class="dim tiny mono">${pt(p.version,24)}</span></button>
           <button class="switch" role="switch" aria-checked="${p.enabled===true}" data-act="plugEnable:${i}" title="${p.enabled?'已启用，点击停用':'已停用，点击启用'}" aria-label="启用 ${name}"><span></span></button>
         </div>
-        <div class="row plugMeta">${plugTierTag(p.tier)}${plugCodeTag(p.code)}${p.enabled?'':plugTag('','已停用')}<span class="end"></span>
+        ${p.description?`<p class="dim clip">${pt(p.description,120)}</p>`:''}
+        <div class="row plugMeta">${plugTierTag(p.tier)}${plugCodeTag(p.code)}${p.code?plugTag(count?'ask':'',count?count+' 项权限':'无需权限'):''}${p.enabled?'':plugTag('','已停用')}<span class="end"></span>
           ${to?btn('plugUpdate:'+i,'更新到 '+pt(to,24),'arrowDown','linebtn'):''}${btn('plugRemove:'+i,'卸载','trash','linebtn')}</div>
         ${p.problem?`<div class="plugNote bad row">${ic('alert')}<span class="selectable">${pt(p.problem,300)}</span></div>`:''}
-        ${open?`<div class="plugMore">
-          <p class="dim selectable">${pt(p.description,200)}</p>
-          <div class="tiny dim">标识 <span class="mono selectable">${pt(p.id,141)}</span></div>
-          <h4>贡献的内容</h4>${plugContributes(p.contributes)}
-          <h4>已授予的权限</h4>${granted.length?plugPerms(granted):`<p class="dim tiny">${p.code?'没有授予任何权限。':'不含可执行代码，不需要权限。'}</p>`}
-        </div>`:''}
       </section>`}).join('');
 }
 function plugBrowseHtml(){
@@ -2843,7 +2953,7 @@ function plugItemsHtml(){
   return plug.found.map((p,i)=>{
     const latest=p.latest,had=plugFind(p.id),newer=had&&plugCompare(latest.version,had.version)>0,count=plugStrings(latest.permissions).length;
     return `<section class="plugItem">
-      <div class="row"><strong class="clip selectable">${pt(p.name||p.id,60)}</strong><span class="dim tiny mono">${pt(latest.version,24)}</span><span class="end"></span>
+      <div class="row"><button class="plugName grow" data-act="plugShow:${i}" title="查看详情">${ic('right')}<span class="clip">${pt(p.name||p.id,60)}</span><span class="dim tiny mono">${pt(latest.version,24)}</span></button>
         ${had&&!newer?plugTag('have','已安装'):btn('plugInstall:'+i,newer?'更新':'安装','arrowDown','linebtn')}</div>
       <p class="dim selectable">${pt(p.description,200)}</p>
       <div class="row plugMeta">${plugTierTag(p.tier)}${plugCodeTag(latest.code)}${plugTag(count?'ask':'',count?count+' 项权限':'无需权限')}${newer?plugTag('have','已安装 '+pt(had.version,24)):''}</div>
@@ -3015,26 +3125,43 @@ async function pluginDispatch(key,arg){
       layout.inspector=true;sizes();inspector();return true;
     }
     case 'plugView':
-      if(['installed','browse','address','themes'].includes(arg)){plug.view=arg;plugRender()}
+      if(['installed','browse','address','themes'].includes(arg)){plug.view=arg;plug.detail=null;plugRender()}
       return true;
     case 'plugRefresh':
       if(plug.view==='browse'&&plug.list&&(plug.online||plug.ack)&&plug.indexState!=='loading')plugIndexLoad(true);
       await pluginLoad();return true;
     case 'plugOpen':{
       const id=plug.rows[i];
-      if(id==null)return true;
-      if(!plug.open.delete(id))plug.open.add(id);
-      plugRender();return true;
+      if(id!=null)plugShow(id);
+      return true;
     }
+    case 'plugShow':{
+      const p=plug.found[i];
+      if(p)plugShow(p.id);
+      return true;
+    }
+    case 'plugBack':plug.detail=null;plugRender();return true;
+    case 'plugInfo':
+      // Asking for it is the consent for this visit, the same as choosing to browse.
+      if(plug.detail){plug.ack=true;await plugInfoLoad(plug.detail.id)}
+      return true;
+    case 'plugTranslate':
+      if(plug.detail)await api('pluginTranslate',{id:plug.detail.id}).then(result=>notify(result?.cut?
+        '已在浏览器里打开 Google 翻译。说明较长，只填入了开头部分。':'已在浏览器里打开 Google 翻译，并填入了说明全文。'),
+        error=>notify('无法打开翻译：'+message(error)));
+      return true;
+    case 'plugGithub':
+      if(plug.detail)await api('pluginOpen',{id:plug.detail.id}).catch(error=>notify('无法打开：'+message(error)));
+      return true;
     case 'plugEnable':{
-      const p=plugFind(plug.rows[i]);
+      const p=plugFind(arg==='d'?plug.detail?.id:plug.rows[i]);
       if(!p)return true;
       const on=!p.enabled;
       await change('pluginEnable',{id:p.id,enabled:on},(on?'已启用 ':'已停用 ')+plugClip(p.name||p.id,60)+'。',on?'无法启用':'无法停用');
       return true;
     }
     case 'plugRemove':{
-      const p=plugFind(plug.rows[i]);
+      const p=plugFind(arg==='d'?plug.detail?.id:plug.rows[i]);
       if(!p)return true;
       plug.removing=p.id;
       show('卸载插件',`<p>将卸载 <strong class="selectable">${pt(p.name||p.id,60)}</strong> ${pt(p.version,24)}。</p>
@@ -3051,12 +3178,12 @@ async function pluginDispatch(key,arg){
       return true;
     }
     case 'plugUpdate':{
-      const p=plugFind(plug.rows[i]);
+      const p=plugFind(arg==='d'?plug.detail?.id:plug.rows[i]);
       if(p)await plugPrepare({id:p.id},p.id);
       return true;
     }
     case 'plugInstall':{
-      const p=plug.found[i];
+      const p=arg==='d'?plugEntry(plug.detail?.id):plug.found[i];
       if(p)await plugPrepare({id:p.id},p.id);
       return true;
     }
