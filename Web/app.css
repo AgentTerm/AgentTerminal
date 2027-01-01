@@ -40,6 +40,12 @@ kbd{font-size:11px;color:var(--muted);font-weight:400}
 ::-webkit-scrollbar{height:6px;width:6px}
 ::-webkit-scrollbar-thumb{background:#294d56;border-radius:5px}
 #toolbar{height:49px;flex:none;background:#0d242a;border-bottom:1px solid var(--line);gap:8px;padding:0 15px 0 18px;position:relative}
+/* The toolbar is the window's title bar: drag it to move the window, double-click to zoom. */
+#toolbar{-webkit-app-region:drag}
+#toolbar button,#toolbar input,#toolbar a{-webkit-app-region:no-drag}
+.inset-mac #toolbar{padding-left:86px}
+.inset-mac.fullscreen #toolbar{padding-left:18px}
+.inset-win #toolbar{padding-right:150px}
 .brand{font-weight:650;letter-spacing:-.45px;font-size:16px;gap:7px}
 .brand svg{color:var(--mint)}
 .vline{width:1px;height:17px;background:#244851;margin:0 6px}
