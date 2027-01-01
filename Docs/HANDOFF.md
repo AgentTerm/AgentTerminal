@@ -179,6 +179,8 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 
 安装包由 [release.yml](../.github/workflows/release.yml) 构建，不在本机手工打包上传。
 
+完整步骤和核对清单在项目 Skill [release](../.claude/skills/release/SKILL.md) 里，编程助手会按它执行；下面是要点。
+
 1. 改 `package.json` 的 `version`，合并到 `main`。
 2. 在该提交上打标签并推送：`git tag v0.2.0 && git push origin v0.2.0`。
 3. 工作流在五个运行器上各自构建并检查（macOS arm64 / x64、Windows x64、Linux x64 / arm64），全部通过后创建 GitHub Release，附上安装包和 `SHA256SUMS.txt`。发布说明取自 [.github/release-notes.md](../.github/release-notes.md)。
@@ -207,6 +209,6 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 规格见 `Docs/Plugins.md`（第 10 节是实现时定下的细节）。
 
 - 应用一侧在 `electron/plugins/`：`manifest.cjs`（清单校验）、`registry.cjs`（已安装插件与贡献）、`archive.cjs`（安全解包）、`install.cjs`（索引、下载、确认、落盘）、`host.cjs` 与 `host-preload.cjs`（代码插件的沙箱宿主和 `agentterm-plugin://` 协议）、`wire.cjs`（把以上接到会话、文件、Git 和窗口的 IPC）。界面在 `Web/app.js` 的两个 `==== Plugin` 区段。
-- 作者一侧在 `plugin-kit/`，它是组织下几个仓库的来源：`template/` → `AgentTerm/agentterm-plugin-template`，`registry/` → `AgentTerm/agentterm-plugins`（Pages 发布 `index.json`，每小时重建），`examples/<名字>/` → `AgentTerm/agentterm-<名字>`。改了 `plugin-kit/` 之后要把对应目录同步到那些仓库；`node plugin-kit/tools/sync.mjs` 维护工具和 Schema 的副本。
+- 作者一侧在 `plugin-kit/`，它是组织下几个仓库的来源：`template/` → `AgentTerm/agentterm-plugin-template`，`registry/` → `AgentTerm/agentterm-plugins`（Pages 发布 `index.json`，每小时重建），`examples/<名字>/` → `AgentTerm/agentterm-<名字>`。改了 `plugin-kit/` 之后要把对应目录同步到那些仓库：`Scripts/publish-plugin-kit.sh` 先比较、加 `--push` 才推送，步骤见项目 Skill [sync-plugin-kit](../.claude/skills/sync-plugin-kit/SKILL.md)；`node plugin-kit/tools/sync.mjs` 维护工具和 Schema 的副本。
 - 测试：`Tests/plugins-*.test.cjs`、`Tests/WebPlugins.cjs` 随 `npm test` 运行；`Tests/plugins-smoke.cjs` 和 `Tests/plugins-code-smoke.cjs` 随 `npm run test:electron` 运行，后者把面板示例从打包一路走到卸载，网络用表格代替；`electron Tests/electron-plugins-main.cjs` 单独测宿主的隔离。
 - 未验证：Windows 和 Linux 上的插件宿主；系统代理环境下代码插件的联网；真实的第三方投稿审核流程（`review.yml` 还没有被真实的合并请求触发过）。
