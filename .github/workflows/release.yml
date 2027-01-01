@@ -5,7 +5,6 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
-    branches: [installers]   # temporary, while the workflow is being tried out
 permissions:
   contents: read
 jobs:
