@@ -1,6 +1,6 @@
 # AgentTerm 官网
 
-发布地址：<https://yinghuiwang.github.io/AgentTerminal/>
+发布地址：<https://agentterm.github.io/AgentTerminal/>
 
 纯静态站点，手写 HTML 和 CSS，加一个做渐进增强的脚本。没有构建步骤，整个 `site/` 目录就是发布产物。页面不加载任何第三方资源，离线可用。
 

@@ -3,7 +3,7 @@
   <img src="brand/identity/Horizontal-on-light.svg" alt="AgentTerm" height="44">
 </picture></h1>
 
-English · [简体中文](README.zh-CN.md) · [Website](https://yinghuiwang.github.io/AgentTerminal/)
+English · [简体中文](README.zh-CN.md) · [Website](https://agentterm.github.io/AgentTerminal/)
 
 **An Electron terminal workspace for running coding agents side by side, reconnecting to live shells, and reviewing Git changes.**
 
@@ -15,15 +15,15 @@ The workspace UI is currently in Simplified Chinese. The steps below include the
 
 ## Download
 
-Version 0.2, a preview, comes as five installers. The [website](https://yinghuiwang.github.io/AgentTerminal/#download) picks the one for your device.
+Version 0.2, a preview, comes as five installers. The [website](https://agentterm.github.io/AgentTerminal/#download) picks the one for your device.
 
 | System | Installer |
 | --- | --- |
-| macOS, Apple Silicon | [AgentTerm-mac-arm64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg) |
-| macOS, Intel | [AgentTerm-mac-x64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg) |
-| Windows 10/11, x64 | [AgentTerm-win-x64.exe](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe) |
-| Linux x64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb) |
-| Linux arm64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb) |
+| macOS, Apple Silicon | [AgentTerm-mac-arm64.dmg](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg) |
+| macOS, Intel | [AgentTerm-mac-x64.dmg](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg) |
+| Windows 10/11, x64 | [AgentTerm-win-x64.exe](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe) |
+| Linux x64 | [AppImage](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage) · [.deb](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb) |
+| Linux arm64 | [AppImage](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage) · [.deb](https://github.com/AgentTerm/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb) |
 
 The installers are **not signed or notarized**, so the first launch needs a manual confirmation:
 
@@ -38,7 +38,7 @@ Each installer is built on its own system by the [release workflow](.github/work
 Use Node.js 24 (22.12.0 or later), npm and Git. On macOS, install the Xcode command line tools in case a native module needs to compile. `npm ci` installs exactly what `package-lock.json` records. The Electron runtime, about 120 MB, downloads on the first `npm start`.
 
 ```sh
-git clone https://github.com/yinghuiwang/AgentTerminal.git
+git clone https://github.com/AgentTerm/AgentTerminal.git
 cd AgentTerminal
 npm ci
 npm start
@@ -160,7 +160,7 @@ For setup, troubleshooting and manual checks, see the [developer handoff (Chines
 
 In-app approval of agent requests is still planned. Language-server highlighting has been tested with the local clangd, gopls and SourceKit-LSP, not yet with rust-analyzer or a Python server. Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions. Git sync has been tested against local repositories, not yet against real SSH or HTTPS remotes.
 
-The original [Swift preview](https://github.com/yinghuiwang/AgentTerminal/tree/6cc3152) is available for comparison. Its build scripts are separate from the Electron workflow.
+The original [Swift preview](https://github.com/AgentTerm/AgentTerminal/tree/6cc3152) is available for comparison. Its build scripts are separate from the Electron workflow.
 
 ## License
 

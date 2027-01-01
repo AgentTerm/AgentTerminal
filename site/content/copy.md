@@ -185,7 +185,7 @@
 - English: To skip the prebuilt installers, or to change the code, run it from source with four commands:
 
 ```sh
-git clone https://github.com/yinghuiwang/AgentTerminal.git
+git clone https://github.com/AgentTerm/AgentTerminal.git
 cd AgentTerminal
 npm ci
 npm start
@@ -202,8 +202,8 @@ npm start
 
 按钮：
 
-- 中文：「在 GitHub 查看」→ https://github.com/yinghuiwang/AgentTerminal ；「阅读上手指南」→ 仓库 README 的「五分钟上手」
-- English: "View on GitHub" → https://github.com/yinghuiwang/AgentTerminal ; "Read the quick start" → "Try it in five minutes" in the README
+- 中文：「在 GitHub 查看」→ https://github.com/AgentTerm/AgentTerminal ；「阅读上手指南」→ 仓库 README 的「五分钟上手」
+- English: "View on GitHub" → https://github.com/AgentTerm/AgentTerminal ; "Read the quick start" → "Try it in five minutes" in the README
 
 ---
 
@@ -272,7 +272,7 @@ npm start
 - English: AgentTerm is licensed under the Apache License 2.0. Bundled xterm.js, Monaco Editor, marked and DOMPurify retain their license notices.
 - 中文（商标声明）：Claude Code、Codex、Grok Build、Gemini CLI 及其他第三方名称是其各自所有者的商标。AgentTerm 是独立的开源项目，与这些公司和产品没有隶属、赞助或认可关系。第三方助手 CLI 需要单独安装。
 - English (trademarks): Claude Code, Codex, Grok Build, Gemini CLI and other third-party names are trademarks of their respective owners. AgentTerm is an independent open-source project and is not affiliated with, sponsored by or endorsed by those companies or products. Third-party agent CLIs are installed separately.
-- 链接 · Links：GitHub（https://github.com/yinghuiwang/AgentTerminal）· 许可证 License（`LICENSE`）· 第三方声明 Notices（`NOTICE`）· 贡献指南 Contributing（`CONTRIBUTING.md`）
+- 链接 · Links：GitHub（https://github.com/AgentTerm/AgentTerminal）· 许可证 License（`LICENSE`）· 第三方声明 Notices（`NOTICE`）· 贡献指南 Contributing（`CONTRIBUTING.md`）
 - 版权行 · Copyright：© 2026 AgentTerm contributors
 
 ---
