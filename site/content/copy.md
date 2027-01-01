@@ -5,7 +5,8 @@
 写作约定：
 
 - 不写性能数字，不写「最快」「最好」，不与具体产品比较，不写路线图日期。
-- 目前没有签名公证的安装包。页面上不放「下载」按钮，行动入口是「从源码构建」和「在 GitHub 查看」。
+- 安装包没有签名和公证。凡是出现「下载」的地方，附近都要说明这一点和首次打开的步骤。首屏的行动入口是「下载」和「在 GitHub 查看」。
+- 下载区的文案（卡片、首次打开步骤、验证范围）以 `index.html` 和 `zh/index.html` 的 `#download` 版块为准，这里不重复。Windows 和 Linux 版要写明还没有人工试用过。
 - Claude Code、Codex、Grok Build、Gemini CLI 只作为「可以在其中运行的 CLI」出现。
 - 截图里的助手输出来自演示脚本，主图附近要有一句说明（见 2.9）。
 - 截图文件在 `site/assets/shots/`，说明和 alt 文字见该目录的 `README.md`。
@@ -180,8 +181,8 @@
 
 引导语：
 
-- 中文：目前没有安装包，需要从源码构建。四条命令：
-- English: There is no installer yet. Build it from source with four commands:
+- 中文：不想用预编译的安装包，或者想改代码，可以从源码运行。四条命令：
+- English: To skip the prebuilt installers, or to change the code, run it from source with four commands:
 
 ```sh
 git clone https://github.com/yinghuiwang/AgentTerminal.git
@@ -213,8 +214,8 @@ npm start
 - 中文：
   - AgentTerm 目前是 **0.2 预览版**，基于 Electron。
   - 界面目前只有简体中文。
-  - 没有经过签名和公证的安装包，需要从源码构建。
-  - 当前验证平台是 macOS Apple Silicon，Windows 和 Linux 尚未验证。
+  - 安装包都没有签名和公证，首次打开需要手动确认。也没有自动更新。
+  - 开发和日常使用的平台是 macOS Apple Silicon。五个安装包都在对应系统上构建，并从打包后的应用里启动、重连、停止过一个 Shell；Windows 和 Linux 版还没有人工试用过。
   - 助手状态与通知目前只用脚本模拟的助手测试过，尚未用真实助手会话验收。
   - Git 同步只用本地仓库测试过，尚未对真实的 SSH 或 HTTPS 远端验收。
   - 语言服务器的语义高亮用本机的 clangd、gopls 和 SourceKit-LSP 测试过，rust-analyzer 和 Python 的服务器尚未实测。
@@ -222,8 +223,8 @@ npm start
 - English:
   - AgentTerm is a **0.2 preview**, built on Electron.
   - The UI is currently in Simplified Chinese only.
-  - There is no signed and notarized installer. You build it from source.
-  - It has been tested on Apple Silicon macOS. Windows and Linux are unverified.
+  - None of the installers are signed or notarized, so the first launch needs a manual confirmation. There is no auto-update either.
+  - It is developed and used daily on Apple Silicon macOS. All five installers are built on their own system, and each starts a shell from the packed app, reconnects to it and stops it; the Windows and Linux builds have had no hands-on testing.
   - Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions.
   - Git sync has been tested against local repositories, not yet against real SSH or HTTPS remotes.
   - Language-server highlighting has been tested with the local clangd, gopls and SourceKit-LSP, not yet with rust-analyzer or a Python server.
@@ -235,8 +236,8 @@ npm start
 
 **1. 有安装包吗？ · Is there an installer?**
 
-- 中文：还没有。目前没有经过签名和公证的发行包，需要按「从源码构建」的四条命令自己构建。
-- English: Not yet. There is no signed and notarized release, so you build it yourself with the four commands under "Build from source".
+- 中文：有，macOS、Windows 和 Linux 都有，见「下载」。它们没有签名和公证，首次打开时系统会要求你确认。没有自动更新，新版本需要重新下载。
+- English: Yes, for macOS, Windows and Linux. See "Download". They are not signed or notarized, so your system asks you to confirm the first launch. There is no auto-update: download again to get a new version.
 
 **2. 需要注册账号吗？AgentTerm 会联网吗？ · Do I need an account? Does AgentTerm go online?**
 

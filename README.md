@@ -13,7 +13,27 @@ Keep a coding agent open in one pane and run tests in another. Open the files it
 
 The workspace UI is currently in Simplified Chinese. The steps below include the labels you'll see on screen. You can use the shell without signing in or installing an agent.
 
-## Build and launch
+## Download
+
+Version 0.2, a preview, comes as five installers. The [website](https://yinghuiwang.github.io/AgentTerminal/#download) picks the one for your device.
+
+| System | Installer |
+| --- | --- |
+| macOS, Apple Silicon | [AgentTerm-mac-arm64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-arm64.dmg) |
+| macOS, Intel | [AgentTerm-mac-x64.dmg](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-mac-x64.dmg) |
+| Windows 10/11, x64 | [AgentTerm-win-x64.exe](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-win-x64.exe) |
+| Linux x64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-x64.deb) |
+| Linux arm64 | [AppImage](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.AppImage) · [.deb](https://github.com/yinghuiwang/AgentTerminal/releases/latest/download/AgentTerm-linux-arm64.deb) |
+
+The installers are **not signed or notarized**, so the first launch needs a manual confirmation:
+
+- **macOS**: drag AgentTerm to Applications, then open System Settings → Privacy & Security and choose "Open Anyway", or run `xattr -dr com.apple.quarantine /Applications/AgentTerm.app`.
+- **Windows**: when SmartScreen appears, choose "More info", then "Run anyway".
+- **Linux**: the AppImage needs `chmod +x` and FUSE 2 (`libfuse2` on Ubuntu); install the .deb with `sudo apt install ./AgentTerm-linux-*.deb`.
+
+Each installer is built on its own system by the [release workflow](.github/workflows/release.yml), which also starts a shell from the packed app, reconnects to it and stops it. The macOS Apple Silicon build is the one in daily use. The Windows and Linux builds have had no hands-on testing yet. There is no auto-update.
+
+## Build from source
 
 Use Node.js 24 (22.12.0 or later), npm and Git. On macOS, install the Xcode command line tools in case a native module needs to compile. `npm ci` installs exactly what `package-lock.json` records. The Electron runtime, about 120 MB, downloads on the first `npm start`.
 
