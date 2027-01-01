@@ -1,7 +1,7 @@
 {
   "name": "agent-terminal",
   "productName": "AgentTerm",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "A local Electron terminal workspace for coding agents and Git review.",
   "license": "Apache-2.0",
@@ -9,7 +9,9 @@
   "repository": "github:yinghuiwang/AgentTerminal",
   "homepage": "https://yinghuiwang.github.io/AgentTerminal/",
   "main": "electron/main.cjs",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "postinstall": "node Scripts/prepare-pty.cjs",
     "typecheck": "tsc --noEmit",
@@ -44,15 +46,51 @@
   },
   "build": {
     "appId": "io.agentterm.electron",
-    "directories": { "output": "dist/electron" },
+    "directories": {
+      "output": "dist/electron"
+    },
     "asar": false,
-    "files": ["electron/**/*", "ui-dist/**/*", "LICENSE", "NOTICE", "Web/vendor/LICENSE*", "package.json"],
+    "files": [
+      "electron/**/*",
+      "ui-dist/**/*",
+      "LICENSE",
+      "NOTICE",
+      "Web/vendor/LICENSE*",
+      "package.json"
+    ],
     "afterPack": "./Scripts/prepare-pty.cjs",
     "artifactName": "AgentTerm-${os}-${arch}.${ext}",
-    "mac": { "icon": "brand/icons/AgentTerm.icns", "category": "public.app-category.developer-tools", "identity": "-", "hardenedRuntime": false, "target": ["dmg"] },
-    "dmg": { "sign": false },
-    "win": { "icon": "brand/icons/AgentTerm.ico", "target": ["nsis"] },
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true },
-    "linux": { "icon": "brand/icons/AgentTerm.icns", "category": "Development", "maintainer": "AgentTerm contributors", "target": ["AppImage", "deb"] }
+    "mac": {
+      "icon": "brand/icons/AgentTerm.icns",
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "target": [
+        "dmg"
+      ]
+    },
+    "dmg": {
+      "sign": false
+    },
+    "win": {
+      "icon": "brand/icons/AgentTerm.ico",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "icon": "brand/icons/AgentTerm.icns",
+      "category": "Development",
+      "maintainer": "AgentTerm contributors",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    }
   }
 }
