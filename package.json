@@ -7,6 +7,7 @@
   "license": "Apache-2.0",
   "author": "AgentTerm contributors",
   "repository": "github:yinghuiwang/AgentTerminal",
+  "homepage": "https://yinghuiwang.github.io/AgentTerminal/",
   "main": "electron/main.cjs",
   "engines": { "node": ">=22.12.0" },
   "scripts": {
@@ -18,6 +19,7 @@
     "test:electron": "npm run build && electron . --smoke-test",
     "shots": "npm run build && electron . --site-shots=site/assets/shots",
     "package": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder --publish never",
     "test:packaged": "node Tests/packaged-smoke.cjs"
   },
   "dependencies": {
@@ -46,7 +48,11 @@
     "asar": false,
     "files": ["electron/**/*", "ui-dist/**/*", "LICENSE", "NOTICE", "Web/vendor/LICENSE*", "package.json"],
     "afterPack": "./Scripts/prepare-pty.cjs",
-    "mac": { "icon": "brand/icons/AgentTerm.icns", "category": "public.app-category.developer-tools", "identity": null },
-    "linux": { "category": "Development" }
+    "artifactName": "AgentTerm-${os}-${arch}.${ext}",
+    "mac": { "icon": "brand/icons/AgentTerm.icns", "category": "public.app-category.developer-tools", "identity": "-", "hardenedRuntime": false, "target": ["dmg"] },
+    "dmg": { "sign": false },
+    "win": { "icon": "brand/icons/AgentTerm.ico", "target": ["nsis"] },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true },
+    "linux": { "icon": "brand/icons/AgentTerm.icns", "category": "Development", "maintainer": "AgentTerm contributors", "target": ["AppImage", "deb"] }
   }
 }

@@ -1,0 +1,31 @@
+Preview build. The installers are **not signed or notarized**, so each system asks you to confirm before the first launch.
+
+| System | File |
+| --- | --- |
+| macOS, Apple Silicon | `AgentTerm-mac-arm64.dmg` |
+| macOS, Intel | `AgentTerm-mac-x64.dmg` |
+| Windows 10/11, x64 | `AgentTerm-win-x64.exe` |
+| Linux x64 | `AgentTerm-linux-x64.AppImage` or `AgentTerm-linux-x64.deb` |
+| Linux arm64 | `AgentTerm-linux-arm64.AppImage` or `AgentTerm-linux-arm64.deb` |
+
+**First launch**
+
+- **macOS**: open the `.dmg` and drag AgentTerm to Applications. On first launch macOS blocks it; open System Settings → Privacy & Security and choose "Open Anyway". Or run `xattr -dr com.apple.quarantine /Applications/AgentTerm.app`.
+- **Windows**: SmartScreen shows "Windows protected your PC". Choose "More info", then "Run anyway".
+- **Linux**: `chmod +x AgentTerm-linux-*.AppImage` and run it (AppImage needs FUSE 2, `libfuse2` on Ubuntu), or `sudo apt install ./AgentTerm-linux-*.deb`.
+
+**What was checked**
+
+Every file was built on its own platform by the release workflow, which also starts a shell from the packed app, reconnects to it and stops it. The macOS Apple Silicon build is the one used day to day. The Windows and Linux builds have had no hands-on testing yet; please report what breaks.
+
+`SHA256SUMS.txt` lists the checksum of each file.
+
+---
+
+预览版。安装包**没有签名和公证**，各系统首次打开时都会要求确认。
+
+- **macOS**：打开 `.dmg`，把 AgentTerm 拖进「应用程序」。首次打开会被拦截，到「系统设置 → 隐私与安全性」里点「仍要打开」；或者运行 `xattr -dr com.apple.quarantine /Applications/AgentTerm.app`。
+- **Windows**：SmartScreen 提示「Windows 已保护你的电脑」时，点「更多信息」，再点「仍要运行」。
+- **Linux**：给 AppImage 加执行权限后运行（需要 FUSE 2，Ubuntu 上是 `libfuse2`），或 `sudo apt install ./AgentTerm-linux-*.deb`。
+
+每个文件都由发布流程在对应平台上构建，并从打包后的应用里启动、重连、停止过一个 Shell。日常使用的是 macOS Apple Silicon 版；Windows 和 Linux 版还没有人工试用过，遇到问题请提 issue。
