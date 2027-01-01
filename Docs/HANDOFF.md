@@ -201,3 +201,12 @@ Codex 会话在一轮结束或请求审批时应显示「有通知」并弹通�
 3. **已交付功能的补全。** 位图图片预览。blame、从文件树跳到文件历史、标签与远端管理、变基冲突后继续、历史列表虚拟滚动。fish 的命令分块，以及设置界面里的集成开关。CSS 与 HTML 的语言服务。语言服务器目前只用于语义高亮，可继续接跳转定义、悬停和诊断；rust-analyzer 与 Python 服务器尚未实测；没装服务器的语言可评估用 tree-sitter 兜底。界面资源因 TypeScript 语言服务增加约 12 MB，可评估是否值得。
 4. **终端。** 真实助手长会话下若出现掉帧，再评估仅对聚焦终端启用 WebGL 渲染。等 xterm 6.1.0 正式版后统一升级。
 5. **扩展平台与发行。** Linux、Windows 需要独立验证 PTY、路径、重连和打包，新增的可靠性测试在 Windows 上全部跳过。macOS 公开分发前准备 Developer ID 签名与公证，并评估 asar 与 `ELECTRON_RUN_AS_NODE` 的取舍。Dockview、ACP 结构化通道与应用内审批、沙箱和自动更新均未交付。
+
+## 插件系统（0.3.0）
+
+规格见 `Docs/Plugins.md`（第 10 节是实现时定下的细节）。
+
+- 应用一侧在 `electron/plugins/`：`manifest.cjs`（清单校验）、`registry.cjs`（已安装插件与贡献）、`archive.cjs`（安全解包）、`install.cjs`（索引、下载、确认、落盘）、`host.cjs` 与 `host-preload.cjs`（代码插件的沙箱宿主和 `agentterm-plugin://` 协议）、`wire.cjs`（把以上接到会话、文件、Git 和窗口的 IPC）。界面在 `Web/app.js` 的两个 `==== Plugin` 区段。
+- 作者一侧在 `plugin-kit/`，它是组织下几个仓库的来源：`template/` → `AgentTerm/agentterm-plugin-template`，`registry/` → `AgentTerm/agentterm-plugins`（Pages 发布 `index.json`，每小时重建），`examples/<名字>/` → `AgentTerm/agentterm-<名字>`。改了 `plugin-kit/` 之后要把对应目录同步到那些仓库；`node plugin-kit/tools/sync.mjs` 维护工具和 Schema 的副本。
+- 测试：`Tests/plugins-*.test.cjs`、`Tests/WebPlugins.cjs` 随 `npm test` 运行；`Tests/plugins-smoke.cjs` 和 `Tests/plugins-code-smoke.cjs` 随 `npm run test:electron` 运行，后者把面板示例从打包一路走到卸载，网络用表格代替；`electron Tests/electron-plugins-main.cjs` 单独测宿主的隔离。
+- 未验证：Windows 和 Linux 上的插件宿主；系统代理环境下代码插件的联网；真实的第三方投稿审核流程（`review.yml` 还没有被真实的合并请求触发过）。

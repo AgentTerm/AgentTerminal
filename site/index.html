@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AgentTerm — An AI agent terminal for developers</title>
-<meta name="description" content="AgentTerm is an open-source terminal workbench for macOS. Run coding agents and shells side by side, reconnect to sessions that are still running, and edit files, review diffs and manage Git in the same window. Apache-2.0. Currently a 0.2 preview, built from source.">
+<meta name="description" content="AgentTerm is an open-source terminal workbench for macOS. Run coding agents and shells side by side, reconnect to sessions that are still running, and edit files, review diffs and manage Git in the same window. Apache-2.0. Currently a 0.3 preview.">
 <meta name="theme-color" content="#071E24">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://agentterm.github.io/AgentTerminal/">
@@ -68,7 +68,7 @@
 
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-copy">
-    <p class="eyebrow">0.2 preview · Open source · Apache-2.0</p>
+    <p class="eyebrow">0.3 preview · Open source · Apache-2.0</p>
     <img class="hero-wordmark" src="assets/brand/wordmark-on-dark.svg" width="246" height="43" alt="AgentTerm">
     <h1 id="hero-title">One prompt. Many hands.</h1>
     <p class="hero-intro">An AI agent terminal for developers.</p>
@@ -78,7 +78,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg></a>
       <a class="btn btn--ghost" href="https://github.com/AgentTerm/AgentTerminal" rel="noopener">View on GitHub</a>
     </div>
-    <p class="hero-facts" data-download-hint>macOS · Windows · Linux · 0.2 preview, unsigned installers · UI currently in Simplified Chinese</p>
+    <p class="hero-facts" data-download-hint>macOS · Windows · Linux · 0.3 preview, unsigned installers · UI currently in Simplified Chinese</p>
   </div>
   <div class="scene">
     <picture>
@@ -413,7 +413,7 @@
     <div class="section-head reveal">
       <p class="kicker">Download</p>
       <h2 id="download-title">Download the installer.</h2>
-      <p>Version 0.2, a preview. The installers are not signed or notarized, so your system asks you to confirm the first launch. The steps for each system are on its card.</p>
+      <p>Version 0.3, a preview. The installers are not signed or notarized, so your system asks you to confirm the first launch. The steps for each system are on its card.</p>
     </div>
     <div class="downloads reveal" data-yours="Your device">
       <article class="dl" data-os="mac">
@@ -497,7 +497,7 @@ npm start"><span class="l">git clone https://github.com/AgentTerm/AgentTerminal.
     <div class="section-head reveal">
       <p class="kicker">Status</p>
       <h2 id="status-title">Where it stands.</h2>
-      <p>AgentTerm is a 0.2 preview, built on Electron. The UI is currently in Simplified Chinese only.</p>
+      <p>AgentTerm is a 0.3 preview, built on Electron. The UI is currently in Simplified Chinese only.</p>
     </div>
     <div class="status reveal">
       <div class="status-col">
@@ -508,6 +508,7 @@ npm start"><span class="l">git clone https://github.com/AgentTerm/AgentTerminal.
           <li><b>Language-server highlighting</b> has been tested with the local clangd, gopls and SourceKit-LSP.</li>
           <li><b>Git sync</b> has been tested against local repositories.</li>
           <li><b>Assistant state and notifications</b> have been tested with a scripted stand-in.</li>
+          <li><b>Plugins</b>: the five official examples have been taken from release and listing to install, run and uninstall in the app. <a href="plugins/index.html">About plugins</a></li>
         </ul>
       </div>
       <div class="status-col">
@@ -518,7 +519,7 @@ npm start"><span class="l">git clone https://github.com/AgentTerm/AgentTerminal.
           <li><b>Real SSH or HTTPS remotes</b> have not yet been used to check Git sync.</li>
           <li><b>rust-analyzer and a Python server</b> have not yet been tested.</li>
           <li><b>Approving agent requests inside the app</b> is still planned. For now, when a session shows "approval", you approve or deny in that session's terminal.</li>
-          <li><b>Plugins</b> are planned for 0.3 and cannot be installed yet. The format is a draft; the tools for writing one are in the repository. <a href="plugins/index.html">About plugins</a></li>
+          <li><b>Third-party plugins</b>: only the official examples exist so far, and the plugin format may still change. The plugin host has only been tested on macOS.</li>
           <li><b>Signing and notarization</b>: none of the installers have them, so the first launch needs a manual confirmation. There is no auto-update either.</li>
         </ul>
       </div>

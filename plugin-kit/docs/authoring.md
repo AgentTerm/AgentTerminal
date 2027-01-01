@@ -178,7 +178,7 @@ node tools/pack.mjs plugin dist
 
 Use `pack.mjs` rather than the system `tar`. AgentTerm accepts regular files and directories only and rejects anything else in the archive.
 
-There is no way to load a plugin into AgentTerm from a local directory in version 1. These two commands are the check available before a release.
+To try it before a release, open the Plugins panel in AgentTerm, go to "按地址安装" (install by address) and choose "从本机目录加载…" (load from a local folder), then pick the `plugin` folder. AgentTerm validates the manifest, asks you to confirm, and copies the folder; load it again after each change.
 
 ## 6. Publish
 

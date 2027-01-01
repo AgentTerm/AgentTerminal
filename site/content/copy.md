@@ -294,11 +294,11 @@ npm start
 
 插件页的文案以 `plugins/index.html` 和 `zh/plugins/index.html` 为准，这里不重复。事实来源是 `Docs/Plugins.md`（规格草案，目标版本 0.3.0）。
 
-- 插件功能发布之前，页面首屏和首页「当前状态」里都要写明：0.2 还不能安装插件，格式是草案。
+- 插件自 0.3 起可用。页面首屏和首页「当前状态」里要写明：目前只有官方示例，格式仍可能调整，宿主只在 macOS 上测试过。
 - 说「插件代码在自己的沙箱窗口里运行」时，同一屏要说明沙箱管不到的地方：插件增加的助手和语言服务器是本机程序，以用户权限运行。
 - 收录是志愿者的阅读，不写成「审核通过即安全」。
 - 首页导航、页脚和「当前状态」的「尚未」一栏各有一个入口。
 
 | | 中文 | English |
 | --- | --- | --- |
-| 首页「尚未」条目 | **插件**计划随 0.3 提供，目前还不能安装。格式是草案，编写插件的工具已在仓库里。 | **Plugins** are planned for 0.3 and cannot be installed yet. The format is a draft; the tools for writing one are in the repository. |
+| 首页「尚未」条目 | **第三方插件**：目前只有官方示例，插件格式仍可能调整。插件宿主只在 macOS 上测试过。 | **Third-party plugins**: only the official examples exist so far, and the plugin format may still change. The plugin host has only been tested on macOS. |

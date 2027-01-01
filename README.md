@@ -9,13 +9,13 @@ English · [简体中文](README.zh-CN.md) · [Website](https://agentterm.github
 
 Keep a coding agent open in one pane and run tests in another. Open the files it changed, send a line-specific question back to its prompt, then stage and commit only the files you reviewed.
 
-**0.2 Electron preview** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
+**0.3 Electron preview** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
 
 The workspace UI is currently in Simplified Chinese. The steps below include the labels you'll see on screen. You can use the shell without signing in or installing an agent.
 
 ## Download
 
-Version 0.2, a preview, comes as five installers. The [website](https://agentterm.github.io/AgentTerminal/#download) picks the one for your device.
+Version 0.3, a preview, comes as five installers. The [website](https://agentterm.github.io/AgentTerminal/#download) picks the one for your device.
 
 | System | Installer |
 | --- | --- |
@@ -114,6 +114,17 @@ Open the **Git** tab in the inspector, or click the branch name in the status ba
 - **Sync**: fetch, pull and push with progress and cancel. Pull is fast-forward only by default and asks for rebase or merge when branches have diverged.
 
 Deleting an unmerged branch, a hard reset and a force push each ask again, and the main process checks the confirmation. Force push only uses `--force-with-lease`. AgentTerm does not store, read or pass Git credentials. It relies on your credential helper and SSH agent. When Git needs an interactive login, the operation fails and tells you to run the command once in a terminal. Git hooks run as usual.
+
+## Plugins
+
+The Plugins button in the toolbar opens the plugin panel. A plugin can add assistants, language servers, themes, command snippets and session templates. Plugins with code run in a hidden, isolated window and can use only the permissions you accept in the install dialog.
+
+- **Browse** reads the [plugin index](https://github.com/AgentTerm/agentterm-plugins). The panel asks before going online; the app never uses the network in the background.
+- **Install by address** takes a GitHub repository and installs the package from its latest release. Such plugins have not been reviewed for the index and are marked as unlisted.
+- **The install dialog** lists the source, the permissions, and the commands that assistants and language servers will start. Those run with your user's permissions, so install only plugins you trust.
+- **Writing one**: start from the [template repository](https://github.com/AgentTerm/agentterm-plugin-template); see the [authoring guide](plugin-kit/docs/authoring.md) and the [specification](Docs/Plugins.md).
+
+The index currently lists five official examples, and the plugin format may still change.
 
 ## Command blocks
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plugins — AgentTerm</title>
-<meta name="description" content="AgentTerm plugins add assistants, language servers, themes, command snippets, session templates and sandboxed panels. Each plugin is a GitHub repository. Planned for AgentTerm 0.3; the format is a draft.">
+<meta name="description" content="AgentTerm plugins add assistants, language servers, themes, command snippets, session templates and sandboxed panels. Each plugin is a GitHub repository. Available from AgentTerm 0.3; the format may still change.">
 <meta name="theme-color" content="#071E24">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://agentterm.github.io/AgentTerminal/plugins/">
@@ -64,10 +64,10 @@
 
 <section class="page-hero" aria-labelledby="page-title">
   <div class="wrap">
-    <p class="eyebrow">Planned for 0.3 · Draft format</p>
+    <p class="eyebrow">From AgentTerm 0.3 · Format may still change</p>
     <h1 id="page-title">Plugins</h1>
     <p class="lede">A plugin adds an assistant, a language server, a theme, command snippets or a session template to AgentTerm, or a panel backed by code that runs in its own sandboxed window. Each plugin is a public GitHub repository, installed from that repository's releases.</p>
-    <p class="hero-facts">AgentTerm 0.2 cannot install plugins yet. The format below is a draft for 0.3 and may still change. The tools for writing and checking a plugin are ready to use.</p>
+    <p class="hero-facts">From AgentTerm 0.3 you can browse, install and remove plugins in the app's Plugins panel. The index currently lists five official examples; the format may still change.</p>
   </div>
 </section>
 
@@ -161,7 +161,7 @@ git push origin v1.0.0"><span class="l">node tools/validate.mjs plugin</span>
 <span class="l">git tag v1.0.0</span>
 <span class="l">git push origin v1.0.0</span></code></pre>
         </div>
-        <p class="after">There is no way yet to load a plugin from a local folder. Before a release, the validator is the check you have.</p>
+        <p class="after">To try a plugin before a release, load its folder from the Plugins panel in AgentTerm. It goes through the same validation and confirmation.</p>
         <div class="start-links">
           <a class="btn btn--primary" href="https://github.com/AgentTerm/agentterm-plugin-template" rel="noopener">Open the template</a>
           <a class="btn btn--ghost" href="https://github.com/AgentTerm/AgentTerminal/blob/main/plugin-kit/docs/authoring.md" rel="noopener">Read the author guide</a>

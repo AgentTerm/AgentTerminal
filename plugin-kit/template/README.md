@@ -34,7 +34,7 @@ You need Git and Node.js 22 or later. Nothing to install.
 
 Your plugin can now be installed in AgentTerm by repository address, where it is shown as unlisted. To have it appear under "Browse", [submit it to the index](https://github.com/AgentTerm/agentterm-plugins#submit-a-plugin).
 
-There is no way to load a plugin into AgentTerm from a local folder. Before a release, the two commands above are the check you have.
+To try it before a release, open the Plugins panel in AgentTerm, go to "按地址安装" (install by address) and choose "从本机目录加载…" (load from a local folder), then pick the `plugin` folder. AgentTerm validates the manifest, asks you to confirm, and copies the folder; load it again after each change.
 
 ### What a plugin can contribute
 
@@ -103,7 +103,7 @@ MIT, see [LICENSE](LICENSE). Replace the copyright line with your own, or choose
 
 这时就可以在 AgentTerm 里按仓库地址安装你的插件，它会显示为「未收录」。想让它出现在「浏览」里，请[提交到索引](https://github.com/AgentTerm/agentterm-plugins#提交插件)。
 
-目前没有办法从本地文件夹把插件装进 AgentTerm。发布之前，能做的检查就是上面两条命令。
+发布前想试用，可以在 AgentTerm 的「插件」面板里进入「按地址安装」，点「从本机目录加载…」，选中 `plugin` 目录。AgentTerm 会校验清单、请你确认，然后复制这个目录；每次修改后重新加载一次。
 
 ### 插件能贡献什么
 

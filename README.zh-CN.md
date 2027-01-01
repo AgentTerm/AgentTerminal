@@ -9,13 +9,13 @@
 
 左边让编程助手改代码，右边跑测试。改完后直接打开文件、查看差异，把具体行号和问题发回助手的输入框，再选择要暂存和提交的文件。
 
-**0.2 Electron 预览版** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
+**0.3 Electron 预览版** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
 
 工作台界面目前使用简体中文。只使用 Shell 时，无须注册账号或安装编程助手。
 
 ## 下载安装
 
-0.2 预览版提供五种安装包，也可以到[官网](https://agentterm.github.io/AgentTerminal/zh/#download)按设备自动选择。
+0.3 预览版提供五种安装包，也可以到[官网](https://agentterm.github.io/AgentTerminal/zh/#download)按设备自动选择。
 
 | 系统 | 安装包 |
 | --- | --- |
@@ -114,6 +114,17 @@ Claude Code 用文字提问和完成一轮是同一个事件，所以没有单�
 - **同步**：获取、拉取、推送，带进度和取消。拉取默认仅快进，分叉时再选择变基或合并。
 
 删除未合并的分支、硬重置和强制推送都需要再次确认，主进程会重新校验。强制推送只使用 `--force-with-lease`。工作台不保存、不读取、不传递 Git 凭证，沿用你已有的 credential helper 和 SSH agent；需要交互式认证时会失败，并提示你在终端里完成一次。Git 钩子照常执行。
+
+## 插件
+
+工具栏的「插件」按钮打开插件面板。插件可以增加助手、语言服务器、主题、命令片段和会话模板；含代码的插件在隔离的隐藏窗口里运行，只能使用你在安装确认框里同意的权限。
+
+- **浏览**：读取[插件索引](https://github.com/AgentTerm/agentterm-plugins)。进入前会先询问是否联网，应用不会在后台访问网络。
+- **按地址安装**：填 GitHub 仓库地址，安装它最新 Release 里的插件包。这类插件没有经过索引审核，显示为「未收录」。
+- **确认框**：安装前列出来源、权限，以及助手和语言服务器会启动的命令。助手和语言服务器以你的用户权限运行，只安装你信任的插件。
+- **写插件**：从[模板仓库](https://github.com/AgentTerm/agentterm-plugin-template)开始，见[作者指南](plugin-kit/docs/authoring.zh-CN.md)和[规格](Docs/Plugins.md)。
+
+目前索引里是五个官方示例，插件格式仍可能调整。
 
 ## 命令分块
 
