@@ -90,9 +90,12 @@ async function run(win,store,plugins,wired) {
       await page('document.querySelector(".plugReadme").scrollIntoView()');await delay(300);
       fs.writeFileSync(process.env.AGENTTERM_PLUGIN_SHOT.replace(/\.png$/,'-readme.png'),(await web.capturePage({x:940,y:60,width:410,height:770})).toPNG());
     }
+    await click('[data-act="plugTranslate"]');
+    const translate=await waitFor(()=>(global.pluginOpened||[]).find(url=>url.startsWith('https://translate.google.com/?sl=auto&tl=zh-CN&op=translate&text=')),'Google Translate opening with the README');
+    assert.match(decodeURIComponent(translate.split('&text=')[1]),/^# Session board \(example\)\n\nAn AgentTerm plugin with code/);
     await click('[data-act="plugBack"]');
     assert.ok(await has('[data-act="plugOpen:0"]'));
-    console.log('PASS plugin page: summary, permissions, README and downloads from the repository, open on GitHub');
+    console.log('PASS plugin page: summary, permissions, README and downloads from the repository, open on GitHub, translate');
 
     await waitFor(()=>wired.hosts.running(id),'the plugin host');
     const panel=listed.contributions.panels[0];

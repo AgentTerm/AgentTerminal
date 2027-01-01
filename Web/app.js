@@ -2906,7 +2906,7 @@ function plugDetailHtml(){
       <h4>${had?'已授予的访问权限':'安装时会申请的访问权限'}</h4>
       ${permissions.length?plugPerms(permissions):`<p class="dim tiny">${code?'不申请任何权限。':'不含可执行代码，不需要权限。'}</p>`}
       <h4>贡献的内容</h4>${plugContributes(had?had.contributes:latest?.contributes)}
-      <h4>说明（README）</h4>${readme}
+      <h4 class="row">说明（README）<span class="end"></span>${info?.state==='ready'&&info.readme&&!local?btn('plugTranslate','用 Google 翻译','expand','linebtn'):''}</h4>${readme}
     </section>`;
 }
 function plugInstalledHtml(){
@@ -3144,6 +3144,11 @@ async function pluginDispatch(key,arg){
     case 'plugInfo':
       // Asking for it is the consent for this visit, the same as choosing to browse.
       if(plug.detail){plug.ack=true;await plugInfoLoad(plug.detail.id)}
+      return true;
+    case 'plugTranslate':
+      if(plug.detail)await api('pluginTranslate',{id:plug.detail.id}).then(result=>notify(result?.cut?
+        '已在浏览器里打开 Google 翻译。说明较长，只填入了开头部分。':'已在浏览器里打开 Google 翻译，并填入了说明全文。'),
+        error=>notify('无法打开翻译：'+message(error)));
       return true;
     case 'plugGithub':
       if(plug.detail)await api('pluginOpen',{id:plug.detail.id}).catch(error=>notify('无法打开：'+message(error)));

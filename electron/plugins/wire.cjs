@@ -7,7 +7,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { Installer } = require('./install.cjs');
 const { Hosts } = require('./host.cjs');
-const { Details } = require('./details.cjs');
+const { Details, translation } = require('./details.cjs');
 const { validate, satisfies, key, code, ID } = require('./manifest.cjs');
 const { REGISTRY_URL, APP_VERSION, MANIFEST_NAME, MANIFEST_BYTES, UNPACKED_BYTES, ARCHIVE_ENTRIES, FILE_BYTES } = require('./config.cjs');
 
@@ -221,6 +221,14 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
       case 'pluginLocal': return local();
       // The README and download count of a plugin's repository, read when its page is opened.
       case 'pluginDetails': return details.get(args.id);
+      // Opens Google Translate in the browser with the plugin's README filled in. The text is the one
+      // read from the repository here, not one the window sends.
+      case 'pluginTranslate': {
+        const made = translation((await details.get(args.id)).readme);
+        if (!made) throw Error('这个插件没有可翻译的说明。');
+        if (quiet) (global.pluginOpened ||= []).push(made.url); else await electron.shell.openExternal(made.url);
+        return { cut: made.cut };
+      }
       // Opens the plugin's repository in the browser. The address is built here from a checked id.
       case 'pluginOpen': {
         if (typeof args.id !== 'string' || !ID.test(args.id)) throw Error('无效的插件标识。');

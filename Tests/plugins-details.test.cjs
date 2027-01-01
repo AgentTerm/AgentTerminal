@@ -1,7 +1,7 @@
 // The README and download count of a plugin's repository, against a fake network.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Details } = require('../electron/plugins/details.cjs');
+const { Details, translation } = require('../electron/plugins/details.cjs');
 
 const ID = 'Octo/board', BASE = 'https://api.github.com/repos/' + ID;
 const reply = (body, status = 200, url) => { const r = new Response(body, { status }); if (url) Object.defineProperty(r, 'url', { value: url }); return r; };
@@ -50,4 +50,19 @@ test('oversized answers are cut, junk is ignored, other hosts and bad ids are re
   assert.equal((await moved.details.get(ID)).readme, null);
   for (const id of ['', 'octo', '../x/y', 'octo/board/extra', 5, null, 'octo/bo ard'])
     await assert.rejects(setup({}).details.get(id), /无效的插件标识/);
+});
+
+test('translation address: README text filled in, markdown noise removed, cut to a size a browser accepts', () => {
+  const made = translation('# Title\n\n<p align="center"><img src="x.png"></p>\n\nSee [the guide](https://example.invalid/a_(b)) and ![logo](l.png).\n\n\n\n<!-- note -->Done & dusted?');
+  assert.equal(made.cut, false);
+  const url = new URL(made.url);
+  assert.equal(url.origin + url.pathname, 'https://translate.google.com/');
+  assert.deepEqual([url.searchParams.get('sl'), url.searchParams.get('tl'), url.searchParams.get('op')], ['auto', 'zh-CN', 'translate']);
+  assert.equal(url.searchParams.get('text'), '# Title\n\nSee the guide and logo.\n\nDone & dusted?');
+  const long = translation(('一段很长的中文说明。'.repeat(40) + '\n\n').repeat(30));
+  assert.equal(long.cut, true);
+  assert.ok(long.url.length < 6200, String(long.url.length));
+  assert.doesNotThrow(() => decodeURIComponent(long.url.split('&text=')[1]));
+  assert.ok(decodeURIComponent(long.url.split('&text=')[1]).endsWith('。'));
+  for (const empty of ['', null, '<br>', '   \n']) assert.equal(translation(empty), null);
 });

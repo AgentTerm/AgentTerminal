@@ -158,6 +158,7 @@ const count = (html,text) => html.split(text).length-1;
       pluginRemove:args=>{list=installed();list.plugins=list.plugins.filter(p=>p.id!==args.id);return list},
       pluginUpdates:()=>[{id:'octo/board',from:'1.0.0',to:'1.1.0'}],
       pluginOpen:()=>true,
+      pluginTranslate:()=>({cut:false}),
       pluginDetails:()=>({downloads:12345,releases:3,readme:'# 看板\n\n<p align="center"><img src="https://example.invalid/x.png" onerror="alert(1)"></p>\n\n'+
         '运行 `npm <i>`，再看 [点我](javascript:alert(1)) 和 ![logo](https://example.invalid/l.png)。\n\n- one\n- two\n\n| 权限 | 说明 |\n| --- | --- |\n| terminal | 读 |\n\n<script>alert(2)</script>\n'})
     });
@@ -191,6 +192,9 @@ const count = (html,text) => html.split(text).length-1;
     assert(page.includes('<td>terminal</td>')&&page.includes('<li>one</li>')&&page.includes('〔图片：logo〕'));
     await t.dispatch('plugGithub');
     same(t.ops('pluginOpen'),[{id:'octo/board'}]);
+    assert(page.includes('data-act="plugTranslate"'));
+    await t.dispatch('plugTranslate');
+    same(t.ops('pluginTranslate'),[{id:'octo/board'}],'the window names the plugin, never the text or an address');
     await t.dispatch('plugEnable:d');
     same(t.ops('pluginEnable'),[{id:'octo/board',enabled:true}]);
     await t.dispatch('plugEnable:d');

@@ -69,4 +69,24 @@ class Details {
     return value;
   }
 }
-module.exports = { Details };
+// The address that opens Google Translate with a README filled in, translated into `target`.
+// Markdown noise is removed first; the text is cut so that the address stays a size browsers accept.
+// Returns { url, cut } where cut says whether the README did not fit.
+function translation(readme, target = 'zh-CN', limit = 6000) {
+  const text = String(readme || '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').replace(/<\/?[A-Za-z][^<>]{0,300}>/g, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]+)\]\((?:[^()\s]|\([^()\s]*\))+\)/g, '$1')
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  if (!text) return null;
+  let kept = text, encoded = encodeURIComponent(kept);
+  while (encoded.length > limit) {
+    // Back to the end of a paragraph or a line when there is one nearby.
+    kept = kept.slice(0, Math.floor(kept.length * Math.min(0.95, limit / encoded.length)));
+    // Never half of a character that takes two code units.
+    if (/[\ud800-\udbff]$/.test(kept)) kept = kept.slice(0, -1);
+    const at = Math.max(kept.lastIndexOf('\n\n'), kept.lastIndexOf('\n'));
+    if (at > kept.length * 0.6) kept = kept.slice(0, at);
+    encoded = encodeURIComponent(kept.trimEnd());
+  }
+  return { url: 'https://translate.google.com/?sl=auto&tl=' + encodeURIComponent(target) + '&op=translate&text=' + encoded, cut: kept.length < text.length };
+}
+module.exports = { Details, translation };
