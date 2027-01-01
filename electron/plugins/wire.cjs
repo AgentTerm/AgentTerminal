@@ -19,7 +19,7 @@ const plain = text => text.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_]
 // queued(op, args): the application's disk queue. resolveFile: workspace.cjs. window(): the main
 // window or null. quiet: no system notifications (tests). registryUrl, fetch: for tests.
 function wire({ electron, home, store, plugins, sessions, watcher, queued, resolveFile, window, quiet = false,
-  registryUrl = REGISTRY_URL, fetch: fetcher = globalThis.fetch }) {
+  registryUrl = REGISTRY_URL, fetch: fetcher = globalThis.fetch, system }) {
   const listeners = new Set(), outputs = new Map(), tails = new Map(), faults = new Map(), tickets = new Map(), notes = new Set();
   const root = path.join(home, 'Plugins');
   const project = id => {
@@ -96,7 +96,9 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
       faults.set(key(id), REASONS[reason] || '插件已停止。');
       versions.delete(key(id));
       try { plugins.enable(id, false); } catch {}
-    }
+    },
+    // Where the system's own proxy settings are read from (the window's session has none).
+    options: system ? { system } : {}
   });
   hosts.serve(electron.session.defaultSession);
 
@@ -158,13 +160,18 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
     const { manifest, errors } = validate(object);
     if (!manifest) throw Error('清单无效：' + errors.slice(0, 5).join('；'));
     if (!satisfies(manifest.engines.agentterm, plugins.version || APP_VERSION)) throw Error('这个插件需要 AgentTerm ' + manifest.engines.agentterm.slice(2) + ' 或更高版本。');
+    // Shown in a dialog: no characters that reorder or hide text, and every argument visibly one word.
+    const clean = text => String(text).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, '?');
+    const word = text => /^[A-Za-z0-9_@%+=:,./-]+$/.test(text) ? text : JSON.stringify(clean(text));
     const runs = [...(manifest.contributes?.agents || []), ...(manifest.contributes?.languageServers || [])]
-      .map(item => [item.commands.join(' 或 '), ...item.args].join(' '));
+      .map(item => [item.commands.join(' 或 '), ...item.args.map(word)].join(' '));
+    const old = plugins.get(manifest.id);
     const detail = ['来源：本机目录（未收录，未经审核）', '标识：' + manifest.id + '　版本：' + manifest.version,
+      ...(old ? ['注意：这会替换已安装的「' + clean(old.manifest?.name || old.id) + '」' + old.version + (old.tier && old.tier !== 'local' ? '（来自插件索引或 GitHub）' : '') + '，并接管它保存的数据。'] : []),
       code(manifest) ? '含可执行代码，在隔离环境里运行。' : '不含可执行代码。',
       manifest.permissions?.length ? '申请的权限：' + manifest.permissions.join('、') : '不申请权限。',
       ...(runs.length ? ['会以你的用户权限启动：', ...runs.map(line => '  ' + line)] : [])].join('\n');
-    const answer = await electron.dialog.showMessageBox(win, { type: 'warning', message: '从本机目录加载插件「' + manifest.name + '」？',
+    const answer = await electron.dialog.showMessageBox(win, { type: 'warning', message: '从本机目录加载插件「' + clean(manifest.name) + '」？',
       detail, buttons: ['取消', '加载'], cancelId: 0, defaultId: 0 });
     if (answer.response !== 1) return snapshot();
     // Copied, so the installed plugin does not change when the folder does. Regular files and folders only.

@@ -200,7 +200,12 @@ async function launch() {
   wired=wire({electron:require('electron'),home,store,plugins,sessions,watcher,queued,resolveFile,quiet:smoke,
     // Tests never reach the network: requests go to a table the test provides, or fail.
     ...(smoke ? {fetch:(...args)=>global.pluginFetch ? global.pluginFetch(...args) : Promise.reject(Error('offline in tests'))} : {}),
-    window:()=>win && !win.isDestroyed() ? win : null});
+    window:()=>win && !win.isDestroyed() ? win : null,system:session.fromPartition('system-route')});
+  // The window loads local files and plugin panels, and nothing from the network. Plugin panels run
+  // in this session, so it is closed off the same way a plugin's host is: requests are cancelled, and
+  // what bypasses them (WebRTC, DNS prefetch, preconnect) meets a proxy that is not there.
+  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_details,done)=>done({cancel:true}));
+  await session.defaultSession.setProxy({mode:'fixed_servers',proxyRules:'http://127.0.0.1:1',proxyBypassRules:'<-loopback>'});
   session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
   session.defaultSession.setPermissionCheckHandler(()=>false);
   installIPC();
@@ -219,6 +224,7 @@ async function launch() {
   web.on('will-navigate',event=>event.preventDefault());
   web.on('will-attach-webview',event=>event.preventDefault());
   wired.guard(web);
+  web.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   web.on('render-process-gone',()=>{sessions.detach();if (!closing) win.loadFile(index);});
   // Tell the page where the system's window buttons sit, so the toolbar leaves room for them.
   // Website screenshots are taken without that gap: a capture shows the page, not the buttons.

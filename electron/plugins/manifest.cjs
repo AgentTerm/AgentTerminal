@@ -72,8 +72,9 @@ function checker(errors) {
       if (value === undefined) return [];
       const list = c.list(value, at, 0, 16);
       if (!list) return;
-      if (!list.every(arg => typeof arg === 'string' && arg.length <= 200 && !arg.includes('\0')))
-        return fail(at, '每项应为不超过 200 个字符的字符串');
+      // No control characters: an argument is one word on one line, also when it is shown for confirmation.
+      if (!list.every(arg => typeof arg === 'string' && arg.length <= 200 && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(arg)))
+        return fail(at, '每项应为不超过 200 个字符、不含控制字符的字符串');
       return [...list];
     },
     color(value, at) { return c.match(value, at, COLOR, '应为 #rgb、#rrggbb 或 #rrggbbaa'); }

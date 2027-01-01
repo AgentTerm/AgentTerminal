@@ -13,7 +13,8 @@ async function resolveFile(root, rel, missing = false) {
     throw Error('无效的相对路径。');
   let file = root, stat;
   for (const part of rel.split('/')) {
-    if (['', '.', '..', '.git'].includes(part.toLowerCase()) ||
+    // GIT~1 is how a Windows volume with short names also spells .git.
+    if (['', '.', '..', '.git'].includes(part.toLowerCase()) || /^git~\d+$/i.test(part) ||
         (process.platform === 'win32' && /[:]|[. ]$/.test(part))) throw Error('无效的相对路径。');
     file = path.join(file, part);
     stat = await fs.lstat(file).catch(error => {

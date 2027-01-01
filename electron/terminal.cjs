@@ -112,7 +112,7 @@ function custom(agent, plugin) {
   if (typeof agent !== 'string' || !/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}:[a-z0-9][a-z0-9-]{0,39}$/.test(agent)) return null;
   const {commands: names, args = []} = plugin && typeof plugin === 'object' ? plugin : {};
   if (!Array.isArray(names) || !names.length || names.length > 4 || !names.every(name=>typeof name==='string' && /^[A-Za-z0-9._-]{1,64}$/.test(name) && !/^\.+$/.test(name)) ||
-      !Array.isArray(args) || args.length > 16 || !args.every(arg=>typeof arg==='string' && arg.length<=200 && !arg.includes('\0')))
+      !Array.isArray(args) || args.length > 16 || !args.every(arg=>typeof arg==='string' && arg.length<=200 && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(arg)))
     throw Error('插件助手的启动信息无效。');
   return {names:[...names], args:[...args]};
 }
@@ -127,8 +127,9 @@ function launch({agent, project, cols, rows, plugin}, link, marks) {
   let file = shell, args = windows ? ['-NoLogo'] : integrate(shell,env,agent==='shell' ? marks : undefined);
   if (agent !== 'shell') {
     if (windows) {
-      // PowerShell single quotes take text literally; a quote inside is doubled.
-      const literal = text=>"'"+text.replace(/'/g,"''")+"'";
+      // PowerShell single quotes take text literally; a quote inside is doubled. It also reads the
+      // typographic quotes U+2018 to U+201B as single quotes, so those are doubled too.
+      const literal = text=>"'"+text.replace(/['\u2018-\u201b]/g,"$&$&")+"'";
       args = ['-NoLogo','-NoProfile','-Command',extra ? '& '+[names[0],...extra.args].map(literal).join(' ') : names[0]];
     } else {
       file = names.flatMap(name=>env.PATH.split(':').map(p=>path.join(p,name))).find(candidate=>{

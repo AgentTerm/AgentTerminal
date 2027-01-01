@@ -189,7 +189,7 @@ function sessionId(value) {
 function relative(value, empty) {
   if (value === '' && empty) return '';
   if (typeof value !== 'string' || !value || value.length > 4096 || /[\\\0]/.test(value) || path.posix.isAbsolute(value) ||
-      /^[A-Za-z]:/.test(value) || value.split('/').some(part => ['', '.', '..', '.git'].includes(part.toLowerCase())))
+      /^[A-Za-z]:/.test(value) || value.split('/').some(part => ['', '.', '..', '.git'].includes(part.toLowerCase()) || /^git~\d+$/i.test(part)))
     refuse('无效的相对路径。');
   return value;
 }
@@ -566,7 +566,7 @@ class Hosts {
   async route(partition, hosts) {
     const dead = 'PROXY 127.0.0.1:1', routes = {};
     for (const host of hosts) {
-      const route = await this.electron.session.defaultSession.resolveProxy('https://' + host + '/').catch(() => 'DIRECT');
+      const route = await (this.options.system || this.electron.session.defaultSession).resolveProxy('https://' + host + '/').catch(() => 'DIRECT');
       routes[host] = typeof route === 'string' && /^[A-Za-z0-9 .:;\[\]-]{1,400}$/.test(route) ? route : 'DIRECT';
     }
     // `<-loopback>` removes Chromium's implicit exemption of local addresses.

@@ -6,6 +6,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const net = require('node:net');
 const { setTimeout: delay } = require('node:timers/promises');
 const { REGISTRY_URL } = require('../electron/plugins/config.cjs');
 
@@ -82,6 +83,27 @@ async function run(win,store,plugins,wired) {
     console.log('PASS example plugin: host runs sandboxed, panel frame loads and exchanges messages, command reaches the host');
 
     // A panel cannot take its frame to the pages of another plugin or to the network.
+    // A panel has no way to the network: not by a request, and not by WebRTC, which the page's
+    // content policy does not cover. The listener stands in for a host outside this machine.
+    let reached=0;
+    const sink=net.createServer(socket=>{reached++;socket.destroy();});
+    await new Promise(done=>sink.listen(0,'127.0.0.1',done));
+    const port=sink.address().port;
+    try {
+      await frame.executeJavaScript(`(async()=>{
+        fetch('http://127.0.0.1:${port}/').catch(()=>{});
+        new Image().src='http://127.0.0.1:${port}/x.png';
+        try { navigator.sendBeacon('http://127.0.0.1:${port}/b','x'); } catch {}
+        const pc=new RTCPeerConnection({iceServers:[{urls:'turn:127.0.0.1:${port}?transport=tcp',username:'a',credential:'b'},{urls:'stun:127.0.0.1:${port}'}]});
+        pc.createDataChannel('x');
+        await pc.setLocalDescription(await pc.createOffer());
+        return 1;
+      })()`).catch(()=>{});
+      await delay(2500);
+      assert.equal(reached,0,'nothing from a panel reached the listener');
+    } finally { sink.close(); }
+    console.log('PASS a panel frame reaches no network address, by request or by WebRTC');
+
     const before=frame.url;
     await frame.executeJavaScript('location.href="agentterm-plugin://octo-2fother/panel.html";0').catch(()=>{});
     await delay(400);
