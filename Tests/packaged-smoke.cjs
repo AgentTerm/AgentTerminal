@@ -42,7 +42,8 @@ function locate() {
   const found=given ? [path.resolve(given)] : !fs.existsSync(out) ? [] :
     fs.readdirSync(out).map(name=>path.join(out,name)).filter(dir=>fs.statSync(dir).isDirectory())
       .map(dir=>process.platform==='darwin' ? path.join(dir,meta.productName+'.app') : dir)
-      .filter(dir=>fs.existsSync(dir));
+      // electron-builder also leaves work directories here (.icon-set on Linux); only an unpacked app has resources/app.
+      .filter(dir=>fs.existsSync(process.platform==='darwin' ? dir : path.join(dir,'resources/app')));
   if (found.length!==1) throw Error(found.length ? '找到多个打包产物，请用 AGENTTERM_PACKAGED_APP 指定：\n'+found.join('\n') :
     '未找到打包产物，请先运行 npm run package。');
   const bundle=found[0];
@@ -105,7 +106,7 @@ function helper(app) {
   const base=path.join(app,'node_modules/node-pty');
   // Same lookup order as node-pty's loadNativeModule.
   const dir=['build/Release','build/Debug','prebuilds/'+process.platform+'-'+process.arch]
-    .find(dir=>fs.existsSync(path.join(base,dir,'pty.node')));
+    .find(dir=>fs.existsSync(path.join(base,dir,windows ? 'conpty.node' : 'pty.node')));
   assert.ok(dir,'打包产物缺少当前平台的 pty.node（'+process.platform+'-'+process.arch+'）');
   const file=path.join(base,dir,'spawn-helper');
   if (process.platform==='darwin') {
