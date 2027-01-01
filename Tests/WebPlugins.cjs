@@ -75,7 +75,7 @@ async function launch(handlers = {}, options = {}) {
   };
   const instrumented=source
     .replace('init().catch(e=>{','window.pending=init().catch(e=>{')
-    .replace(/\}\)\(\);\s*$/,'window.test={dispatch,active,workspace,plug,plugWeigh,plugRepo};})();');
+    .replace(/\}\)\(\);\s*$/,'window.test={dispatch,active,workspace,plug,plugWeigh,plugRepo,plugMarkdown};})();');
   vm.runInNewContext(instrumented,context);
   await window.pending;
   await settle();
@@ -156,7 +156,10 @@ const count = (html,text) => html.split(text).length-1;
       pluginList:async()=>{await gate;return list},
       pluginEnable:args=>{list=installed();list.plugins.find(p=>p.id===args.id).enabled=args.enabled;return list},
       pluginRemove:args=>{list=installed();list.plugins=list.plugins.filter(p=>p.id!==args.id);return list},
-      pluginUpdates:()=>[{id:'octo/board',from:'1.0.0',to:'1.1.0'}]
+      pluginUpdates:()=>[{id:'octo/board',from:'1.0.0',to:'1.1.0'}],
+      pluginOpen:()=>true,
+      pluginDetails:()=>({downloads:12345,releases:3,readme:'# 看板\n\n<p align="center"><img src="https://example.invalid/x.png" onerror="alert(1)"></p>\n\n'+
+        '运行 `npm <i>`，再看 [点我](javascript:alert(1)) 和 ![logo](https://example.invalid/l.png)。\n\n- one\n- two\n\n| 权限 | 说明 |\n| --- | --- |\n| terminal | 读 |\n\n<script>alert(2)</script>\n'})
     });
     assert.equal(t.ops('pluginList').length,1,'with the event bridge the list is read at launch');
     await t.dispatch('plugins');
@@ -169,14 +172,40 @@ const count = (html,text) => html.split(text).length-1;
     assert(html.includes('含代码')&&html.includes('仅声明'));
     assert(html.includes('宿主已停止：&lt;img'));
     assert(html.includes('role="switch" aria-checked="true"')&&html.includes('role="switch" aria-checked="false"'));
-    assert(!html.includes('已授予的权限'),'details stay folded');
+    assert(!html.includes('已授予的访问权限'),'the list shows no details');
+    // A plugin's page: summary, permissions, what it adds. Nothing is fetched before the user asks.
     await t.dispatch('plugOpen:1');
-    assert(t.html('panel').includes('已授予的权限')&&t.html('panel').includes('sessions:read')&&t.html('panel').includes('同步看板'));
-    clean(t.html('panel'),'details');
+    let page=t.html('panel');
+    assert(page.includes('简介')&&page.includes('已授予的访问权限')&&page.includes('sessions:read')&&page.includes('同步看板'));
+    assert(page.includes('data-act="plugBack"')&&page.includes('data-act="plugGithub"')&&page.includes('data-act="plugInfo"'));
+    assert(page.indexOf('简介')<page.indexOf('已授予的访问权限')&&page.indexOf('已授予的访问权限')<page.indexOf('说明（README）'));
+    assert.equal(t.ops('pluginDetails').length,0,'the README is not fetched without consent');
+    clean(page,'details');
+    await t.dispatch('plugInfo');await settle();
+    same(t.ops('pluginDetails'),[{id:'octo/board'}]);
+    page=t.html('panel');
+    clean(page,'readme');
+    assert(page.includes('<h3>看板</h3>')&&page.includes('<code>npm &lt;i&gt;</code>')&&page.includes('<b>1.2 万</b> 次'));
+    assert(page.includes('<span class="mdLink" title="javascript:alert(1)">点我</span>'),'links are shown, never followed');
+    assert(!/<a\b|<img\b|<script\b|href=|src=|style=/.test(page.slice(page.indexOf('plugReadme'))),'no element from the README survives');
+    assert(page.includes('<td>terminal</td>')&&page.includes('<li>one</li>')&&page.includes('〔图片：logo〕'));
+    await t.dispatch('plugGithub');
+    same(t.ops('pluginOpen'),[{id:'octo/board'}]);
+    await t.dispatch('plugEnable:d');
+    same(t.ops('pluginEnable'),[{id:'octo/board',enabled:true}]);
+    await t.dispatch('plugEnable:d');
+    await t.dispatch('plugBack');
+    assert(!t.html('panel').includes('说明（README）'));
+    // Text only: whatever a README contains comes out as escaped text inside a fixed set of elements.
+    for(const bad of ['<script>alert(1)</script>','[x](" onmouseover="alert(1))','`<img src=x onerror=1>`','<a href="javascript:1">x</a>','![a](x" onerror="1)','|a|b|\n|--|--|\n|<b onclick=1>|"x|']){
+      const made=t.window.test.plugMarkdown(bad);
+      assert(!/<(?!\/?(?:p|b|i|code|pre|h[3-6]|ul|ol|li|hr|blockquote|table|tr|th|td|span)\b)/.test(made),'unexpected element in '+made);
+      assert(!/<[^>]*\son[a-z]+=|<span(?! class="mdLink" title="[^"]*">)|<(?!span)[a-z0-9]+\s/.test(made),'unexpected attribute in '+made);
+    }
     await t.dispatch('plugCheck');
     assert(t.html('panel').includes('更新到 1.1.0')&&t.html('panel').includes('有 1 个插件可以更新'));
     await t.dispatch('plugEnable:1');
-    same(t.ops('pluginEnable'),[{id:'octo/board',enabled:true}]);
+    same(t.ops('pluginEnable').at(-1),{id:'octo/board',enabled:true});
     assert.equal(count(t.html('panel'),'aria-checked="true"'),3);
     await t.dispatch('plugRemove:2');
     assert(t.html('dialog').includes('卸载插件')&&t.html('dialog').includes('Side'));

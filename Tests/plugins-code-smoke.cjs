@@ -37,12 +37,16 @@ async function run(win,store,plugins,wired) {
   const index={schema:1,generated:'2027-01-01T00:00:00Z',plugins:[{id,name:m.name,description:m.description,author:m.author,tier:'official',
     repository:'https://github.com/'+id,latest:{version:m.version,url:release,sha256:packed.sha256,size:packed.archive.length,
       engines:m.engines,permissions:m.permissions,contributes:{commands:1},code:true}}]};
+  const readme=fs.readFileSync(path.resolve(__dirname,'../plugin-kit/examples/panel-example/README.md'),'utf8');
   const asked=[];
   global.pluginFetch=async url=>{
     url=String(url);asked.push(url);
     if (url===REGISTRY_URL) return new Response(JSON.stringify(index),{status:200});
     if (url===release) return new Response(null,{status:302,headers:{location:cdn}});
     if (url===cdn) return new Response(packed.archive,{status:200});
+    if (url==='https://api.github.com/repos/'+id+'/readme') return new Response(readme,{status:200});
+    if (url==='https://api.github.com/repos/'+id+'/releases?per_page=100')
+      return new Response(JSON.stringify([{tag_name:'v'+m.version,assets:[{name:'agentterm-plugin.tgz',download_count:1234}]}]),{status:200});
     return new Response('not found',{status:404});
   };
   try {
@@ -68,6 +72,27 @@ async function run(win,store,plugins,wired) {
     assert.deepEqual(listed.plugins[0].granted,m.permissions);
     assert.ok(fs.existsSync(path.join(plugins.directory(id),'main.js')));
     console.log('PASS example plugin: packed, found in the index, downloaded, confirmed and installed');
+
+    // The plugin's page: summary and permissions at once, then the README and download count from its repository.
+    await click('[data-act="plugView:installed"]');
+    await waitFor(()=>has('[data-act="plugOpen:0"]'),'the installed row');
+    await click('[data-act="plugOpen:0"]');
+    await waitFor(()=>has('.plugDetail .plugReadme h3'),'the README on the plugin page');
+    const shown=await text('.plugDetail');
+    assert.match(shown,/简介[\s\S]*已授予的访问权限[\s\S]*sessions:read[\s\S]*说明（README）/);
+    assert.match(shown,/下载量\s*1234 次/);
+    assert.equal(await page('document.querySelectorAll(".plugReadme a,.plugReadme img,.plugReadme script,.plugReadme [style],.plugReadme [href],.plugReadme [src]").length'),0);
+    assert.ok(asked.includes('https://api.github.com/repos/'+id+'/readme'));
+    await click('[data-act="plugGithub"]');
+    await waitFor(()=>(global.pluginOpened||[]).includes('https://github.com/'+id),'the repository opening in the browser');
+    if (process.env.AGENTTERM_PLUGIN_SHOT) fs.writeFileSync(process.env.AGENTTERM_PLUGIN_SHOT,(await web.capturePage()).toPNG());
+    if (process.env.AGENTTERM_PLUGIN_SHOT) {
+      await page('document.querySelector(".plugReadme").scrollIntoView()');await delay(300);
+      fs.writeFileSync(process.env.AGENTTERM_PLUGIN_SHOT.replace(/\.png$/,'-readme.png'),(await web.capturePage({x:940,y:60,width:410,height:770})).toPNG());
+    }
+    await click('[data-act="plugBack"]');
+    assert.ok(await has('[data-act="plugOpen:0"]'));
+    console.log('PASS plugin page: summary, permissions, README and downloads from the repository, open on GitHub');
 
     await waitFor(()=>wired.hosts.running(id),'the plugin host');
     const panel=listed.contributions.panels[0];

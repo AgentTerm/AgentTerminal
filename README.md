@@ -121,6 +121,7 @@ The Plugins button in the toolbar opens the plugin panel. A plugin can add assis
 
 - **Browse** reads the [plugin index](https://github.com/AgentTerm/agentterm-plugins). The panel asks before going online; the app never uses the network in the background.
 - **Install by address** takes a GitHub repository and installs the package from its latest release. Such plugins have not been reviewed for the index and are marked as unlisted.
+- **A plugin's page** opens when you click it: summary, permissions, the repository's README and download count, and a button to open it on GitHub.
 - **The install dialog** lists the source, the permissions, and the commands that assistants and language servers will start. Those run with your user's permissions, so install only plugins you trust.
 - **Writing one**: start from the [template repository](https://github.com/AgentTerm/agentterm-plugin-template); see the [authoring guide](plugin-kit/docs/authoring.md) and the [specification](Docs/Plugins.md).
 
