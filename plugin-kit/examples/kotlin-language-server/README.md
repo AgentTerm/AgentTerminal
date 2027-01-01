@@ -1,0 +1,22 @@
+# Kotlin language server
+
+An AgentTerm plugin that connects Kotlin files to [kotlin-language-server](https://github.com/fwcd/kotlin-language-server). It shows the `languageServers` contribution. No plugin code runs.
+
+- AgentTerm looks up `kotlin-language-server` on your `PATH` and talks LSP to it over standard input and output. The plugin does not install the server.
+- AgentTerm uses a language server for semantic highlighting only.
+- Language servers read the project's build configuration, so they are off by default and turned on per project.
+- This example has not been run against a real server yet; whether highlighting appears depends on the server offering semantic tokens.
+
+kotlin-language-server is a third-party project. This example is not affiliated with or endorsed by it.
+
+## Use it as a repository
+
+This directory is laid out as a repository root: `plugin/` is what ships, `tools/` and `.github/workflows/` are the same as in the [plugin template](https://github.com/AgentTerm/agentterm-plugin-template). Copy it as it is into a new repository named `agentterm-kotlin-language-server`, replace `AgentTerm` in `plugin/agentterm-plugin.json` with the owner, then:
+
+```sh
+node tools/validate.mjs plugin
+node tools/pack.mjs plugin dist
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+MIT licence. 中文：这个目录按仓库根目录组织，原样拷进名为 `agentterm-kotlin-language-server` 的新仓库，把清单里的 `AgentTerm` 换成所有者即可校验、打包、打标签发布。

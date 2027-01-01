@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A problem with AgentTerm itself / AgentTerm 本身的问题
+    url: https://github.com/AgentTerm/AgentTerminal/issues
+    about: The index only tracks plugins. / 索引仓库只处理插件收录。

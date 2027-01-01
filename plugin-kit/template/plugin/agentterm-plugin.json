@@ -1,0 +1,16 @@
+{
+  "manifestVersion": 1,
+  "id": "AgentTerm/agentterm-plugin-template",
+  "name": "My plugin",
+  "version": "0.1.0",
+  "description": "Say in one sentence what this plugin adds to AgentTerm.",
+  "author": "Your name",
+  "license": "MIT",
+  "homepage": "https://github.com/AgentTerm/agentterm-plugin-template",
+  "engines": { "agentterm": ">=0.3.0" },
+  "contributes": {
+    "snippets": [
+      { "id": "git-status-short", "title": "Git: short status", "command": "git status --short --branch" }
+    ]
+  }
+}

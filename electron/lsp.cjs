@@ -50,6 +50,19 @@ function executable(names, env, extra = []) {
   }
   return '';
 }
+// Built-in servers plus the ones plugins contribute. A plugin adds languages; it never takes over
+// one that is already served, by a built-in server or by a plugin listed before it.
+function merge(builtin, extra) {
+  const taken = new Set(builtin.flatMap(spec => spec.languages)), ids = new Set(builtin.map(spec => spec.id)), out = [...builtin];
+  for (const spec of Array.isArray(extra) ? extra : []) {
+    const languages = spec.languages.filter(language => !taken.has(language));
+    if (!languages.length || ids.has(spec.id)) continue;
+    for (const language of languages) taken.add(language);
+    ids.add(spec.id);
+    out.push({ ...spec, languages });
+  }
+  return out;
+}
 const words = list => Array.isArray(list) && list.length <= LEGEND &&
   list.every(word => typeof word === 'string' && word.length <= 64) ? list : null;
 
@@ -186,23 +199,26 @@ class Server {
 class Languages {
   // enabled(base): has the user switched language services on for this project?
   // changed(root): a server asked for its tokens to be requested again.
-  constructor({ enabled, environment = () => process.env, changed, servers = SERVERS, idle = 120000 }) {
-    Object.assign(this, { enabled, environment, changed, servers, idle });
+  // extra(): server specs contributed by enabled plugins, read again on every use.
+  constructor({ enabled, environment = () => process.env, changed, servers = SERVERS, extra, idle = 120000 }) {
+    Object.assign(this, { enabled, environment, changed, builtin: servers, extra, idle });
     this.running = new Map(); this.failures = new Map(); this.found = new Map();
   }
+  get servers() { return this.extra ? merge(this.builtin, this.extra()) : this.builtin; }
   spec(language) { return this.servers.find(spec => spec.languages.includes(language)); }
   locate(spec) {
-    const seen = this.found.get(spec.id);
+    const name = spec.id + '\0' + spec.commands.join('\0');
+    const seen = this.found.get(name);
     if (seen && Date.now() - seen.at < 15000) return seen.file;
     const env = this.environment(), home = os.homedir();
     const file = executable(spec.commands, env, [home + '/go/bin', home + '/.cargo/bin', '/usr/local/go/bin']);
-    this.found.set(spec.id, { file, at: Date.now() });
+    this.found.set(name, { file, at: Date.now() });
     return file;
   }
   // What the editor shows: is the service on, and which servers exist on this machine.
   status(base) {
     return { enabled: !!this.enabled(base), servers: this.servers.map(spec => ({ id: spec.id, languages: spec.languages,
-      installed: !!this.locate(spec), running: [...this.running.values()].some(s => s.spec === spec && s.base === base && !s.dead) })) };
+      installed: !!this.locate(spec), running: [...this.running.values()].some(s => s.spec.id === spec.id && s.base === base && !s.dead) })) };
   }
   server(spec, root, base) {
     const key = root + '\0' + spec.id;
@@ -268,7 +284,12 @@ class Languages {
   disable(base) {
     return Promise.all([...this.running.values()].filter(server => server.base === base).map(server => this.drop(server)));
   }
+  // Stops servers whose specification is gone or changed, e.g. after a plugin was switched off or updated.
+  prune() {
+    const current = new Map(this.servers.map(spec => [spec.id, JSON.stringify(spec)]));
+    return Promise.all([...this.running.values()].filter(server => current.get(server.spec.id) !== JSON.stringify(server.spec)).map(server => this.drop(server)));
+  }
   shutdown() { return Promise.all([...this.running.values()].map(server => this.drop(server))); }
 }
 
-module.exports = { Languages, Server, SERVERS, executable };
+module.exports = { Languages, Server, SERVERS, executable, merge };

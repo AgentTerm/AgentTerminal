@@ -33,6 +33,15 @@ class Store {
       CREATE TABLE IF NOT EXISTS project_meta (path TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0);
       -- Projects whose language servers may run. A missing row means off.
       CREATE TABLE IF NOT EXISTS language_projects (path TEXT PRIMARY KEY);
+      -- Installed plugins. Ids compare without case, like the GitHub names they are. granted is a JSON array.
+      CREATE TABLE IF NOT EXISTS plugins (
+        id TEXT PRIMARY KEY COLLATE NOCASE, version TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+        tier TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', sha256 TEXT NOT NULL DEFAULT '',
+        granted TEXT NOT NULL DEFAULT '[]', installed INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS plugin_storage (
+        plugin TEXT NOT NULL COLLATE NOCASE, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (plugin, key)
+      );
     `);
     this.db.prepare("INSERT OR IGNORE INTO settings VALUES ('secret', ?)").run(randomBytes(32).toString('hex'));
     this.secret = this.db.prepare("SELECT value FROM settings WHERE key='secret'").get().value;
@@ -74,6 +83,65 @@ class Store {
     this.db.prepare(on ? 'INSERT OR IGNORE INTO language_projects VALUES (?)' : 'DELETE FROM language_projects WHERE path=?').run(dir);
     return !!on;
   }
+  // Small application settings. The connection secret and the layout have their own accessors.
+  setting(key) {
+    if (typeof key !== 'string' || key === 'secret' || key === 'layout') throw Error('无效的设置项。');
+    return this.db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value;
+  }
+  setSetting(key, value) {
+    if (typeof key !== 'string' || !/^[\w.-]{1,64}$/.test(key) || key === 'secret' || key === 'layout' ||
+        typeof value !== 'string' || value.length > 4096) throw Error('无效的设置项。');
+    this.db.prepare('INSERT OR REPLACE INTO settings VALUES (?, ?)').run(key, value);
+  }
+  // Installed plugins: what was installed from where, whether it is on, and which permissions were granted.
+  plugins() {
+    return this.db.prepare('SELECT id,version,enabled,tier,source,sha256,granted,installed FROM plugins ORDER BY id').all().map(row => {
+      let granted = [];
+      try { const list = JSON.parse(row.granted); if (Array.isArray(list)) granted = list.filter(item => typeof item === 'string'); } catch { /* Treated as nothing granted. */ }
+      return { ...row, enabled: row.enabled === 1, granted };
+    });
+  }
+  plugin(id) { return this.plugins().find(row => row.id.toLowerCase() === String(id).toLowerCase()); }
+  // Adds a plugin or replaces its record on update. The id keeps the spelling of the manifest.
+  pluginSave({ id, version, enabled = true, tier = '', source = '', sha256 = '', granted = [], installed = Date.now() }) {
+    if (![id, version, tier, source, sha256].every(text => typeof text === 'string') || !id || !version ||
+        !Array.isArray(granted) || !granted.every(item => typeof item === 'string') || !Number.isSafeInteger(installed))
+      throw Error('无效的插件记录。');
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('DELETE FROM plugins WHERE id=?').run(id);
+      this.db.prepare('INSERT INTO plugins (id,version,enabled,tier,source,sha256,granted,installed) VALUES (?,?,?,?,?,?,?,?)')
+        .run(id, version, enabled ? 1 : 0, tier, source, sha256, JSON.stringify(granted), installed);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  pluginEnable(id, on) { return this.db.prepare('UPDATE plugins SET enabled=? WHERE id=?').run(on ? 1 : 0, id).changes > 0; }
+  // Forgets the plugin together with everything it stored.
+  pluginRemove(id) {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('DELETE FROM plugin_storage WHERE plugin=?').run(id);
+      const found = this.db.prepare('DELETE FROM plugins WHERE id=?').run(id).changes > 0;
+      this.db.exec('COMMIT');
+      return found;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  // A plugin's own key-value storage. `limit` bounds the bytes of all its keys and values together.
+  pluginStorageGet(plugin, key) { return this.db.prepare('SELECT value FROM plugin_storage WHERE plugin=? AND key=?').get(plugin, key)?.value; }
+  pluginStorageKeys(plugin) { return this.db.prepare('SELECT key FROM plugin_storage WHERE plugin=? ORDER BY key').all(plugin).map(row => row.key); }
+  pluginStorageSet(plugin, key, value, limit = 1048576) {
+    if (![plugin, key, value].every(text => typeof text === 'string') || !plugin || !key || key.length > 256) throw Error('无效的存储项。');
+    const used = this.db.prepare('SELECT COALESCE(SUM(LENGTH(CAST(key AS BLOB))+LENGTH(CAST(value AS BLOB))),0) AS n FROM plugin_storage WHERE plugin=? AND key<>?').get(plugin, key).n;
+    if (used + Buffer.byteLength(key) + Buffer.byteLength(value) > limit) throw Error('插件存储已满。');
+    this.db.prepare('INSERT OR REPLACE INTO plugin_storage VALUES (?,?,?)').run(plugin, key, value);
+  }
+  pluginStorageDelete(plugin, key) { return this.db.prepare('DELETE FROM plugin_storage WHERE plugin=? AND key=?').run(plugin, key).changes > 0; }
   // Authorised directories that are still the directories that were authorised.
   roots() {
     return this.db.prepare('SELECT path FROM projects').all().map(row => row.path).filter(dir => {
@@ -97,7 +165,9 @@ class Store {
   store({ projects, sessions, layout, folded, names, pins }) {
     const { left, right, sidebar, inspector } = layout;
     const sort = ['manual', 'recent', 'state'].includes(layout.sort) ? layout.sort : 'manual';
-    const json = JSON.stringify({ projects, folded, layout: { left, right, sidebar, inspector, sort } });
+    // The chosen plugin theme, by its global key. Absent means the built-in look.
+    const theme = typeof layout.theme === 'string' && /^[\w.-]{1,150}\/[\w.-]{1,100}:[a-z0-9-]{1,40}$/.test(layout.theme) ? { theme: layout.theme } : {};
+    const json = JSON.stringify({ projects, folded, layout: { left, right, sidebar, inspector, sort, ...theme } });
     if (!Array.isArray(sessions) || !Array.isArray(projects) || !Array.isArray(folded) ||
         Buffer.byteLength(json) > 4194304) throw Error('无效的布局。');
     const plain = names !== undefined && (!names || typeof names !== 'object' || Array.isArray(names));

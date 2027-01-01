@@ -386,3 +386,75 @@ button.danger:hover:not(:disabled){background:#74272f;color:white}
 #langChip{flex:none;gap:6px}
 #langChip .linebtn{height:24px;padding:0 8px;font-size:11.5px}
 #langChip .langOn{color:var(--mint);border-color:#50f9bf44}
+/* Plugins panel, install confirmation and plugin panel frames (Web/app.js, "Plugins" section) */
+.plugSeg{padding:0 11px 8px;gap:4px;flex:none;border-bottom:1px solid var(--line)}
+.plugSeg button{flex:1 1 0;height:28px;padding:0 4px;font-size:12.5px;color:#a6bdbc;background:#102b32;border:1px solid #1f414a}
+.plugSeg .cur{color:var(--mint);border-color:#327860;background:#122f36}
+.plugBody{padding:10px 11px 16px;display:flex;flex-direction:column;gap:8px}
+.plugBody>*{flex:none}
+#plugItems{display:flex;flex-direction:column;gap:8px}
+.plugBody>.empty{margin:auto 0}
+.plugBody p,.plugAsk p{margin:0;overflow-wrap:anywhere}
+.plugBody h4,.plugAsk h4{font-weight:500;margin:12px 0 6px;color:#b8cbca;font-size:12px}
+.plugBar{gap:8px;min-height:28px}
+.plugBar .linebtn,.plugMeta .linebtn,.plugItem .linebtn{height:26px;padding:0 9px;font-size:12px;flex:none}
+.plugBar .linebtn .i,.plugItem .linebtn .i{width:13px;height:13px}
+.plugItem{border:1px solid #22454e;border-radius:9px;padding:9px 10px;display:flex;flex-direction:column;gap:7px;background:#0c242b}
+.plugItem.off .plugName .clip{color:var(--muted)}
+.plugName{justify-content:flex-start;padding:3px 4px;gap:6px;font-weight:600;margin-left:-4px}
+.plugName .i{width:13px;height:13px;color:#8caaa9}
+.plugMeta{gap:6px;flex-wrap:wrap}
+.plugTag{font-size:11px;line-height:16px;padding:1px 7px;border-radius:9px;background:#183941;color:#abc1c0;white-space:nowrap;flex:none}
+.plugTag.official,.plugTag.have{background:#193b32;color:var(--mint)}
+.plugTag.unlisted,.plugTag.ask,.plugTag.new{background:#3a2f1c;color:#ffd37a}
+.plugTag.code{background:#22304a;color:#a9d8ff}
+.plugMore{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+.plugNote{align-items:flex-start;gap:8px;padding:8px 10px;border-radius:8px;font-size:12.5px;line-height:1.55}
+.plugNote .i{margin-top:2px}
+.plugNote.warn{background:#3a2f1c;color:#f6cf8e}
+.plugNote.bad{background:#3d2328;color:#ffc4c9}
+.plugNote span{overflow-wrap:anywhere;min-width:0}
+.plugList,.plugPerms{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+.plugList li{display:flex;gap:10px}
+.plugList li .dim{flex:none;min-width:70px}
+.plugList li span:last-child{overflow-wrap:anywhere;min-width:0}
+.plugPerms li{display:flex;gap:8px;align-items:flex-start;padding:6px 9px;border:1px solid #22454e;border-radius:8px}
+.plugPerms li .i{width:14px;height:14px;margin-top:3px;color:#8caaa9}
+.plugPerms li>span{min-width:0;overflow-wrap:anywhere}
+.plugPerms code{font-size:12px}
+.plugPerms .risk{border-color:#6a5526;background:#2c2616}
+.plugPerms .risk,.plugPerms .risk .i,h4.plugFresh{color:#ffd37a}
+.plugPerms .risk b{font-size:11px;font-weight:600}
+.plugCmd{margin:0 0 5px;padding:7px 9px;border:1px solid #22454e;border-radius:7px;background:#071e24;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.plugNotice{border:1px solid #22454e;border-radius:9px;padding:13px 13px 12px;display:flex;flex-direction:column;gap:9px;background:#0c242b}
+.plugNotice .row{margin-top:3px;flex-wrap:wrap}
+.plugNotice button,.plugForm button{height:30px;font-size:12.5px}
+.plugForm{display:flex;flex-direction:column;gap:10px}
+.plugForm input,.plugFind input{flex:1;padding:0}
+.plugFind{min-height:32px;padding:3px 9px}
+.plugError{color:var(--red);font-size:12px;min-height:18px}
+.plugFoot{text-align:right}
+.plugTheme{border:1px solid #22454e;background:#0c242b;text-align:left}
+.plugTheme.cur{border-color:#327860;color:var(--ink)}
+.plugTheme.cur>.i{color:var(--mint)}
+.plugDots{gap:3px;flex:none}
+.plugDots i{width:13px;height:13px;border-radius:50%;border:1px solid #365962}
+.switch{flex:none;width:34px;height:20px;padding:0;border-radius:10px;background:#1f414a;border:1px solid #2f5660;justify-content:flex-start}
+.switch span{width:14px;height:14px;border-radius:50%;background:#9ab5b4;margin-left:2px;transition:margin .15s,background .15s}
+.switch[aria-checked="true"]{background:#194a3e;border-color:#327860}
+.switch[aria-checked="true"] span{margin-left:16px;background:var(--mint)}
+.switch:hover:not(:disabled){background:#264a53}
+.switch:focus-visible{outline-offset:2px}
+.plugSeg button:focus-visible,.plugItem button:focus-visible,.plugTheme:focus-visible{outline-offset:1px}
+.field:has(input:focus-visible){border-color:var(--mint)}
+.plugAsk{display:flex;flex-direction:column;gap:6px}
+.plugAsk>strong{font-size:15px;overflow-wrap:anywhere}
+.plugAsk .facts{margin:6px 0 4px}
+.plugAsk .fact .value{max-width:72%}
+.plugFrame{border:0;width:100%;min-height:0;background:var(--panel)}
+#tabs:has(.ptab) .tab:not(.ptab){flex:none}
+.ptab{max-width:110px;flex:0 1 auto;min-width:30px;justify-content:flex-start;overflow:hidden}
+@container(max-width:470px){#tabs:has(.ptab) .tab:not(.ponly) .i{display:none}#tabs:has(.ptab){gap:2px}}
+@container(max-width:325px){.tab.ponly .i{display:block}}
+.ptab .clip{max-width:100%}
+@media(prefers-reduced-motion:reduce){.switch span{transition:none}}

@@ -1,0 +1,38 @@
+name: Submit a plugin / 提交收录
+description: Ask for a plugin to be listed in the index. A pull request that adds the entry file is faster. / 申请把插件收录进索引。直接提交合并请求更快。
+title: "Submit: owner/repository"
+labels: ["submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The quickest way is a pull request that adds `plugins/<owner>__<repository>.json`; see the README. Use this form if you would rather have a maintainer add the file.
+        最快的方式是提交合并请求，新增 `plugins/<所有者>__<仓库>.json`，见 README。如果希望由维护者代为添加，请填写此表单。
+  - type: input
+    id: repository
+    attributes:
+      label: Repository / 仓库
+      description: The public GitHub repository the plugin is released from. / 发布插件的公开 GitHub 仓库。
+      placeholder: https://github.com/owner/repository
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What it adds / 它增加了什么
+      description: Contributions, the commands it would start, and each permission with the reason it is needed. / 贡献的内容、会启动的命令，以及每项权限和需要它的原因。
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit / 提交前确认
+      options:
+        - label: The latest release has `agentterm-plugin.tgz` and `agentterm-plugin.tgz.sha256`, and its tag is `v<version>`. / 最新 Release 带有这两个附件，标签为 `v<版本>`。
+          required: true
+        - label: The manifest `id` is exactly this repository. / 清单里的 `id` 就是这个仓库。
+          required: true
+        - label: I maintain this repository or have the maintainer's agreement. / 我是该仓库的维护者，或已得到维护者同意。
+          required: true
+        - label: The repository has a licence that allows redistribution. / 仓库带有允许再分发的许可证。
+          required: true

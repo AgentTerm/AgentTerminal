@@ -100,7 +100,7 @@ class Sessions {
         if ((msg.data || msg.replay) && ++record.count>=12) socket.pause();
         emit(token,msg);
       });
-      send(socket,{op:'attach',key:addr.key,agent:args.agent,project:args.project,cols:args.cols,rows:args.rows});
+      send(socket,{op:'attach',key:addr.key,agent:args.agent,project:args.project,cols:args.cols,rows:args.rows,plugin:args.plugin});
       return true;
     });
     this.pending.set(id,task);

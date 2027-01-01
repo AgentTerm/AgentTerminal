@@ -1,0 +1,7 @@
+# Placeholder. Replace the team once the organisation exists.
+# Every change needs a maintainer. The workflows and scripts decide what reaches users, so they are listed on their own.
+*                   @AgentTerm/plugin-maintainers
+/.github/           @AgentTerm/plugin-maintainers
+/scripts/           @AgentTerm/plugin-maintainers
+/tools/             @AgentTerm/plugin-maintainers
+/plugins/           @AgentTerm/plugin-maintainers

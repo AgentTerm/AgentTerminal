@@ -35,7 +35,7 @@ bell:'M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',spin:'M12 3a9 9 0 1 0 9 9',ring:
 radio:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',moon:'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
 power:'M12 3v8M6.5 6.5a8 8 0 1 0 11 0',info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v6m0-9v.3',
 reveal:'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',sort:'M4 7h13M4 12h9M4 17h5M18 10v9m-3-3 3 3 3-3',
-filter:'M3 5h18l-7 8v6l-4-2v-4z',arrowDown:'M12 5v14m-6-6 6 6 6-6',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'
+filter:'M3 5h18l-7 8v6l-4-2v-4z',plug:'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',arrowDown:'M12 5v14m-6-6 6 6 6-6',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'
 };
 function ic(n){return '<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path '+(n==='more'?'stroke-width="3" ':'')+'d="'+paths[n]+'"/></svg>'}
 const ib=(a,i,t,c='')=>'<button class="icon '+c+'" data-act="'+a+'" title="'+t+'" aria-label="'+t+'">'+ic(i)+'</button>';
@@ -43,7 +43,11 @@ const btn=(a,t,i='',c='')=>'<button class="'+c+'" data-act="'+a+'">'+(i?ic(i):''
 const agentNames=['Claude Code','Codex','Gemini CLI','Shell','Grok Build'];
 // Display order. Indexes stay stable because Shell is the default choice at 3.
 const agentOrder=[0,1,4,2,3];
+// Assistants contributed by plugins follow the built-in five: agentIcons holds their path data by index.
+const agentIcons=[],plugIcon='M9 3h6v4h4v6h-2a2 2 0 1 0 0 4h2v4H5v-4h2a2 2 0 1 0 0-4H5V7h4z';
 function logo(n){
+// Not one of the five: a plugin's own icon, or the plug for one that is no longer offered.
+if(n<0||n>4)return '<svg class="agent" viewBox="0 0 24 24" fill="#a2bcba" fill-rule="evenodd"><path d="'+esc(agentIcons[n]||plugIcon)+'"/></svg>';
 let content=[
 Array.from({length:12},(_,j)=>'<path transform="rotate('+j*30+' 12 12)" d="M10.8 12L10.4 '+(j%3?1.3:0)+'h2.9L13 12Z"/>').join(''),
 Array.from({length:6},(_,j)=>'<path transform="rotate('+j*60+' 12 12)" fill="none" stroke="#d3e7df" stroke-linejoin="round" stroke-width="1.6" d="M11.9 15.8 6.2 12.5V6.7a5.55 5.55 0 0 1 10.2-2.8"/>').join(''),
@@ -55,13 +59,57 @@ return '<svg class="agent" viewBox="0 0 24 24" fill="#ed956f">'+content+'</svg>'
 const api=window.api;
 const ask=(title,value)=>window.agentTermPrompt ? window.agentTermPrompt(title,value) : prompt(title,value);
 const agents=['claude','codex','gemini','shell','grok'];
+// ==== Plugin contributions (main process side: electron/plugins/registry.cjs) ====
+// The window names a contribution by its key, `<plugin id>:<contribution id>`, and never builds a
+// command line. Text from a manifest is escaped like any other text; colours and icon paths are
+// matched against their patterns again before they reach a style or an attribute.
+const pluginKinds=['agents','languageServers','themes','snippets','templates','commands','panels'];
+const pluginAgent=/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}:[a-z0-9][a-z0-9-]{0,39}$/;
+const iconPath=/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9 ,.\-]{0,3999}$/;
+const themeVars={bg:'--bg',side:'--side',panel:'--panel',tile:'--tile',line:'--line',muted:'--muted',ink:'--ink',accent:'--mint',red:'--red',green:'--green'};
+const hexColor=value=>typeof value==='string'&&/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)?value.toLowerCase():'';
+let plugged=Object.fromEntries(pluginKinds.map(kind=>[kind,[]]));
+const known=agent=>agents.includes(agent);
+const agentLogo=agent=>logo(agents.indexOf(agent));
+const agentName=agent=>agentNames[agents.indexOf(agent)]||String(agent).split(':').pop()+'（插件不可用）';
+const gone='提供此助手的插件已停用或已卸载。重新启用或安装该插件后，可重新启动此会话。';
+// Takes the answer to pluginList. Anything malformed counts as no contributions.
+function plugIn(data){
+  const given=data&&typeof data==='object'&&data.contributions||{};
+  const text=value=>typeof value==='string'&&value.length>0;
+  for(const kind of pluginKinds)plugged[kind]=Array.isArray(given[kind])?given[kind].filter(item=>item&&typeof item==='object'&&text(item.key)&&text(item.plugin)&&text(item.id)):[];
+  plugged.agents=plugged.agents.filter(item=>pluginAgent.test(item.key)&&text(item.name));
+  plugged.snippets=plugged.snippets.filter(item=>text(item.title)&&text(item.command));
+  plugged.templates=plugged.templates.filter(item=>text(item.name)&&Array.isArray(item.sessions));
+  plugged.themes=plugged.themes.filter(item=>text(item.name));
+  plugged.commands=plugged.commands.filter(item=>text(item.title));
+  agents.length=agentNames.length=agentOrder.length=5;agentIcons.length=0;
+  for(const item of plugged.agents){
+    agentOrder.push(agents.length);
+    agentIcons[agents.length]=iconPath.test(item.icon||'')?item.icon:plugIcon;
+    agents.push(item.key);agentNames.push(item.name);
+  }
+}
+// The chosen theme, or the built-in look when none is chosen or its plugin is off.
+function applyTheme(){
+  const theme=plugged.themes.find(item=>item.key===layout.theme)||null,colors=theme?.colors||{};
+  // An empty value removes the override, so the stylesheet's own colour shows again.
+  for(const [name,property] of Object.entries(themeVars))document.documentElement.style.setProperty(property,hexColor(colors[name]));
+  const clean=theme&&{colors:theme.colors||{},terminal:theme.terminal||{},editor:theme.editor||{}};
+  // The editor loads later than this file and reads the state when it arrives.
+  window.agentTermPluginState={theme:clean,languages:plugged.languageServers.flatMap(item=>Array.isArray(item.languages)?item.languages:[])};
+  window.agentTermTerminalTheme?.(clean?.terminal);
+  window.agentTermEditor?.theme?.(clean);
+  window.agentTermEditor?.serveLanguages?.(window.agentTermPluginState.languages);
+}
+// ==== end of plugin contributions ============================================================
 const basename=path=>path.split('/').pop();
 // Electron prefixes errors that crossed IPC; the user only needs the sentence after it.
 const message=error=>(error?.message||String(error)).replace(/^Error invoking remote method '[^']*': (?:Error: )?/,'');
 const root=$('deck'), dialog=$('dialog');
 const clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
 const running=new Map(),views=new Map(),states=new Map();
-let projects=[],sessions=[],current='',pair='',layout={left:235,right:390,sidebar:true,inspector:true,sort:'manual'};
+let projects=[],sessions=[],current='',pair='',layout={left:235,right:390,sidebar:true,inspector:true,sort:'manual',theme:''};
 let folded=new Set(),zoom=false,toastHandle,searchMode,form={},ready=false,renderID=0,viewing='';
 // Sidebar management state. names: project path -> display name; pins: pinned project paths.
 // Sessions carry pinned, archived, created and used themselves.
@@ -111,12 +159,12 @@ function saveSoon(){
 const phases={
   approval:{label:'待审批',badge:'待审批',icon:'shield',need:true,who:'Claude Code',mean:'助手要执行某个操作，停下来等你批准或拒绝。不处理就不会继续。'},
   failed:{label:'异常退出',badge:'异常',icon:'alert',need:true,who:'所有助手',mean:'助手进程以错误码退出。查看终端输出后可以重新启动；看过之后不再计入等待处理。'},
-  attention:{label:'有通知',badge:'有通知',icon:'bell',need:true,who:'Codex、Grok Build、Gemini CLI',mean:'终端发出了提醒。这类助手不上报细节：可能已完成，也可能在等你确认，需要打开看一眼。'},
+  attention:{label:'有通知',badge:'有通知',icon:'bell',need:true,who:'Codex、Grok Build、Gemini CLI、插件助手',mean:'终端发出了提醒。这类助手不上报细节：可能已完成，也可能在等你确认，需要打开看一眼。'},
   done:{label:'已完成 · 未读',badge:'未读',icon:'tick',need:true,who:'Claude Code',mean:'助手结束了这一轮（完成了任务，或停下来等你回答），结果你还没看。打开会话即标为已读。'},
   working:{label:'运行中',icon:'spin',who:'Claude Code',mean:'助手正在执行任务，不需要你操作。'},
   read:{label:'已完成 · 已读',icon:'check',who:'Claude Code',mean:'上一轮已结束并且你已看过。助手空闲，随时可以输入下一条指令。'},
   ready:{label:'空闲',icon:'ring',who:'Claude Code',mean:'助手已就绪，还没有收到指令。'},
-  online:{label:'在线',icon:'radio',who:'Shell、Codex、Grok Build、Gemini CLI',mean:'进程在运行，可以输入。Shell 和不上报状态的助手只能显示到这一步，无法判断是忙还是闲。'},
+  online:{label:'在线',icon:'radio',who:'Shell、Codex、Grok Build、Gemini CLI、插件助手',mean:'进程在运行，可以输入。Shell 和不上报状态的助手只能显示到这一步，无法判断是忙还是闲。'},
   idle:{label:'后台',icon:'moon',who:'全部',mean:'进程在后台运行，这个窗口还没有连上它的画面。点击会话即可重连。'},
   exit:{label:'已退出',icon:'stop',who:'全部',mean:'进程已结束，或连接已中断。会话记录保留，可以重新启动。'},
   off:{label:'未运行',icon:'power',who:'全部',mean:'没有进程在运行。点击会话即启动。'}
@@ -138,7 +186,9 @@ function span(ms){
 function phase(s){
   const item=running.get(s.id),shell=s.agent==='shell',st=states.get(s.id),agent=shell?null:st;
   let key='off',hint='没有进程在运行。点击重连或启动。';
-  if(item&&item.code!=null){
+  // Its plugin is off or gone: nothing can be started, and that is not a failure of the session.
+  if(!known(s.agent)&&!live(s.id))hint=gone;
+  else if(item&&item.code!=null){
     key=!shell&&item.code>0?'failed':'exit';
     hint=item.code<0?'与进程的连接已中断。重新启动会话即可重连或新开进程。':
       key==='failed'?'助手进程异常退出（退出码 '+item.code+'）。查看终端输出后可重新启动。':'进程已结束（退出码 '+item.code+'）。会话保留，可重新启动。';
@@ -245,9 +295,10 @@ function toolbar(){
     <button data-act="search" class="find">${ic('search')}<span>搜索会话或命令</span><kbd class="end">⌘ K</kbd></button>
     <span class="end"></span>${count?`<button class="pending" data-act="inbox" data-n="${count}" title="查看需要你处理的会话">${ic('inbox')}${count} 个会话等待处理</button>`:''}
     ${ib('split','split',pair?'退出分屏':'并排显示两个会话',pair?'active':'')}
+    ${ib('plugins','plug','插件',layout.inspector&&plugTab(workspace(active()))==='plugins'?'active':'')}
     ${ib('right','panelR','工作面板  ⌘J')}<span class="vline"></span>${ib('help','keyboard','快捷键与说明')}`;
 }
-const matches=(s,q)=>[s.title,agentNames[agents.indexOf(s.agent)],label(s.base)].some(text=>text.toLowerCase().includes(q));
+const matches=(s,q)=>[s.title,agentName(s.agent),label(s.base)].some(text=>text.toLowerCase().includes(q));
 // Display order within one list: pinned first, then the chosen order, then the stored one.
 function ordered(list){
   const by=layout.sort,key=by==='recent'?s=>-(s.used||s.created||0):by==='state'?s=>rank.indexOf(phase(s).key):()=>0;
@@ -259,7 +310,7 @@ function sessionRow(s,shelved){
   const p=phase(s),on=current===s.id?'selected':'';
   return `<div class="srow ${on}" ${shelved?'':'draggable="true" data-drag="s:'+s.id+'"'}>
     <button class="session ${on}" data-act="select:${s.id}" data-sid="${s.id}" title="${esc(s.title)} · ${esc(tip(p))} · 右键或 ⋯ 管理">
-      ${logo(agents.indexOf(s.agent))}<span class="clip grow">${esc(s.title)}${shelved?' <small>'+esc(label(s.base))+'</small>':''}</span>${s.pinned?ic('pin'):''}${s.base!==s.project?ic('box'):''}
+      ${agentLogo(s.agent)}<span class="clip grow">${esc(s.title)}${shelved?' <small>'+esc(label(s.base))+'</small>':''}</span>${s.pinned?ic('pin'):''}${s.base!==s.project?ic('box'):''}
       ${p.html}</button>${ib('sessionMenu:'+s.id,'more','会话菜单','more')}</div>`;
 }
 function sidebar(){
@@ -296,19 +347,19 @@ function welcome(){
   const existing=projects.length>0;
   $('welcome').hidden=!!current;
   if(current)return;
-  if(window.agentTermWelcome)return window.agentTermWelcome(existing);
+  if(window.agentTermWelcome)return window.agentTermWelcome(existing,agentOrder.filter(i=>i>4).map(i=>({index:i,name:agentNames[i],icon:agentIcons[i]})));
   $('welcome').innerHTML=`<div class="start">${mark}
     <h1>AgentTerm</h1>
     <div class="tagline">One prompt. Many hands.</div>
     <p>${existing?'选择左侧会话继续工作，或创建一个新会话。':'把终端、编码助手和代码审阅放在同一个工作区。'}</p>
     ${btn(existing?'new':'open',existing?'新建会话':'打开本地项目',existing?'plus':'folderPlus','primary')}
     <div class="caption row">快速启动<span class="grow" style="height:1px;background:var(--line)"></span></div>
-    <div class="cards">${agentOrder.map(i=>btn('quick:'+i,logo(i)+'<span>'+agentNames[i]+'</span>'+ic('right'),'','card')).join('')}</div>
+    <div class="cards">${agentOrder.map(i=>btn('quick:'+i,logo(i)+'<span>'+esc(agentNames[i])+'</span>'+ic('right'),'','card')).join('')}</div>
     <div class="hint">使用本机安装的命令行工具和各自的登录状态。</div>
     </div>`;
 }
 function sizes(){
-  const showRight=!!current&&layout.inspector;
+  const showRight=(!!current||!!plug.solo)&&layout.inspector;
   const available=innerWidth;
   const showLeft=layout.sidebar&&!zoom&&(!pair||available>1060)&&(!showRight||available>910);
   const left=showLeft?clamp(layout.left,190,Math.min(360,available*.29)):0;
@@ -335,7 +386,7 @@ function heading(s){
   const liveNow=live(s.id),state=phase(s);
   item.el.classList.toggle('focused',current===s.id);
   item.head.innerHTML=`<button class="sessionTitle grow" data-act="rename:${s.id}" title="重命名会话">
-    ${logo(agents.indexOf(s.agent))}<strong class="clip">${esc(s.title)}</strong></button>
+    ${agentLogo(s.agent)}<strong class="clip">${esc(s.title)}</strong></button>
     ${item.cwd&&liveNow?`<span class="cwd clip" title="当前目录：${esc(item.cwd)}">${esc(place(s,item.cwd))}</span>`:''}
     <span class="tag state s-${state.key}" title="${esc(tip(state))}">${ic(state.icon)}${state.label}</span>
     ${liveNow?'':ib('restart:'+s.id,'refresh','重新启动会话')}
@@ -356,6 +407,8 @@ function start(s){
     [current,pair]=[pair,current];
     sidebar();heading(s);heading(session(pair));status();inspector();look();
   });
+  // An assistant whose plugin is off or gone has nothing to run. The session stays, with the reason.
+  if(!known(s.agent)){item.code=0;heading(s);item.host.innerHTML=empty(gone,'alert');return}
   heading(s);
   function exited(code){
     if(running.get(id)!==item)return;
@@ -417,16 +470,20 @@ function newSession(base,index=3,tree=''){
   form={base,agent:index,mode:0,tree};
   show('新建会话',`<h4>项目</h4>
     <select id="project" aria-label="项目" ${tree?'disabled':''}>${projects.map((p,i)=>`<option value="${i}" ${p===base?'selected':''}>${esc(p)}</option>`).join('')}</select>
-    <h4>终端类型</h4><div class="options">${agentOrder.map(i=>btn('agent:'+i,logo(i)+agentNames[i],'',i===index?'active':'')).join('')}</div>
+    <h4>终端类型</h4><div class="options">${agentOrder.map(i=>btn('agent:'+i,logo(i)+esc(agentNames[i]),'',i===index?'active':'')).join('')}</div>
     <h4>运行位置</h4>${tree?`<p class="tiny dim selectable">已有工作树 ${esc(tree)}</p>`:
     `<div class="options">${btn('mode:0','当前目录','folder','active')}${btn('mode:1','新 Worktree','box')}</div>
     <p class="tiny dim" id="modeHelp">同一项目下的普通会话共享工作目录。</p>
     <input class="field" id="branch" aria-label="同时创建分支" placeholder="可选：同时创建分支，留空则保持分离头指针" maxlength="200" autocomplete="off" spellcheck="false" hidden>`}
     <h4>会话名称</h4><input class="field" id="title" placeholder="可选，默认使用终端类型" maxlength="60" autocomplete="off">
+    ${plugged.templates.length&&!tree?`<h4>或使用会话模板</h4><div class="options">${plugged.templates.map((item,n)=>btn('template:'+n,esc(item.name),'box')).join('')}</div>
+    <p class="tiny dim">模板来自插件，在所选项目的当前目录里一次创建多个会话，不向会话输入任何内容。</p>`:''}
     <p id="newError" class="red tiny selectable"></p>${footer('create','启动会话')}`,'title');
 }
 async function launch(){
   const base=projects[Number($('project').value)],agent=agents[form.agent];
+  // The list of assistants changed under the dialog, e.g. a plugin was switched off.
+  if(!agent){$('newError').textContent='所选的终端类型已不可用，请重新选择。';return}
   const id=crypto.randomUUID(),name=$('title').value.trim(),isolated=form.mode===1&&!form.tree;
   const title=name||agentNames[form.agent]+' · '+(sessions.filter(s=>s.base===base&&s.agent===agent).length+1);
   const button=dialog.querySelector('[data-act="create"]'),token=form;
@@ -592,11 +649,12 @@ function tabs(v){
   const count=v.git?.files?.length;
   const choices=[['file','文件','folder'],['edit','编辑器','edit'],['review','审阅','diff'],['git','Git','branch']];
   $('tabs').innerHTML=choices.map(([id,t,i])=>btn(id,t+(id==='review'&&count?' <span class="badge">'+count+'</span>':''),
-    i,'tab '+(id===v.tab?'cur':''))).join('')+
+    i,'tab '+(id===v.tab?'cur':''))).join('')+pluginTabs(v)+
     '<span class="end"></span>'+ib('zoom','expand',zoom?'还原面板':'展开面板')+ib('right','close','关闭面板');
 }
 function inspector(){
   const ticket=++renderID,s=active(),v=workspace(s);
+  if(pluginInspector(v))return;
   if(!s||!layout.inspector)return;
   tabs(v);
   const panel=$('panel');
@@ -1357,7 +1415,7 @@ const reveal=path=>api('reveal',{path});
 function inboxDialog(){
   const list=inbox();
   show('等待处理'+(list.length?' · '+list.length:''),(list.length?'<div class="scroll inboxList">'+list.map(({s,p})=>
-    btn('select:'+s.id,logo(agents.indexOf(s.agent))+`<span class="clip grow">${esc(s.title)}${s.archived?' <small class="inline">已归档</small>':''}
+    btn('select:'+s.id,agentLogo(s.agent)+`<span class="clip grow">${esc(s.title)}${s.archived?' <small class="inline">已归档</small>':''}
       <small class="wrap">${esc(label(s.base))} · ${esc(p.hint)}</small></span>
       <span class="col waitcol"><span class="state s-${p.key}">${ic(p.icon)}<b>${p.label}</b></span><small>${p.sure?'':'至少 '}${span(Date.now()-p.at)}</small></span>`,'','item')).join('')+'</div>':
     empty('没有需要你处理的会话','tick'))+
@@ -1382,7 +1440,7 @@ function info(s){
   const time=ms=>ms?esc(new Date(ms).toLocaleString('zh-CN',{hour12:false})):'未记录';
   const source={claude:'会话级 hooks，状态最完整',shell:'只显示进程是否在运行'}[s.agent]||'仅识别终端通知，状态有限';
   show('会话信息',`<div class="facts">${fact('名称',esc(s.title))}
-    ${fact('助手类型',agentNames[agents.indexOf(s.agent)]+' · '+source)}
+    ${fact('助手类型',esc(agentName(s.agent))+' · '+(known(s.agent)?source:'插件已停用或已卸载'))}
     ${fact('所属项目',esc(label(s.base)))}
     ${fact('工作目录',esc(s.project))}
     ${fact('独立工作树',tree?'是，改动与项目目录隔离':'否，与项目目录相同')}
@@ -1576,10 +1634,18 @@ function results(){
   const ops=split?[['newPair','新建并排 Shell','terminal']]:
     [['new','新建会话','plus'],['open','打开项目','folderPlus'],['inbox','等待处理的会话','inbox'],['file','浏览文件','folder'],
      ['review','审阅更改','diff'],...gitCommands(),['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['languageAsk','语言服务（语义高亮）','edit'],['legend','状态说明','info'],['help','使用指南','keyboard']];
-  $('results').innerHTML=choices.map(s=>btn((split?'pair:':'select:')+s.id,logo(agents.indexOf(s.agent))+
-    `<span class="clip grow">${esc(s.title)}<small>${esc(label(s.base))} · ${agentNames[agents.indexOf(s.agent)]}${s.archived?' · 已归档':''}</small></span>
+  // From plugins: [action, title, icon, detail]. Titles and details are manifest text and are escaped.
+  const extras=split?[]:[
+    ...plugged.snippets.map((item,n)=>['snippet:'+n,item.title,'terminal','命令片段 · '+item.command]),
+    ...plugged.templates.map((item,n)=>['template:'+n,'会话模板：'+item.name,'box','创建 '+item.sessions.length+' 个会话']),
+    ...(plugged.themes.length?[['theme:-1','主题：默认','spark',layout.theme?'':'当前主题'],
+      ...plugged.themes.map((item,n)=>['theme:'+n,'主题：'+item.name,'spark',item.key===layout.theme?'当前主题':''])]:[])];
+  $('results').innerHTML=choices.map(s=>btn((split?'pair:':'select:')+s.id,agentLogo(s.agent)+
+    `<span class="clip grow">${esc(s.title)}<small>${esc(label(s.base))} · ${esc(agentName(s.agent))}${s.archived?' · 已归档':''}</small></span>
       ${phase(s).html}`,'','item')).join('')+
-    ops.filter(([,label])=>label.toLowerCase().includes(q)).map(args=>btn(...args,'item')).join('')||smallNotice('无匹配结果');
+    ops.filter(([,label])=>label.toLowerCase().includes(q)).map(args=>btn(...args,'item')).join('')+
+    extras.filter(([,title,,detail])=>(title+' '+detail).toLowerCase().includes(q)).map(([act,title,icon,detail])=>
+      btn(act,`<span class="clip grow">${esc(title)}${detail?'<small>'+esc(detail)+'</small>':''}</span>`,icon,'item')).join('')+pluginResults(q,split)||smallNotice('无匹配结果');
 }
 function help(){
   show('使用指南',`<p class="dim">选择项目并启动本机 Shell 或已安装的 Agent CLI。终端直接接收输入，会话切换不会中断命令。</p>
@@ -1594,7 +1660,8 @@ function help(){
 async function dispatch(action,button){
   if(!ready)return;
   const [key,arg]=action.split(':'),i=Number(arg),s=active(),v=workspace(s);
-  if(dialog.open&&!['agent','mode','create','treeBranch'].includes(key)&&!gitKeeps(key))dialog.close();
+  if(dialog.open&&!['agent','mode','create','treeBranch','template'].includes(key)&&!gitKeeps(key)&&!pluginKeeps(key))dialog.close();
+  if(await pluginDispatch(key,arg))return;
   if(await manage(key,arg,button))return;
   switch(key){
     case 'dismiss':return;
@@ -1608,6 +1675,40 @@ async function dispatch(action,button){
       if($('branch'))$('branch').hidden=!form.mode;
       return;
     case 'create':return launch();
+    case 'template':{
+      const item=plugged.templates[i];
+      if(!item)return;
+      // Chosen in the new-session dialog: the project picked there. Otherwise the current one.
+      const picked=dialog.open&&$('project')?projects[Number($('project').value)]:'';
+      const base=picked||s?.base||projects[0];
+      if(dialog.open)dialog.close();
+      if(!base)return openProject();
+      const made=item.sessions.slice(0,4).filter(entry=>entry&&known(entry.agent)).map(entry=>({id:crypto.randomUUID(),base,project:base,agent:entry.agent,
+        title:String(typeof entry.title==='string'&&entry.title||agentName(entry.agent)).slice(0,60)}));
+      if(!made.length)return notify('模板用到的助手都不可用');
+      sessions.unshift(...made);
+      // Only what is shown gets a process; the rest start when first selected.
+      current=made[0].id;pair=item.split===true&&made[1]?made[1].id:'';
+      if(pair)layout.inspector=false;
+      folded.delete(base);zoom=false;store();display();
+      return notify('已按模板「'+item.name+'」创建 '+made.length+' 个会话');
+    }
+    case 'snippet':{
+      const item=plugged.snippets[i];
+      const target=[s,session(pair)].find(o=>o&&o.agent==='shell'&&live(o.id)&&running.get(o.id).term);
+      if(!item)return;
+      if(!target)return notify('命令片段只填入 Shell 会话。请先选中一个正在运行的 Shell 会话。');
+      zoom=false;sizes();
+      // Typed at the prompt as a draft. The terminal strips control characters, so nothing submits it.
+      running.get(target.id).term.write(String(item.command).slice(0,500));
+      return notify('已填入「'+target.title+'」的提示符，检查后按回车执行');
+    }
+    case 'theme':{
+      const item=plugged.themes[i];
+      layout.theme=item?item.key:'';
+      applyTheme();store();
+      return notify(item?'已切换到主题「'+item.name+'」':'已恢复默认主题');
+    }
     case 'select':return select(arg);
     case 'next':return next();
     case 'share':{const text=form.share;form.share='';return share(text,arg);}
@@ -2495,15 +2596,539 @@ async function gitDispatch(key,arg,s,v){
     case 'gitCancel':return request(s,'gitCancel').then(found=>{if(!found)notify('没有正在进行的同步')});
   }
 }
+// Plugins were installed, removed or switched: take the new contributions and redraw what shows them.
+window.agentTermPlugins=data=>{
+  plugIn(data);
+  if(!ready)return;
+  plugFeed(data);
+  applyTheme();
+  toolbar();welcome();sidebar();status();
+  for(const id of running.keys()){const s=session(id);if(s)heading(s)}
+};
 window.addEventListener('focus',()=>{
   const s=active(),v=workspace(s);
   if(!document.hidden&&s&&v?.tab==='git'&&layout.inspector&&!dialog.open&&!v.g?.sync.running&&!v.g?.detail)gitLoad(s);
 });
 // ==== end of Git panel ============================================================
+// ==== Plugins: panel, install confirmation, panel frames ==========================
+// Everything between this line and "==== end of plugins" belongs to the plugin UI
+// (spec: Docs/Plugins.md sections 6 and 7; main process side: electron/plugins/). The
+// rest of this file only calls plugTab, pluginTabs, pluginInspector, pluginResults,
+// pluginKeeps and pluginDispatch, and reads plug.solo.
+// Every string that comes from a plugin, a manifest or the index is untrusted: it is
+// clipped and escaped, and is never used as markup or as a link.
+const PLUG_MESSAGE=256*1024;
+const plug={solo:'',view:'installed',list:null,error:'',loading:false,turn:0,contrib:{},online:false,ack:false,
+  index:null,generated:'',indexState:'idle',indexError:'',indexTurn:0,query:'',open:new Set(),updates:new Map(),checked:'',
+  rows:[],found:[],tabs:[],cmds:[],themes:[],pending:null,prep:0,busy:false,addr:'',addrError:'',theme:'default',frame:null,removing:''};
+const plugIdRule=/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+// Control and bidirectional-override characters could hide or reorder what a label says.
+const plugClean=text=>String(text??'').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,' ');
+const plugClip=(text,max)=>{const t=plugClean(text).trim();return t.length>max?t.slice(0,max)+'…':t};
+const pt=(text,max=80)=>esc(plugClip(text,max));
+const plugArr=value=>Array.isArray(value)?value:[];
+const plugStrings=value=>plugArr(value).filter(item=>typeof item==='string');
+const plugSame=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
+const plugFind=id=>plug.list?.find(p=>plugSame(p.id,id));
+const plugTier=tier=>tier==='official'?['official','官方','由插件索引仓库维护']:
+  tier==='listed'?['listed','已收录','经合并请求审核后收录的第三方插件']:['unlisted','未收录','不在插件索引里，没有经过审核'];
+const plugTag=(cls,text,title='')=>`<span class="plugTag ${cls}"${title?` title="${title}"`:''}>${text}</span>`;
+const plugTierTag=tier=>{const [cls,text,title]=plugTier(tier);return plugTag(cls,text,title)};
+const plugCodeTag=code=>plugTag(code?'code':'',code?'含代码':'仅声明',code?'含可执行代码，在隔离环境里运行':'不含可执行代码');
+const plugKinds={agents:'助手',languageServers:'语言服务器',themes:'主题',snippets:'命令片段',templates:'会话模板',commands:'命令',panels:'面板'};
+// The view a workspace shows, or the one shown while no session exists: '', 'plugins' or 'panel:<key>'.
+function plugTab(v){
+  const tab=v?v.tab:plug.solo;
+  return tab==='plugins'||String(tab).startsWith('panel:')?tab:'';
+}
+function plugCompare(a,b){
+  const parse=text=>{const [core,pre='']=String(text).split('-',2);return [core.split('.').map(n=>Number(n)||0),pre]};
+  const [x,p]=parse(a),[y,q]=parse(b);
+  for(let i=0;i<3;i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0);
+  return p===q?0:!p?1:!q?-1:p<q?-1:1;
+}
+// contributes arrives as lists of items (installed, prepared) or as counts (index).
+function plugCounts(contributes,panels){
+  const counts=[];
+  const all={...(contributes&&typeof contributes==='object'?contributes:{})};
+  if(all.panels==null&&panels!=null)all.panels=panels;
+  for(const [kind,value] of Object.entries(all)){
+    const n=Array.isArray(value)?value.length:Number.isSafeInteger(value)?value:0;
+    if(n>0)counts.push([plugKinds[kind]||'其他（'+plugClip(kind,24)+'）',n,Array.isArray(value)?value:[]]);
+  }
+  return counts;
+}
+const plugSummary=(contributes,panels)=>plugCounts(contributes,panels).map(([kind,n])=>esc(kind)+' '+n).join(' · ')||'没有声明贡献';
+function plugContributes(contributes,panels){
+  const rows=plugCounts(contributes,panels).flatMap(([kind,n,items])=>items.length?
+    items.slice(0,40).map(item=>`<li><span class="dim">${esc(kind)}</span><span class="selectable">${pt(item?.name||item?.title||item?.id||'',80)}</span></li>`):
+    [`<li><span class="dim">${esc(kind)}</span><span>${n} 项</span></li>`]);
+  return rows.length?`<ul class="plugList">${rows.join('')}</ul>`:'<p class="dim tiny">没有声明贡献。</p>';
+}
+const plugEffects={
+  'sessions:read':'能看到会话的标题、助手、状态和项目显示名，不含终端内容。',
+  'terminal:read':'能看到终端里的全部输出，其中可能有密钥。',
+  'terminal:write':'能向会话输入文字，等同于你亲自键入，可以执行任意命令。',
+  'workspace:read':'能读取会话所属项目目录里的文件。',
+  'workspace:write':'能修改和新建会话所属项目目录里的文件。',
+  'git:read':'能查看项目的 Git 状态和差异，只读。',
+  notifications:'能发送系统通知，每分钟最多 6 条。'};
+const plugHost=permission=>String(permission).startsWith('network:')?String(permission).slice(8):'';
+const plugEffect=permission=>plugEffects[permission]||(plugHost(permission)?
+  '能通过 HTTPS 访问 '+plugClip(plugHost(permission),100)+'，可以把它读到的内容发送到那里。':'AgentTerm 不认识这项权限，无法说明后果。');
+// Unknown permissions are flagged too: nothing can be said about what they allow.
+const plugRisky=permission=>['terminal:read','terminal:write','workspace:write'].includes(permission)||!!plugHost(permission)||!plugEffects[permission];
+function plugPerms(list,fresh=[]){
+  return `<ul class="plugPerms">${list.slice(0,40).map(p=>{
+    const risk=plugRisky(p);
+    return `<li class="${risk?'risk':''}">${ic(risk?'alert':'check')}<span><code class="selectable">${pt(p,120)}</code>${risk?' <b>需要留意</b>':''}${
+      fresh.includes(p)?' '+plugTag('new','新增'):''}<br><span class="tiny">${esc(plugEffect(p))}</span></span></li>`}).join('')}</ul>`;
+}
+// Upper estimate of what a panel message weighs; anything odd or too deep counts as too large.
+function plugWeigh(value,depth=0){
+  if(value==null||typeof value==='boolean')return 4;
+  if(typeof value==='number'||typeof value==='bigint')return 24;
+  if(typeof value==='string'){
+    if(value.length>PLUG_MESSAGE)return Infinity;
+    let bytes=2;
+    for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);bytes+=c<0x80?1:c<0x800?2:c>=0xd800&&c<0xe000?2:3}
+    return bytes;
+  }
+  if(typeof value!=='object'||depth>32)return Infinity;
+  if(typeof value.byteLength==='number')return value.byteLength;
+  const items=typeof value.entries==='function'&&typeof value.size==='number'?[...value.entries()].flat():
+    Array.isArray(value)?value:Object.entries(value).flat();
+  let total=2;
+  for(const item of items){
+    total+=1+plugWeigh(item,depth+1);
+    if(total>PLUG_MESSAGE)return Infinity;
+  }
+  return total;
+}
+const plugPanels=()=>plugArr(plug.contrib.panels).filter(p=>p&&typeof p.key==='string'&&typeof p.plugin==='string'&&typeof p.id==='string'&&
+  typeof p.url==='string'&&p.url.length<=2048&&p.url.startsWith('agentterm-plugin://')&&!/[\s\u0000-\u001f"'<>\\]/u.test(p.url));
+function pluginTabs(v){
+  const cur=plugTab(v);
+  plug.tabs=plugPanels().slice(0,6);
+  // Beside the four built-in tabs there is only room for the icon.
+  return `<button class="tab ${v?'ponly ':''}${cur==='plugins'?'cur':''}" data-act="plugins" title="插件" aria-label="插件">${ic('plug')}${v?'':'插件'}</button>`+plug.tabs.map((p,i)=>
+    `<button class="tab ptab ${cur==='panel:'+p.key?'cur':''}" data-act="plugPanel:${i}" title="${pt(p.title||p.id,60)}">${ic('box')}<span class="clip">${pt(p.title||p.id,24)}</span></button>`).join('');
+}
+// Returns true when the work panel belongs to the plugin UI for this render.
+function pluginInspector(v){
+  // A plugin view opened before any session existed follows the user into the first session.
+  if(v&&plug.solo){v.tab=plug.solo;plug.solo=''}
+  const tab=plugTab(v);
+  if(!tab||!layout.inspector)return false;
+  if(v)tabs(v);else $('tabs').innerHTML=pluginTabs(null)+'<span class="end"></span>'+ib('right','close','关闭面板');
+  const panel=$('panel'),p=plugPanels().find(p=>'panel:'+p.key===tab);
+  if(tab==='plugins'||!p){
+    if(tab!=='plugins'){if(v)v.tab='plugins';else plug.solo='plugins';return pluginInspector(v)}
+    plug.frame=null;
+    if(!plug.list&&!plug.loading&&!plug.error)pluginLoad();else plugRender();
+    return true;
+  }
+  // Rebuilding the frame reloads the plugin page, so an attached one is left alone.
+  if(plug.frame?.key===p.key&&plug.frame.el.isConnected&&plug.frame.url===p.url)return true;
+  panel.innerHTML='';
+  const frame=document.createElement('iframe');
+  // The sandbox has to be in place before the address is set.
+  frame.setAttribute('sandbox','allow-scripts');
+  frame.setAttribute('referrerpolicy','no-referrer');
+  frame.setAttribute('title',plugClip(p.title||p.id,60));
+  frame.className='plugFrame grow';
+  frame.setAttribute('src',p.url);
+  panel.append(frame);
+  plug.frame={el:frame,key:p.key,plugin:p.plugin,id:p.id,url:p.url};
+  return true;
+}
+function plugApply(result){
+  if(!result||!Array.isArray(result.plugins))throw Error('插件列表的格式不正确。');
+  plug.list=result.plugins.filter(p=>p&&typeof p.id==='string');
+  plug.contrib=result.contributions&&typeof result.contributions==='object'?result.contributions:{};
+  plug.online=result.online===true;
+  plug.loading=false;plug.error='';
+  plugSync();
+}
+async function pluginLoad(){
+  const turn=++plug.turn;
+  plug.loading=!plug.list;plug.error='';
+  if(plug.loading)plugRender();
+  try{
+    const result=await api('pluginList');
+    if(turn===plug.turn)plugApply(result);
+  }catch(error){
+    if(turn!==plug.turn)return;
+    Object.assign(plug,{loading:false,list:null,contrib:{},error:message(error)});
+    plugSync();
+  }
+}
+// The answer to pluginList arrived from outside this section (renderer/main.tsx fetches it at launch
+// and on every change). Anything malformed leaves the panel to load the list itself.
+function plugFeed(data){try{plugApply(data)}catch{}}
+// The list or the contributions changed: repaint whichever plugin surface is on screen.
+function plugSync(){
+  const v=workspace(active());
+  if(!layout.inspector||!v&&!plug.solo)return;
+  if(plugTab(v))inspector();else if(v)tabs(v);
+}
+function plugRender(){
+  if(!layout.inspector||plugTab(workspace(active()))!=='plugins')return;
+  const focus=document.activeElement?.id;
+  const views=[['installed','已安装'],['browse','浏览'],['address','按地址安装'],['themes','主题']];
+  const body=plug.loading?empty('正在读取插件列表…','plug'):
+    plug.error?empty('无法读取插件列表：'+plugClip(plug.error,300)+' 已安装的插件和会话不受影响。','alert',btn('plugRefresh','重试','refresh','linebtn')):
+    !plug.list?empty('正在读取插件列表…','plug'):
+    plug.view==='browse'?plugBrowseHtml():plug.view==='address'?plugAddressHtml():plug.view==='themes'?plugThemesHtml():plugInstalledHtml();
+  $('panel').innerHTML=`<div class="tools row"><strong class="grow">插件</strong>${ib('plugRefresh','refresh','重新读取插件列表')}</div>
+    <div class="plugSeg row" role="group" aria-label="插件分区">${views.map(([id,text])=>
+      `<button data-act="plugView:${id}" class="${plug.view===id?'cur':''}" aria-pressed="${plug.view===id}">${text}</button>`).join('')}</div>
+    <div class="plugBody grow scroll" id="plugBody">${body}</div>`;
+  const query=$('plugQuery'),address=$('plugAddr');
+  if(query)query.oninput=()=>{plug.query=query.value;$('plugItems').innerHTML=plugItemsHtml()};
+  if(address){
+    address.oninput=()=>{plug.addr=address.value;plug.addrError='';$('plugAddrError').textContent=''};
+    address.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229)run('plugAddress')};
+  }
+  if(focus==='plugQuery'||focus==='plugAddr')$(focus)?.focus();
+  // Entering the list is the only moment the index is read without a click, and only after consent.
+  if(plug.list&&plug.view==='browse'&&(plug.online||plug.ack)&&plug.indexState==='idle')plugIndexLoad();
+}
+function plugInstalledHtml(){
+  plug.rows=plug.list.map(p=>p.id);
+  if(!plug.list.length)return empty('还没有安装插件。可以浏览已收录的插件，或按仓库地址安装一个。','plug',
+    btn('plugView:browse','浏览插件','search','linebtn')+' '+btn('plugView:address','按地址安装','','linebtn'));
+  return `<div class="row plugBar"><span class="dim tiny grow" role="status">${pt(plug.checked||'AgentTerm 不会在后台检查更新。',200)}</span>${btn('plugCheck','检查更新','refresh','linebtn')}</div>`+
+    plug.list.map((p,i)=>{
+      const open=plug.open.has(p.id),to=plug.updates.get(p.id.toLowerCase()),name=pt(p.name||p.id,60),granted=plugStrings(p.permissions);
+      return `<section class="plugItem${p.enabled?'':' off'}">
+        <div class="row">
+          <button class="plugName grow" data-act="plugOpen:${i}" aria-expanded="${open}">${ic(open?'down':'right')}<span class="clip">${name}</span><span class="dim tiny mono">${pt(p.version,24)}</span></button>
+          <button class="switch" role="switch" aria-checked="${p.enabled===true}" data-act="plugEnable:${i}" title="${p.enabled?'已启用，点击停用':'已停用，点击启用'}" aria-label="启用 ${name}"><span></span></button>
+        </div>
+        <div class="row plugMeta">${plugTierTag(p.tier)}${plugCodeTag(p.code)}${p.enabled?'':plugTag('','已停用')}<span class="end"></span>
+          ${to?btn('plugUpdate:'+i,'更新到 '+pt(to,24),'arrowDown','linebtn'):''}${btn('plugRemove:'+i,'卸载','trash','linebtn')}</div>
+        ${p.problem?`<div class="plugNote bad row">${ic('alert')}<span class="selectable">${pt(p.problem,300)}</span></div>`:''}
+        ${open?`<div class="plugMore">
+          <p class="dim selectable">${pt(p.description,200)}</p>
+          <div class="tiny dim">标识 <span class="mono selectable">${pt(p.id,141)}</span></div>
+          <h4>贡献的内容</h4>${plugContributes(p.contributes)}
+          <h4>已授予的权限</h4>${granted.length?plugPerms(granted):`<p class="dim tiny">${p.code?'没有授予任何权限。':'不含可执行代码，不需要权限。'}</p>`}
+        </div>`:''}
+      </section>`}).join('');
+}
+function plugBrowseHtml(){
+  if(!plug.online&&!plug.ack)return `<div class="plugNotice">
+    <strong>浏览之前</strong>
+    <p>浏览插件会访问发布在 GitHub Pages 上的公开索引，下载一份插件清单。不发送任何个人信息，也不需要 GitHub 账号。</p>
+    <p class="dim tiny">选「以后不再询问」后，再进入这里会直接读取索引。之后可以随时在这里关闭联网。</p>
+    <div class="row">${btn('plugBrowse','浏览','search','primary')}${btn('plugOnline:1','以后不再询问','','linebtn')}</div></div>`;
+  const bar=`<div class="row plugBar"><span class="dim tiny grow">${plug.online?'联网已允许：进入这里时直接读取索引。':'仅本次联网：下次进入时会再询问。'}</span>${
+    plug.online?btn('plugOnline:0','关闭联网','','linebtn'):btn('plugOnline:1','以后不再询问','','linebtn')}</div>`;
+  if(plug.indexState==='error'){
+    const offline=window.navigator?.onLine===false;
+    return bar+empty(offline?'当前没有网络连接，无法读取插件索引。已安装的插件不受影响。连上网络后重试。':
+      '无法读取插件索引：'+plugClip(plug.indexError,300)+' 已安装的插件不受影响。','alert',btn('plugIndex','重试','refresh','linebtn'));
+  }
+  if(plug.indexState!=='ready'||!plug.index)return bar+empty('正在读取插件索引…','plug');
+  if(!plug.index.length)return bar+empty('索引里还没有插件。可以按仓库地址安装。','plug',btn('plugView:address','按地址安装','','linebtn'));
+  return bar+`<div class="row field plugFind">${ic('search')}<input id="plugQuery" placeholder="按名称或描述过滤" autocomplete="off" spellcheck="false" aria-label="过滤插件" value="${esc(plug.query)}"></div>
+    <div id="plugItems">${plugItemsHtml()}</div>
+    ${plug.generated?`<p class="dim tiny plugFoot">索引生成于 ${pt(/^\d{4}-\d\d-\d\d/.exec(plug.generated)?.[0]||plug.generated,30)}</p>`:''}`;
+}
+function plugItemsHtml(){
+  const q=plug.query.toLowerCase().trim();
+  plug.found=plug.index.filter(p=>!q||[p.name,p.description,p.id].some(text=>String(text??'').toLowerCase().includes(q)));
+  if(!plug.found.length)return smallNotice('没有匹配「'+plugClip(plug.query,40)+'」的插件。换个词，或清空过滤条件。');
+  return plug.found.map((p,i)=>{
+    const latest=p.latest,had=plugFind(p.id),newer=had&&plugCompare(latest.version,had.version)>0,count=plugStrings(latest.permissions).length;
+    return `<section class="plugItem">
+      <div class="row"><strong class="clip selectable">${pt(p.name||p.id,60)}</strong><span class="dim tiny mono">${pt(latest.version,24)}</span><span class="end"></span>
+        ${had&&!newer?plugTag('have','已安装'):btn('plugInstall:'+i,newer?'更新':'安装','arrowDown','linebtn')}</div>
+      <p class="dim selectable">${pt(p.description,200)}</p>
+      <div class="row plugMeta">${plugTierTag(p.tier)}${plugCodeTag(latest.code)}${plugTag(count?'ask':'',count?count+' 项权限':'无需权限')}${newer?plugTag('have','已安装 '+pt(had.version,24)):''}</div>
+      <div class="tiny dim">${plugSummary(latest.contributes)}${p.author?' · 作者 '+pt(p.author,40):''}</div>
+    </section>`}).join('');
+}
+function plugAddressHtml(){
+  return `<div class="plugForm">
+    <p class="dim">输入 GitHub 仓库地址或「所有者/仓库」。AgentTerm 会从 github.com 下载这个仓库最新 Release 里的 agentterm-plugin.tgz，校验后先显示确认框，你确认之前不会安装。</p>
+    <div class="plugNote warn row">${ic('alert')}<span>按地址安装的插件是「未收录」的：没有经过索引审核。只安装你信任的仓库。</span></div>
+    <div class="row field"><input id="plugAddr" placeholder="所有者/仓库 或 https://github.com/所有者/仓库" autocomplete="off" spellcheck="false" aria-label="GitHub 仓库地址" aria-describedby="plugAddrError" value="${esc(plug.addr)}"></div>
+    <div id="plugAddrError" class="plugError" role="alert">${esc(plug.addrError)}</div>
+    <div class="row">${btn('plugAddress','下载并检查','arrowDown','primary')}</div>
+    <p class="dim plugLead">正在开发插件？可以从本机目录加载，用来在发布前试用。加载前同样会校验清单并请你确认。</p>
+    <div class="row">${btn('plugLocal','从本机目录加载…','folder','linebtn')}</div></div>`;
+}
+// Accepts owner/repo and the usual ways of writing a github.com address. Returns '' otherwise.
+function plugRepo(text){
+  const name=String(text||'').trim().replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i,'').replace(/\/+$/,'').replace(/\.git$/i,'');
+  return plugIdRule.test(name)?name:'';
+}
+const plugColor=value=>typeof value==='string'&&/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)?value:'';
+function plugThemesHtml(){
+  plug.themes=[{key:'default',name:'AgentTerm 深色',colors:{bg:'#071e24',panel:'#0a1f25',ink:'#e3f0eb',accent:'#50f9bf'}},
+    ...plugArr(plug.contrib.themes).filter(t=>t&&typeof t.key==='string').slice(0,100)];
+  plug.theme=plug.themes.some(t=>t.key===layout.theme)?layout.theme:'default';
+  return `<p class="dim tiny plugLead">点击即切换。插件主题只能改颜色，不能改字体或注入样式。</p>`+plug.themes.map((t,i)=>{
+    const on=t.key===plug.theme,source=t.plugin?plugFind(t.plugin)?.name||t.plugin:'';
+    const dots=['bg','panel','ink','accent'].map(k=>plugColor(t.colors?.[k])).filter(Boolean);
+    return `<button class="item plugTheme${on?' cur':''}" data-act="plugTheme:${i}" aria-pressed="${on}">${ic(on?'radio':'ring')}
+      <span class="clip grow">${pt(t.name||t.id||t.key,60)}<small>${source?'来自插件 '+pt(source,60):'内置'}${on?' · 当前主题':''}</small></span>
+      <span class="row plugDots" aria-hidden="true">${dots.map(c=>`<i style="background:${c}"></i>`).join('')}</span></button>`}).join('');
+}
+async function plugIndexLoad(refresh=false){
+  const turn=++plug.indexTurn;
+  plug.indexState='loading';plugRender();
+  try{
+    const result=await api('pluginIndex',refresh?{refresh:true}:{});
+    if(turn!==plug.indexTurn)return;
+    if(!result||!Array.isArray(result.plugins))throw Error('索引的格式不正确。');
+    plug.index=result.plugins.filter(p=>p&&typeof p.id==='string'&&p.latest&&typeof p.latest==='object').slice(0,5000);
+    plug.generated=typeof result.generated==='string'?result.generated:'';
+    plug.indexState='ready';
+    for(const p of plug.index){
+      const had=plugFind(p.id);
+      if(had&&plugCompare(p.latest.version,had.version)>0)plug.updates.set(p.id.toLowerCase(),String(p.latest.version));
+    }
+  }catch(error){
+    if(turn!==plug.indexTurn)return;
+    plug.indexState='error';plug.indexError=message(error);
+  }
+  plugRender();
+}
+const plugClosing=(text,label='关闭')=>`<p class="selectable">${text}</p><div class="row footer">${btn('dismiss',label,'','linebtn')}</div>`;
+async function plugPrepare(args,label){
+  const turn=++plug.prep;
+  show('正在检查插件',plugClosing('正在从 github.com 下载 '+pt(label,141)+' 并校验。你确认之前不会安装任何内容。','取消'));
+  let result;
+  try{result=await api('pluginPrepare',args)}
+  catch(error){
+    if(turn===plug.prep)show('没有安装',plugClosing('无法下载或校验这个插件：'+pt(message(error),400)+' 没有安装任何内容。'));
+    return;
+  }
+  const ticket=result?.ticket;
+  // The wait dialog was closed or replaced meanwhile: release what the main process prepared.
+  if(turn!==plug.prep||!dialog.open){
+    if(ticket!=null)api('pluginCancel',{ticket}).catch(()=>{});
+    return;
+  }
+  if(ticket==null||!result.manifest||typeof result.manifest!=='object')
+    return show('没有安装',plugClosing('主进程返回的插件信息不完整。没有安装任何内容。'));
+  plug.pending={ticket,result};
+  plugConfirm();
+}
+function plugConfirm(error=''){
+  const {result}=plug.pending,m=result.manifest,had=plugFind(m.id),updating=!!result.update||!!had;
+  const old=typeof result.update?.from==='string'?result.update.from:had?.version||'';
+  const perms=plugStrings(result.permissions),commands=plugStrings(result.commands);
+  const fresh=!updating?[]:Array.isArray(result.update?.added)?plugStrings(result.update.added).filter(p=>perms.includes(p)):
+    perms.filter(p=>!plugStrings(had?.permissions).includes(p));
+  const kept=perms.filter(p=>!fresh.includes(p));
+  const code=result.code===true||typeof m.main==='string'&&m.main!=='';
+  const unlisted=plugTier(result.tier)[0]==='unlisted';
+  const fact=(label,value)=>`<div class="row fact"><span class="dim">${label}</span><span class="end value selectable">${value}</span></div>`;
+  show(updating?'更新插件':'安装插件',`<div class="plugAsk">
+    <strong class="selectable">${pt(m.name||m.id,60)}</strong>
+    <p class="dim selectable">${pt(m.description,200)}</p>
+    <div class="facts">
+      ${fact('来源仓库',`<span class="mono">${plugIdRule.test(String(m.id))?'github.com/'+esc(m.id):pt(m.id,141)}</span>`)}
+      ${fact('层级',plugTierTag(result.tier))}
+      ${fact('版本',`<span class="mono">${updating&&old?pt(old,24)+' → ':''}${pt(m.version,24)}</span>`)}
+      ${m.author?fact('作者',pt(m.author,60)):''}${m.license?fact('许可',pt(m.license,40)):''}
+      ${m.homepage?fact('主页（仅显示）',`<span class="mono">${pt(m.homepage,200)}</span>`):''}
+    </div>
+    ${unlisted?`<div class="plugNote warn row">${ic('alert')}<span><b>未收录的插件。</b>它不在插件索引里，没有经过审核。只在你信任这个仓库时继续。</span></div>`:''}
+    <h4>贡献的内容</h4>${plugContributes(result.contributes,m.panels)}
+    <h4>将会启动的命令</h4>${commands.length?commands.map(line=>`<pre class="plugCmd selectable">${esc(String(line).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,'\ufffd'))}</pre>`).join('')+
+      '<p class="dim tiny">这些是你本机已安装的程序，以你的用户权限运行，启用对应功能时才会启动。</p>':'<p class="dim tiny">不会启动任何命令。</p>'}
+    ${fresh.length?`<h4 class="plugFresh">这次更新新增的权限（确认后才授予）</h4>${plugPerms(fresh,fresh)}`:''}
+    <h4>${fresh.length?'此前已授予的权限':'申请的权限'}</h4>${kept.length?plugPerms(kept):`<p class="dim tiny">${fresh.length?'没有其他权限。':'不申请任何权限。'}</p>`}
+    <p class="dim tiny">${code?'这个插件含可执行代码。代码在与主窗口隔离的环境里运行，只能做上面列出的事，不能启动进程，也不能读写项目目录之外的文件。':
+      '这个插件不含可执行代码，只声明上面列出的内容。'}</p>
+    ${error?`<div class="plugNote bad row" role="alert">${ic('alert')}<span class="selectable">${updating?'更新':'安装'}未完成：${pt(error,400)}</span></div>`:''}
+    <div class="row footer"><button id="plugNo" data-act="dismiss">取消</button><button class="primary" data-act="plugCommit">${updating?'更新':'安装'}</button></div></div>`);
+  // Cancel is the default, but focusing it must not scroll past what has to be read first.
+  $('plugNo')?.focus({preventScroll:true});
+  dialog.scrollTop=0;
+}
+const plugRelease=pending=>api('pluginCancel',{ticket:pending.ticket}).catch(()=>{});
+async function plugCommit(){
+  const pending=plug.pending;
+  if(!pending||plug.busy)return;
+  plug.busy=true;
+  for(const button of dialog.querySelectorAll('button'))button.disabled=true;
+  const m=pending.result.manifest,updating=!!pending.result.update||!!plugFind(m.id);
+  let result;
+  try{result=await api('pluginCommit',{ticket:pending.ticket})}
+  catch(error){
+    plug.busy=false;
+    if(plug.pending===pending&&dialog.open)return plugConfirm(message(error));
+    // The dialog went away while the request was running: nothing is left to confirm.
+    if(plug.pending===pending){plug.pending=null;plugRelease(pending)}
+    return notify((updating?'更新':'安装')+'未完成：'+message(error));
+  }
+  plug.busy=false;plug.pending=null;
+  plug.updates.delete(String(m.id).toLowerCase());
+  if(dialog.open)dialog.close();
+  try{plugApply(result)}catch{pluginLoad()}
+  notify((updating?'已更新 ':'已安装 ')+plugClip(m.name||m.id,60)+' '+plugClip(m.version,24)+'。');
+}
+// Every way of leaving the confirmation (Cancel, Escape, another action) releases the download.
+dialog.addEventListener('close',()=>{
+  const pending=plug.pending;
+  if(!pending){plug.prep++;return}
+  if(plug.busy)return;
+  plug.pending=null;plugRelease(pending);
+});
+function pluginResults(q,split){
+  if(split)return '';
+  plug.cmds=plugArr(plug.contrib.commands).filter(c=>c&&typeof c.plugin==='string'&&typeof c.id==='string'&&typeof c.title==='string').slice(0,200);
+  const owner=c=>plugFind(c.plugin)?.name||c.plugin;
+  return ('插件'.includes(q)?btn('plugins','插件','plug','item'):'')+plug.cmds.map((c,i)=>[c,i])
+    .filter(([c])=>(c.title+' '+owner(c)).toLowerCase().includes(q))
+    .map(([c,i])=>btn('plugCommand:'+i,ic('plug')+`<span class="clip grow">${pt(c.title,80)}<small>插件命令 · ${pt(owner(c),60)}</small></span>`,'','item')).join('');
+}
+// Actions that answer inside an open dialog and close it themselves.
+const pluginKeeps=key=>key==='plugCommit';
+// Returns true when the action was handled here.
+async function pluginDispatch(key,arg){
+  const i=Number(arg),s=active(),v=workspace(s);
+  const change=async(op,args,done,failed)=>{
+    try{plugApply(await api(op,args));notify(done)}
+    catch(error){notify(failed+'：'+message(error))}
+  };
+  switch(key){
+    case 'right':
+      // Without a session the work panel holds nothing but plugins, so closing it ends that view.
+      if(s||!plug.solo)return false;
+      plug.solo='';zoom=false;display();return true;
+    case 'plugins':
+      if(v)v.tab='plugins';else plug.solo='plugins';
+      layout.inspector=true;pair='';zoom=false;display();store();
+      if(!plug.loading)pluginLoad();
+      return true;
+    case 'plugPanel':{
+      const p=plug.tabs[i];
+      if(!p)return true;
+      if(v)v.tab='panel:'+p.key;else plug.solo='panel:'+p.key;
+      layout.inspector=true;sizes();inspector();return true;
+    }
+    case 'plugView':
+      if(['installed','browse','address','themes'].includes(arg)){plug.view=arg;plugRender()}
+      return true;
+    case 'plugRefresh':
+      if(plug.view==='browse'&&plug.list&&(plug.online||plug.ack)&&plug.indexState!=='loading')plugIndexLoad(true);
+      await pluginLoad();return true;
+    case 'plugOpen':{
+      const id=plug.rows[i];
+      if(id==null)return true;
+      if(!plug.open.delete(id))plug.open.add(id);
+      plugRender();return true;
+    }
+    case 'plugEnable':{
+      const p=plugFind(plug.rows[i]);
+      if(!p)return true;
+      const on=!p.enabled;
+      await change('pluginEnable',{id:p.id,enabled:on},(on?'已启用 ':'已停用 ')+plugClip(p.name||p.id,60)+'。',on?'无法启用':'无法停用');
+      return true;
+    }
+    case 'plugRemove':{
+      const p=plugFind(plug.rows[i]);
+      if(!p)return true;
+      plug.removing=p.id;
+      show('卸载插件',`<p>将卸载 <strong class="selectable">${pt(p.name||p.id,60)}</strong> ${pt(p.version,24)}。</p>
+        <p class="dim">插件的文件和它自己存储的数据会被删除${p.code?'，它的后台部分会先停止':''}。你的项目文件、会话和设置不受影响。</p>
+        <div class="row footer"><button id="plugNo" data-act="dismiss">取消</button>${btn('plugRemoveGo','卸载','','danger')}</div>`,'plugNo');
+      return true;
+    }
+    case 'plugRemoveGo':{
+      const p=plugFind(plug.removing);
+      plug.removing='';
+      if(!p)return true;
+      plug.open.delete(p.id);plug.updates.delete(p.id.toLowerCase());
+      await change('pluginRemove',{id:p.id},'已卸载 '+plugClip(p.name||p.id,60)+'，它的文件和存储的数据已删除。','无法卸载');
+      return true;
+    }
+    case 'plugUpdate':{
+      const p=plugFind(plug.rows[i]);
+      if(p)await plugPrepare({id:p.id},p.id);
+      return true;
+    }
+    case 'plugInstall':{
+      const p=plug.found[i];
+      if(p)await plugPrepare({id:p.id},p.id);
+      return true;
+    }
+    case 'plugLocal':
+      await change('pluginLocal',{},'插件列表已更新','没有加载');
+      return true;
+    case 'plugAddress':{
+      const name=plugRepo(plug.addr);
+      if(!name){
+        plug.addrError=plug.addr.trim()?'这不是 GitHub 仓库地址。写成「所有者/仓库」或 https://github.com/所有者/仓库。':'先输入仓库地址。';
+        plugRender();$('plugAddr')?.focus();return true;
+      }
+      await plugPrepare({repository:'https://github.com/'+name},name);
+      return true;
+    }
+    case 'plugCheck':
+      plug.checked='正在检查更新…';plugRender();
+      try{
+        const found=plugArr(await api('pluginUpdates')).filter(u=>u&&typeof u.id==='string'&&typeof u.to==='string');
+        plug.updates=new Map(found.map(u=>[u.id.toLowerCase(),u.to]));
+        plug.checked=found.length?'有 '+found.length+' 个插件可以更新。':'已安装的插件都是最新版本。';
+      }catch(error){plug.checked='无法检查更新：'+message(error)}
+      plugRender();return true;
+    case 'plugBrowse':plug.ack=true;plug.view='browse';plugRender();return true;
+    case 'plugIndex':await plugIndexLoad(true);return true;
+    case 'plugOnline':{
+      const on=arg==='1';
+      try{await api('pluginOnline',{enabled:on})}
+      catch(error){notify('无法保存联网设置：'+message(error));return true}
+      plug.online=on;
+      // Switching off also forgets this visit's consent and drops a request that is still running.
+      if(!on){plug.ack=false;plug.indexTurn++;plug.index=null;plug.indexState='idle'}
+      plugRender();
+      notify(on?'已允许联网。之后进入「浏览」会直接读取索引。':'已关闭联网。下次浏览前会再询问。');
+      return true;
+    }
+    case 'plugTheme':{
+      const t=plug.themes[i];
+      if(t){layout.theme=t.key==='default'?'':t.key;applyTheme();store();plugRender()}
+      return true;
+    }
+    case 'plugCommit':await plugCommit();return true;
+    case 'plugCommand':{
+      const c=plug.cmds[i];
+      if(c)await api('pluginCommand',{id:c.plugin,command:c.id}).catch(error=>notify('命令未完成：'+message(error)));
+      return true;
+    }
+    default:return false;
+  }
+}
+// The main window only carries panel messages. It never reads them or uses them as markup.
+window.addEventListener('message',event=>{
+  const frame=plug.frame;
+  if(!frame||!frame.el.isConnected||!event.source||event.source!==frame.el.contentWindow)return;
+  if(!(plugWeigh(event.data)<=PLUG_MESSAGE))return;
+  api('pluginPanelPost',{id:frame.plugin,panel:frame.id,data:event.data}).catch(()=>{});
+});
+function plugDeliver(packet){
+  const frame=plug.frame;
+  if(!frame||!packet||packet.id!==frame.plugin||packet.panel!==frame.id||!frame.el.isConnected)return;
+  // A sandboxed frame has an opaque origin, so the target is this one window rather than an origin.
+  try{frame.el.contentWindow?.postMessage(packet.data,'*')}catch{}
+}
+// Older preload scripts have neither subscription; the panel then loads its list when opened.
+if(window.desktop?.onPlugins){window.desktop.onPlugins(()=>pluginLoad());pluginLoad()}
+window.desktop?.onPluginPanel?.(plugDeliver);
+// ==== end of plugins ==============================================================
 async function init(){
   const saved=await api('load');
+  plugIn(window.agentTermPluginData);
   if(Array.isArray(saved.projects))projects=saved.projects.filter(p=>typeof p==='string'&&p.startsWith('/'));
-  if(Array.isArray(saved.sessions))sessions=saved.sessions.filter(s=>s&&typeof s.title==='string'&&agents.includes(s.agent)&&
+  if(Array.isArray(saved.sessions))sessions=saved.sessions.filter(s=>s&&typeof s.title==='string'&&(agents.includes(s.agent)||pluginAgent.test(s.agent))&&
     /^[a-f0-9-]{36}$/i.test(s.id)&&projects.includes(s.base)&&typeof s.project==='string'&&s.project.startsWith('/'));
   if(Array.isArray(saved.folded))folded=new Set(saved.folded);
   // Management fields are absent in data saved by earlier versions.
@@ -2517,7 +3142,11 @@ async function init(){
     for(const key of ['left','right'])if(Number.isFinite(saved.layout[key]))layout[key]=saved.layout[key];
     for(const key of ['sidebar','inspector'])if(typeof saved.layout[key]==='boolean')layout[key]=saved.layout[key];
   }
+  // Kept even while its plugin is off, so the choice returns with the plugin.
+  if(typeof saved.layout?.theme==='string')layout.theme=saved.layout.theme;
   ready=true;
+  plugFeed(window.agentTermPluginData);
+  applyTheme();
   display();
 }
 init().catch(e=>{

@@ -1,0 +1,109 @@
+# Checks the plugins a pull request submits and posts a report for the reviewer.
+#
+# Security. This workflow runs on pull_request_target so that it can comment on pull requests from forks.
+# That event runs with this repository's token, so the rules are:
+#   - Only the base branch is checked out. No file from the pull request is ever executed, sourced or imported.
+#   - The submitted entry files are copied out of the pull request as data, after their names and sizes are checked.
+#   - The job that reads untrusted data (entry files, release packages) has read-only permissions.
+#   - The job that can write a comment checks out nothing and only posts the report file.
+# Do not add a step that checks out the pull request head or runs anything from it.
+name: Review submission
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'plugins/**'
+permissions: {}
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out the base branch
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Copy the submitted entry files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/submitted"
+          : > "$RUNNER_TEMP/notes.md"
+          git fetch --quiet --no-tags --depth=1 origin "refs/pull/$PR/head"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$HEAD_SHA" ]; then
+            echo "The pull request changed while this run was starting. A newer run will check it."
+            exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
+            --jq '.[] | select(.filename | startswith("plugins/")) | [.status, .filename] | @tsv' > "$RUNNER_TEMP/files.tsv"
+          while IFS=$'\t' read -r status file; do
+            name="${file#plugins/}"
+            if ! printf '%s' "$name" | grep -Eq '^[A-Za-z0-9._-]{1,150}\.json$'; then
+              echo "- A file under plugins/ has an unexpected name and was not checked." >> "$RUNNER_TEMP/notes.md"
+            elif [ "$status" = removed ]; then
+              echo "- \`$name\` is removed. That plugin leaves the index." >> "$RUNNER_TEMP/notes.md"
+            elif [ "$(git cat-file -s "FETCH_HEAD:$file")" -gt 4096 ]; then
+              echo "- \`$name\` is larger than 4096 bytes and was not checked." >> "$RUNNER_TEMP/notes.md"
+            else
+              git show "FETCH_HEAD:$file" > "$RUNNER_TEMP/submitted/$name"
+            fi
+          done < "$RUNNER_TEMP/files.tsv"
+      # scripts/ and tools/ come from the base branch. The submitted files and the packages they name are only parsed.
+      - name: Check the submissions
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          node scripts/review.mjs "$RUNNER_TEMP/submitted" "$RUNNER_TEMP/report.md" || status=$?
+          if [ -s "$RUNNER_TEMP/notes.md" ]; then
+            if [ ! -f "$RUNNER_TEMP/report.md" ]; then printf '<!-- agentterm-plugin-review -->\n## Plugin submission check\n' > "$RUNNER_TEMP/report.md"; fi
+            { echo; echo "**Other changes under plugins/**"; echo; cat "$RUNNER_TEMP/notes.md"; } >> "$RUNNER_TEMP/report.md"
+          fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: report
+          path: ${{ runner.temp }}/report.md
+          if-no-files-found: error
+          retention-days: 7
+      - name: Fail when a submission does not pass
+        if: steps.check.outputs.status != '0'
+        run: exit 1
+  comment:
+    needs: inspect
+    if: always() && needs.inspect.result != 'cancelled' && needs.inspect.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: report
+      # The report is posted as text. One comment per pull request, updated on every run.
+      - name: Post or update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- agentterm-plugin-review -->"))) | .id' | tail -n 1)"
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@report.md --silent
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@report.md --silent
+          fi

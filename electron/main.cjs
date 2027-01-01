@@ -13,6 +13,9 @@ const {Watcher} = require('./status.cjs');
 const {Auto} = require('./checkpoints.cjs');
 const {reveal} = require('./reveal.cjs');
 const {GitService} = require('./git.cjs');
+const {Plugins} = require('./plugins/registry.cjs');
+const {wire} = require('./plugins/wire.cjs');
+const {registerScheme} = require('./plugins/host.cjs');
 
 const mac = process.platform==='darwin';
 // Website screenshots (npm run shots) use the same isolated profile, silent alerts and recorded reveals as the smoke test.
@@ -25,12 +28,12 @@ const home = smoke ? fs.mkdtempSync(path.join(os.tmpdir(),'agentterm-ci-')) :
 app.setName('AgentTerm');
 app.setPath('userData',home);
 
-let win, store, sessions, watcher, auto, closing=false, disk=Promise.resolve();
+let win, store, sessions, watcher, auto, plugins, wired, closing=false, disk=Promise.resolve();
 // Branches, history and sync. Quick operations share the disk queue; network ones only lock their repository.
 const gitService=new GitService({directory:dir=>store.directory(dir),
   enqueue:work=>{const job=disk.then(work);disk=job.catch(()=>{});return job;}});
 // Semantic highlighting from language servers installed on this machine, per project and only after opt-in.
-const languages=new Languages({enabled:dir=>store.serves(dir),environment:()=>environment(),
+const languages=new Languages({enabled:dir=>store.serves(dir),environment:()=>environment(),extra:()=>plugins ? plugins.servers() : [],
   changed:root=>{ if (win && !win.isDestroyed()) win.webContents.send('language',root); }});
 function valid(event) {
   return win && !win.isDestroyed() && event.sender===win.webContents &&
@@ -88,7 +91,7 @@ function watch() {
     return project ? queued('checkpoint',{project,session:id,reason}) : null;
   });
   watcher=new Watcher(store.secret,{alert,turn:(id,reason)=>auto.note(id,reason),focused:()=>!!win && !win.isDestroyed() && win.isVisible() && win.isFocused(),
-    emit:(id,status)=>{ if (win && !win.isDestroyed()) win.webContents.send('status',id,status); }});
+    emit:(id,status)=>{ wired?.changed(); if (win && !win.isDestroyed()) win.webContents.send('status',id,status); }});
 }
 
 function installIPC() {
@@ -111,11 +114,21 @@ function installIPC() {
         const before=store.load().sessions, result=store.store(args.state);
         for (const old of before) if (!args.state.sessions.some(s=>s?.id===old.id))
           queued('checkpointClear',{project:old.base,session:old.id}).catch(()=>{});
+        wired.changed();
         return result;
       }
       case 'start': case 'input': case 'resize': case 'terminate':
-        if (op==='start') { store.directory(args.project); watcher.watch(args.id); }
+        if (op==='start') {
+          store.directory(args.project);
+          // What a plugin assistant runs comes from its validated manifest, never from the window.
+          const custom=typeof args.agent==='string' && args.agent.includes(':');
+          const plugin=custom ? plugins.launcher(args.agent) : undefined;
+          if (custom && !plugin) throw Error('提供此助手的插件已停用或已卸载，无法启动。');
+          args={...args,plugin};
+          watcher.watch(args.id);
+        }
         return sessions.call(op,args,(token,packet)=>{
+          wired.output(args.id,packet);
           if (valid(event)) event.sender.send('packet',args.id,token,packet);
         });
       case 'list': case 'read': case 'save': case 'files': case 'status': case 'stage':
@@ -141,6 +154,7 @@ function installIPC() {
       // The window can only ask for a manual checkpoint; other reasons come from the main process.
       case 'checkpoint': return queued(op,{...args,reason:'manual'});
       default:
+        if (wired.has(op)) return wired.handle(op,args);
         if (gitService.has(op)) return gitService.call(op,args);
         throw Error('不支持的操作。');
     }
@@ -176,7 +190,17 @@ function menu() {
 async function launch() {
   store=new Store(home);
   sessions=new Sessions(store.secret);
+  // Installed plugins. A change stops language servers that are no longer offered and tells the window to ask again.
+  plugins=new Plugins({home,store});
+  plugins.on('change',()=>{
+    languages.prune().catch(()=>{});
+    if (win && !win.isDestroyed()) win.webContents.send('plugins');
+  });
   watch();
+  wired=wire({electron:require('electron'),home,store,plugins,sessions,watcher,queued,resolveFile,quiet:smoke,
+    // Tests never reach the network: requests go to a table the test provides, or fail.
+    ...(smoke ? {fetch:(...args)=>global.pluginFetch ? global.pluginFetch(...args) : Promise.reject(Error('offline in tests'))} : {}),
+    window:()=>win && !win.isDestroyed() ? win : null});
   session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
   session.defaultSession.setPermissionCheckHandler(()=>false);
   installIPC();
@@ -194,6 +218,7 @@ async function launch() {
   web.setWindowOpenHandler(()=>({action:'deny'}));
   web.on('will-navigate',event=>event.preventDefault());
   web.on('will-attach-webview',event=>event.preventDefault());
+  wired.guard(web);
   web.on('render-process-gone',()=>{sessions.detach();if (!closing) win.loadFile(index);});
   // Tell the page where the system's window buttons sit, so the toolbar leaves room for them.
   // Website screenshots are taken without that gap: a capture shows the page, not the buttons.
@@ -210,6 +235,8 @@ async function launch() {
   });
   await win.loadFile(index);
   win.show();
+  // Code plugins start once the window exists, so a failure can be shown.
+  wired.settle();
   if (shots) {
     await require('../Tests/site-shots.cjs').run(win,store,sessions,shots);
     app.quit();
@@ -219,11 +246,15 @@ async function launch() {
     await require('../Tests/status-smoke.cjs').run(win,store,sessions);
     await require('../Tests/manage-smoke.cjs').run(win,store,sessions);
     await require('../Tests/git-smoke.cjs').run(win,store);
+    await require('../Tests/plugins-smoke.cjs').run(win,store,sessions,plugins);
+    await require('../Tests/plugins-code-smoke.cjs').run(win,store,plugins,wired);
     console.log('PASS Electron smoke');
     app.quit();
   }
 }
 
+// The scheme plugin pages are served from must be declared before the application is ready.
+registerScheme();
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance',()=>{win?.show();win?.focus();});
@@ -242,6 +273,7 @@ else {
       closing=true;
       auto.close();
       gitService.close();
+      wired.shutdown();
       await Promise.race([languages.shutdown(),new Promise(done=>setTimeout(done,3000))]);
       await disk;
       sessions.detach();

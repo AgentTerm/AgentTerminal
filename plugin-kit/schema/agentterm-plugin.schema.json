@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://AgentTerm.github.io/agentterm-plugins/schema/agentterm-plugin.schema.json",
+  "title": "AgentTerm plugin manifest (agentterm-plugin.json), version 1",
+  "description": "Follows the AgentTerm plugin specification. Rules a schema cannot express are checked by tools/validate.mjs: ids are unique inside the plugin, a template's agent is built in or from the same plugin, at most 8 network hosts, and the files named by main and panels exist.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifestVersion", "id", "name", "version", "description", "engines"],
+  "properties": {
+    "manifestVersion": { "const": 1, "description": "Always 1." },
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$", "description": "<GitHub owner>/<repository>. The plugin can only be installed from a release of this repository. Compared without regard to case." },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "version": { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z][0-9A-Za-z.-]*)?$", "description": "MAJOR.MINOR.PATCH with an optional -prerelease suffix. No leading v. The release tag is v<version>." },
+    "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "author": { "type": "string" },
+    "license": { "type": "string" },
+    "homepage": { "type": "string", "pattern": "^https://.+", "description": "Must be an https:// URL." },
+    "engines": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agentterm"],
+      "properties": {
+        "agentterm": { "type": "string", "pattern": "^>=(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$", "description": "Oldest AgentTerm version that can load the plugin, like >=0.3.0. Only >= is supported." }
+      }
+    },
+    "contributes": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Declarative contributions. None of them runs plugin code.",
+      "properties": {
+        "agents": { "type": "array", "items": { "$ref": "#/$defs/agent" } },
+        "languageServers": { "type": "array", "items": { "$ref": "#/$defs/languageServer" } },
+        "themes": { "type": "array", "items": { "$ref": "#/$defs/theme" } },
+        "snippets": { "type": "array", "items": { "$ref": "#/$defs/snippet" } },
+        "templates": { "type": "array", "items": { "$ref": "#/$defs/template" } },
+        "commands": { "type": "array", "items": { "$ref": "#/$defs/command" }, "description": "Code plugins only. Each command calls a handler registered with agentterm.commands.register." }
+      }
+    },
+    "main": { "$ref": "#/$defs/path", "description": "Script that runs in the plugin's hidden sandboxed host window. A plugin without main is declarative only." },
+    "panels": { "type": "array", "items": { "$ref": "#/$defs/panel" } },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "anyOf": [
+          { "enum": ["sessions:read", "terminal:read", "terminal:write", "workspace:read", "workspace:write", "git:read", "notifications"] },
+          { "type": "string", "pattern": "^network:(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.(?![0-9]+$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", "description": "network:<host>. A complete host name, https only, no wildcard. At most 8." }
+        ]
+      }
+    }
+  },
+  "allOf": [
+    { "if": { "required": ["panels"], "properties": { "panels": { "minItems": 1 } } }, "then": { "required": ["main"] } },
+    { "if": { "required": ["permissions"], "properties": { "permissions": { "minItems": 1 } } }, "then": { "required": ["main"] } },
+    { "if": { "required": ["contributes"], "properties": { "contributes": { "required": ["commands"], "properties": { "commands": { "minItems": 1 } } } } }, "then": { "required": ["main"] } }
+  ],
+  "$defs": {
+    "itemId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$", "description": "Unique inside the plugin. The application refers to it as <plugin id>:<id>." },
+    "label": { "type": "string", "pattern": "\\S" },
+    "path": { "type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*\\\\)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$).+$", "description": "Relative path inside the package. No .., no leading /, no backslash." },
+    "color": { "type": "string", "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
+    "commands": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" }, "description": "Executable names looked up on PATH, in order. Paths are not accepted." },
+    "args": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 200 } },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "commands"],
+      "properties": {
+        "id": { "allOf": [ { "$ref": "#/$defs/itemId" }, { "not": { "enum": ["claude", "codex", "gemini", "grok", "shell"] } } ] },
+        "name": { "$ref": "#/$defs/label" },
+        "commands": { "$ref": "#/$defs/commands" },
+        "args": { "$ref": "#/$defs/args" },
+        "icon": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "^[MmLlHhVvCcSsQqTtAaZz0-9\\s,.+-]+$", "description": "The d attribute of one SVG path on a 24 grid." }
+      }
+    },
+    "languageServer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "languages", "commands"],
+      "properties": {
+        "id": { "$ref": "#/$defs/itemId" },
+        "languages": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "not": { "enum": ["c", "cpp", "objective-c", "swift", "go", "rust", "python"] } }, "description": "Monaco language ids. Languages covered by a built-in server cannot be replaced." },
+        "commands": { "$ref": "#/$defs/commands" },
+        "args": { "$ref": "#/$defs/args" },
+        "options": { "type": "object" }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "appearance"],
+      "properties": {
+        "id": { "$ref": "#/$defs/itemId" },
+        "name": { "$ref": "#/$defs/label" },
+        "appearance": { "const": "dark" },
+        "colors": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "bg": { "$ref": "#/$defs/color" }, "side": { "$ref": "#/$defs/color" }, "panel": { "$ref": "#/$defs/color" }, "tile": { "$ref": "#/$defs/color" }, "line": { "$ref": "#/$defs/color" }, "muted": { "$ref": "#/$defs/color" }, "ink": { "$ref": "#/$defs/color" }, "accent": { "$ref": "#/$defs/color" }, "red": { "$ref": "#/$defs/color" }, "green": { "$ref": "#/$defs/color" } }
+        },
+        "terminal": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "background": { "$ref": "#/$defs/color" }, "foreground": { "$ref": "#/$defs/color" }, "cursor": { "$ref": "#/$defs/color" }, "ansi": { "type": "array", "minItems": 16, "maxItems": 16, "items": { "$ref": "#/$defs/color" } } }
+        },
+        "editor": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "comment": { "$ref": "#/$defs/color" }, "keyword": { "$ref": "#/$defs/color" }, "string": { "$ref": "#/$defs/color" }, "number": { "$ref": "#/$defs/color" }, "type": { "$ref": "#/$defs/color" }, "function": { "$ref": "#/$defs/color" }, "variable": { "$ref": "#/$defs/color" } }
+        }
+      }
+    },
+    "snippet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "command"],
+      "properties": {
+        "id": { "$ref": "#/$defs/itemId" },
+        "title": { "$ref": "#/$defs/label" },
+        "command": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$", "description": "One line. Typed at the prompt of the current shell session; the user presses Return." }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "sessions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/itemId" },
+        "name": { "$ref": "#/$defs/label" },
+        "sessions": {
+          "type": "array", "minItems": 1, "maxItems": 4,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["agent", "title"],
+            "properties": { "agent": { "type": "string", "description": "claude, codex, gemini, grok, shell, or the id of an agent in this plugin." }, "title": { "$ref": "#/$defs/label" } }
+          }
+        },
+        "split": { "type": "boolean" }
+      }
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title"],
+      "properties": { "id": { "$ref": "#/$defs/itemId" }, "title": { "$ref": "#/$defs/label" } }
+    },
+    "panel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "entry"],
+      "properties": { "id": { "$ref": "#/$defs/itemId" }, "title": { "$ref": "#/$defs/label" }, "entry": { "$ref": "#/$defs/path" } }
+    }
+  }
+}

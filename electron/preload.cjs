@@ -9,7 +9,10 @@ const allowed = new Set(['openProject','load','store','list','read','save','file
   'gitBranchRename','gitBranchDelete','gitUpstream','gitCommit','gitReset','gitAbort','gitRevert','gitCherryPick',
   'gitFetch','gitPull','gitPush','gitCancel','gitProgress',
   // electron/lsp.cjs: semantic highlighting from local language servers
-  'languageStatus','languageEnable','languageTokens','languageClose']);
+  'languageStatus','languageEnable','languageTokens','languageClose',
+  // electron/plugins: installed plugins, the index and code plugins
+  'pluginList','pluginIndex','pluginPrepare','pluginCommit','pluginCancel','pluginEnable','pluginRemove',
+  'pluginUpdates','pluginCommand','pluginPanelPost','pluginOnline','pluginLocal']);
 
 
 // Never expose Electron events, generic IPC channels, paths or shell execution.
@@ -21,6 +24,8 @@ contextBridge.exposeInMainWorld('desktop',{
   onMenu: callback=>ipcRenderer.on('menu',(_event,action)=>callback(action)),
   onStatus: callback=>ipcRenderer.on('status',(_event,id,status)=>callback(id,status)),
   onLanguage: callback=>ipcRenderer.on('language',(_event,root)=>callback(root)),
+  onPlugins: callback=>ipcRenderer.on('plugins',()=>callback()),
+  onPluginPanel: callback=>ipcRenderer.on('pluginPanel',(_event,message)=>callback(message)),
   onPacket: callback=>ipcRenderer.on('packet',async (_event,id,token,packet)=>{
     try { await callback(token,packet); }
     finally { if (packet.data || packet.replay) ipcRenderer.send('ack',id,token); }
