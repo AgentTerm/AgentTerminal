@@ -243,7 +243,7 @@ git push origin v1.2.0
 { "id": "octo/agentterm-kotlin", "repository": "https://github.com/octo/agentterm-kotlin", "tier": "listed" }
 ```
 
-机器人会检查最新 Release，并在评论里列出贡献、命令和权限。之后由维护者审核，标准写在索引仓库的 README 里。不支持私有仓库。
+「Review submission」检查会读取最新 Release，并在结果页列出贡献、命令和权限。之后由维护者审核，标准写在索引仓库的 README 里。不支持私有仓库。
 
 ## 8. 更新
 

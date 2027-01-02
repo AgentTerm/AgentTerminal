@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { gzip, tar } from '../../tools/archive.mjs';
 import { build, summary } from '../build-index.mjs';
 import { download, fileName, inspect, readEntries, readEntry } from '../lib.mjs';
-import { MARKER, review } from '../review.mjs';
+import { review } from '../review.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const manifest = (id, change = {}) => ({
@@ -195,7 +195,7 @@ test('review: the report lists contributions, commands and permissions, and neut
   const entries = [item('octo/board'), item('octo/bad'), { name: 'x.json', id: 'x', entry: null, errors: ['id: must be "<GitHub owner>/<repository>"'] }];
   const { report, failed } = await review({ entries, fetch });
   assert.equal(failed, 2);
-  assert.ok(report.startsWith(MARKER));
+  assert.ok(report.startsWith('## Plugin submission check\n'));
   assert.match(report, /Passes the automatic checks/);
   assert.match(report, /Runs plugin code \| \*\*yes\*\*/);
   assert.match(report, /- `aider --yes`/);

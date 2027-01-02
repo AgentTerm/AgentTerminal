@@ -243,7 +243,7 @@ Open a pull request on the [index repository](https://github.com/AgentTerm/agent
 { "id": "octo/agentterm-kotlin", "repository": "https://github.com/octo/agentterm-kotlin", "tier": "listed" }
 ```
 
-A bot checks the latest release and comments with the contributions, commands and permissions. A maintainer reviews it; the criteria are in that repository's README. Private repositories are not supported.
+The "Review submission" check reads the latest release and lists the contributions, commands and permissions on its summary page. A maintainer reviews it; the criteria are in that repository's README. Private repositories are not supported.
 
 ## 8. Update
 

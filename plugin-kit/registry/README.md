@@ -25,7 +25,7 @@ The packages themselves stay in each plugin's own repository. This repository ne
    }
    ```
 
-3. A bot downloads your latest release, checks it, and comments with what the plugin contributes, the commands it would start and the permissions it asks for. Fix what it reports by publishing a new release, then push any change to the pull request (or ask a maintainer to re-run the check).
+3. The **Review submission** check downloads your latest release and checks it. Open its details from the pull request: the summary page lists what the plugin contributes, the commands it would start and the permissions it asks for. For a first contribution a maintainer has to start the check. Fix what it reports by publishing a new release, then push any change to the pull request (or ask a maintainer to re-run the check).
 4. A maintainer reviews and merges. The plugin appears in the index within the hour.
 
 You only submit once. Later releases are picked up by the hourly build.
@@ -33,6 +33,8 @@ You only submit once. Later releases are picked up by the hourly build.
 If you would rather not open a pull request, use the "Submit a plugin" issue form.
 
 ### What reviewers look at
+
+The pull request changes files under `plugins/` only. One that also touches workflows or scripts is not a submission, and its report cannot be trusted.
 
 The automatic check must pass:
 
@@ -112,7 +114,7 @@ AgentTerm 在你打开「浏览插件」时读取这份文件，不调用 GitHub
    }
    ```
 
-3. 机器人会下载你的最新 Release 并检查，然后在评论里列出插件贡献的内容、将会启动的命令和申请的权限。有问题就发布新的 Release，再向合并请求推送任意改动（或请维护者重新运行检查）。
+3. 「Review submission」检查会下载并检查你的最新 Release。从合并请求里点开它的详情，结果页列出插件贡献的内容、将会启动的命令和申请的权限。首次贡献需要维护者手动启动检查。有问题就发布新的 Release，再向合并请求推送任意改动（或请维护者重新运行检查）。
 4. 维护者审核并合并。一小时内插件出现在索引里。
 
 只需提交一次。之后的新版本由每小时的构建自动更新。
@@ -120,6 +122,8 @@ AgentTerm 在你打开「浏览插件」时读取这份文件，不调用 GitHub
 不想提交合并请求的话，可以用「提交收录」Issue 表单。
 
 ### 审核看什么
+
+合并请求只能改动 `plugins/` 下的文件。同时改了工作流或脚本的不算投稿，它的报告也不可信。
 
 自动检查必须通过：
 

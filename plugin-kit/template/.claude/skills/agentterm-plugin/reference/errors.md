@@ -36,9 +36,9 @@ Messages from `node tools/validate.mjs plugin` have the form `<field>: <reason>`
 | --- | --- |
 | The Release workflow fails at "Validate and pack" | One of the messages above. Fix it, raise the version, push a new tag |
 | The Check workflow fails right after creating the repository from the template | The `id` still names the template. Set it to this repository |
-| The index bot says `the repository has no published release` | The release is a draft or a pre-release (a version with a `-suffix`). Publish a plain version |
-| The index bot says `release … has no agentterm-plugin.tgz` | The release was made by hand. Push a tag and let the workflow create it |
-| The index bot says `SHA-256 does not match` | An asset was replaced by hand after the release. Publish a new version |
+| The index check says `the repository has no published release` | The release is a draft or a pre-release (a version with a `-suffix`). Publish a plain version |
+| The index check says `release … has no agentterm-plugin.tgz` | The release was made by hand. Push a tag and let the workflow create it |
+| The index check says `SHA-256 does not match` | An asset was replaced by hand after the release. Publish a new version |
 | AgentTerm refuses to install: the version does not meet `engines` | The user's AgentTerm is older than `engines.agentterm` |
 | A panel stays empty | Scripts must be separate files (`<script src="panel.js">`); inline scripts are blocked. The panel has no `agentterm` object: it must ask the host with `postMessage` |
 | A call is rejected with 「插件没有 … 权限」 | The permission is missing from `permissions`, or the user installed an older version without it |
