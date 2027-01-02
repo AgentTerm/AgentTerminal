@@ -78,23 +78,39 @@ export interface EditorDocument {
   serve(source: TokenSource | null): void;
   /** Ask the token source again, e.g. after the server finished indexing. */
   refresh(): void;
+  /** Hover and go to definition for this document, each only when the server offers it. Null detaches them. */
+  assist(assist: Assist | null): void;
+  /** Diagnostics from the language server, replacing the ones before. Positions count from zero in UTF-16 units, as in LSP. */
+  problems(items: Problem[]): void;
+  /** Markers on this document from every source, the built-in JSON and TypeScript checks included. */
+  counts(): { errors: number; warnings: number; infos: number; hints: number };
   dispose(): void;
 }
 /** Semantic tokens in the LSP wire format with the server's own legend, or null when there are none. */
 export type TokenSource = ()=>Promise<{ types: string[]; modifiers: string[]; data: number[] } | null>;
+type Span = { line: number; character: number; endLine: number; endCharacter: number };
+export type Problem = Span & { severity: number; message: string; source: string; code: string; tags: number[] };
+export type HoverPart = { kind: 'markdown' | 'plaintext' | 'code'; value: string; language?: string };
+export interface Assist {
+  hover?(line: number, character: number): Promise<{ parts: HoverPart[]; range: Span | null } | null>;
+  /** Finds the definition and goes there; opening another file is the caller's business. */
+  define?(line: number, character: number): void;
+}
 export interface AgentTermEditor {
   oncursor?: ()=>void;
   create(path: string, text: string): EditorDocument;
-  show(host: HTMLElement, doc: EditorDocument, line?: number): void;
+  show(host: HTMLElement, doc: EditorDocument, line?: number, column?: number): void;
+  /** Moves the cursor of the document on screen. */
+  reveal(line: number, column: number): void;
   compare(host: HTMLElement, doc: EditorDocument, original: string): void;
   preview(host: HTMLElement, kind: 'markdown' | 'svg', text: string): void;
   focus(): void;
   hasFocus(): boolean;
-  run(action: 'find' | 'replace' | 'undo' | 'redo' | 'selectAll' | 'gotoLine'): void;
+  run(action: 'find' | 'replace' | 'undo' | 'redo' | 'selectAll' | 'gotoLine' | 'nextProblem'): void;
   colorize(text: string, path: string): Promise<string[]>;
   /** Colours from a plugin theme, or null for the built-in look. Values that are not hex colours are ignored. */
   theme(theme: PluginTheme | null): void;
-  /** Languages that plugin language servers provide semantic tokens for. */
+  /** Languages that plugin language servers serve. */
   serveLanguages(languages: string[]): void;
 }
 export type PluginTheme = { colors?: Record<string,string>; terminal?: Record<string,unknown>; editor?: Record<string,string> };
@@ -269,14 +285,68 @@ const servedTokens: monaco.languages.DocumentSemanticTokensProvider = {
   releaseDocumentSemanticTokens() {}
 };
 monaco.languages.registerDocumentSemanticTokensProvider(served, servedTokens);
+
+// Hover text from the same servers. What a server sends comes out of whatever the project and its
+// dependencies contain, so it is shown as untrusted Markdown: no HTML, no command links. Remote
+// images are already stopped by the page's content security policy, and no link opens anything.
+const assists = new WeakMap<monaco.editor.ITextModel, Assist>();
+const untrusted = (value: string): monaco.IMarkdownString=>({ value, isTrusted: false, supportHtml: false, supportThemeIcons: false });
+function hoverText(part: HoverPart) {
+  if (part.kind === 'markdown') return untrusted(part.value);
+  if (part.kind === 'plaintext') return untrusted(part.value.replace(/[\\`*_{}[\]()#+\-.!~<>|&]/g, '\\$&').replace(/\r?\n/g, '  \n'));
+  // A fence longer than any run of backticks inside cannot be closed by the content.
+  const fence = '`'.repeat(Math.max(3, ...(part.value.match(/`+/g) ?? []).map(run=>run.length + 1)));
+  return untrusted(fence + (part.language ?? '') + '\n' + part.value + '\n' + fence);
+}
+const servedHover: monaco.languages.HoverProvider = {
+  async provideHover(model, position, token) {
+    const assist = assists.get(model);
+    if (!assist?.hover) return null;
+    const version = model.getVersionId();
+    const reply = await assist.hover(position.lineNumber - 1, position.column - 1).catch(()=>null);
+    if (!reply?.parts.length || token.isCancellationRequested || model.isDisposed() || model.getVersionId() !== version) return null;
+    const range = reply.range;
+    return { contents: reply.parts.map(hoverText), range: range ? model.validateRange(
+      new monaco.Range(range.line + 1, range.character + 1, range.endLine + 1, range.endCharacter + 1)) : undefined };
+  }
+};
+monaco.languages.registerHoverProvider(served, servedHover);
+monaco.editor.registerLinkOpener({ open: ()=>true });
+// Go to definition is an editor action rather than Monaco's own: that one wants a model for every
+// target, while here another file is opened by app.js through the project's normal file reading.
+const defineKeys: (()=>void)[] = [];
+function addDefine(target: monaco.editor.IStandaloneCodeEditor) {
+  const offered = target.createContextKey<boolean>('agenttermDefine', false);
+  const sync = ()=>{ const model = target.getModel(); offered.set(!!model && !!assists.get(model)?.define); };
+  const go = (at: monaco.IPosition | null)=>{
+    const model = target.getModel();
+    if (model && at) assists.get(model)?.define?.(at.lineNumber - 1, at.column - 1);
+  };
+  defineKeys.push(sync);
+  target.onDidChangeModel(sync);
+  target.addAction({ id: 'agentterm.define', label: '转到定义', keybindings: [monaco.KeyCode.F12], precondition: 'agenttermDefine',
+    contextMenuGroupId: 'navigation', contextMenuOrder: 1, run: ()=>go(target.getPosition()) });
+  // ⌘ click (Ctrl click elsewhere). Multiple cursors use Alt, so the gesture is free.
+  const mac = /Mac/i.test(navigator.platform);
+  target.onMouseUp(event=>{
+    if (event.target.type !== monaco.editor.MouseTargetType.CONTENT_TEXT || !event.event.leftButton) return;
+    if ((mac ? event.event.metaKey : event.event.ctrlKey) && !event.event.altKey && target.getSelection()?.isEmpty()) go(event.target.position);
+  });
+}
+// Diagnostics become markers under one owner, so replacing or clearing them leaves other checks alone.
+const markerOwner = 'agentterm-lsp';
+const severities = [monaco.MarkerSeverity.Error, monaco.MarkerSeverity.Error, monaco.MarkerSeverity.Warning,
+  monaco.MarkerSeverity.Info, monaco.MarkerSeverity.Hint];
+monaco.editor.onDidChangeMarkers(changed=>{ if (shown && changed.some(uri=>uri.toString() === shown!.model.uri.toString())) cursorMoved(); });
 // Plugins can add servers for more languages. Registration is never undone: without a token
-// source the provider answers null and the grammar colours stay.
+// source or an assist the providers answer null and the grammar colours stay.
 function serveLanguages(languages: string[]) {
   const known = new Set(monaco.languages.getLanguages().map(language=>language.id));
   const fresh = [...new Set(languages)].filter(id=>typeof id === 'string' && known.has(id) && !served.includes(id));
   if (!fresh.length) return;
   served.push(...fresh);
   monaco.languages.registerDocumentSemanticTokensProvider(fresh, servedTokens);
+  monaco.languages.registerHoverProvider(fresh, servedHover);
 }
 
 const themeBase: monaco.editor.IStandaloneThemeData = {
@@ -435,6 +505,24 @@ class Doc implements EditorDocument {
     servedChange.fire();
   }
   refresh() { if (sources.has(this.model)) servedChange.fire(); }
+  assist(assist: Assist | null) {
+    if (assist) assists.set(this.model, assist); else assists.delete(this.model);
+    for (const sync of defineKeys) sync();
+  }
+  problems(items: Problem[]) {
+    if (this.model.isDisposed()) return;
+    monaco.editor.setModelMarkers(this.model, markerOwner, items.map(item=>({
+      severity: severities[item.severity] ?? monaco.MarkerSeverity.Error, message: item.message,
+      source: item.source || undefined, code: item.code || undefined, tags: item.tags,
+      startLineNumber: item.line + 1, startColumn: item.character + 1, endLineNumber: item.endLine + 1, endColumn: item.endCharacter + 1 })));
+  }
+  counts() {
+    const found = { errors: 0, warnings: 0, infos: 0, hints: 0 };
+    for (const marker of monaco.editor.getModelMarkers({ resource: this.model.uri }))
+      found[marker.severity === monaco.MarkerSeverity.Error ? 'errors' : marker.severity === monaco.MarkerSeverity.Warning ? 'warnings'
+        : marker.severity === monaco.MarkerSeverity.Info ? 'infos' : 'hints']++;
+    return found;
+  }
   dispose() {
     if (shown === this) { leaveCompare(); editor?.setModel(null); shown = null; }
     this.model.dispose();
@@ -460,6 +548,7 @@ function place(host: HTMLElement) {
     double.hidden = true;
     editor = monaco.editor.create(single, { ...options, model: null });
     editor.onDidChangeCursorPosition(cursorMoved);
+    addDefine(editor);
   }
   // Moving the node keeps the editor instance, its models and undo stacks
   // while the surrounding panel is re-rendered by app.js.
@@ -476,12 +565,12 @@ function swap(doc: Doc) {
 const api: AgentTermEditor = {
   colorize,
   create: (path, text)=>new Doc(path, text),
-  show(host, doc, line) {
+  show(host, doc, line, column) {
     place(host);
     leaveCompare();
     swap(doc as Doc);
     if (line) {
-      const at = { lineNumber: Math.min(Math.max(1, line), (doc as Doc).model.getLineCount()), column: 1 };
+      const at = (doc as Doc).model.validatePosition({ lineNumber: line, column: column || 1 });
       editor!.setPosition(at);
       editor!.revealLineInCenter(at.lineNumber);
     }
@@ -496,6 +585,7 @@ const api: AgentTermEditor = {
         renderSideBySide: true, useInlineViewWhenSpaceIsLimited: true, renderSideBySideInlineBreakpoint: 620,
         renderOverviewRuler: false, hideUnchangedRegions: { enabled: true } });
       diff.getModifiedEditor().onDidChangeCursorPosition(cursorMoved);
+      addDefine(diff.getModifiedEditor());
     }
     const model = (doc as Doc).model;
     if (diff.getModel()?.modified !== model || original?.getValue() !== text) {
@@ -543,6 +633,14 @@ const api: AgentTermEditor = {
     }
     host.replaceChildren(view);
   },
+  reveal(line, column) {
+    const target = activeEditor(), model = target?.getModel();
+    if (!target || !model) return;
+    const at = model.validatePosition({ lineNumber: line, column });
+    target.setPosition(at);
+    target.revealPositionInCenterIfOutsideViewport(at);
+    target.focus();
+  },
   focus() { activeEditor()?.focus(); },
   hasFocus() { return !!container?.isConnected && container.contains(document.activeElement); },
   run(action) {
@@ -550,7 +648,8 @@ const api: AgentTermEditor = {
     if (!target) return;
     target.focus();
     target.trigger('menu', { find: 'actions.find', replace: 'editor.action.startFindReplaceAction',
-      undo: 'undo', redo: 'redo', selectAll: 'editor.action.selectAll', gotoLine: 'editor.action.gotoLine' }[action], null);
+      undo: 'undo', redo: 'redo', selectAll: 'editor.action.selectAll', gotoLine: 'editor.action.gotoLine',
+      nextProblem: 'editor.action.marker.next' }[action], null);
   },
   theme: applyTheme,
   serveLanguages

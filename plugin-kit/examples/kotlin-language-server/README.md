@@ -3,9 +3,9 @@
 An AgentTerm plugin that connects Kotlin files to [kotlin-language-server](https://github.com/fwcd/kotlin-language-server). It shows the `languageServers` contribution. No plugin code runs.
 
 - AgentTerm looks up `kotlin-language-server` on your `PATH` and talks LSP to it over standard input and output. The plugin does not install the server.
-- AgentTerm uses a language server for semantic highlighting only.
+- AgentTerm uses a language server for semantic highlighting, diagnostics, hover and go to definition, each when the server offers it.
 - Language servers read the project's build configuration, so they are off by default and turned on per project.
-- This example has not been run against a real server yet; whether highlighting appears depends on the server offering semantic tokens.
+- This example has not been run against a real server yet; which of these appear depends on what the server offers.
 
 kotlin-language-server is a third-party project. This example is not affiliated with or endorsed by it.
 

@@ -71,6 +71,17 @@
 
 字段含义与 `electron/lsp.cjs` 的 `SERVERS` 相同。`commands`、`args` 的规则同上。`languages` 是 Monaco 的语言标识。仍然按项目由用户开启。内置服务器已覆盖的语言，插件不能替换。
 
+应用从语言服务器取四样东西，各自按服务器在 `initialize` 应答里声明的能力启用，互不依赖：
+
+| 功能 | 协议 | 启用条件 |
+|---|---|---|
+| 语义高亮 | `textDocument/semanticTokens/full` | `semanticTokensProvider.full` 和图例 |
+| 诊断 | `textDocument/publishDiagnostics`（服务器推送） | 无需声明，服务器发了就显示 |
+| 悬停 | `textDocument/hover` | `hoverProvider` |
+| 跳转定义 | `textDocument/definition` | `definitionProvider` |
+
+所以只报告诊断、不提供语义高亮的服务器也能接入。不支持动态注册（`client/registerCapability` 只应答、不生效），能力必须写在 `initialize` 的应答里。位置编码只用 UTF-16；服务器坚持用别的编码时不启用。补全、格式化、重命名、查找引用没有接。跳转定义只打开项目目录内的文件。
+
 ### 3.3 `themes` 主题
 
 ```json
@@ -250,4 +261,11 @@
 - **宿主接口的细节。** 会话对象的字段是 `id`、`title`、`agent`、`status`、`project`（项目显示名，不是路径）；`terminal.tail` 和 `terminal.onOutput` 给出去掉转义序列的文本，只覆盖窗口里已连接的会话；`workspace.write` 可新建文件（不覆盖同时出现的文件），改已有文件时走与编辑器相同的保存路径；`storage` 的值按 JSON 保存；`network:<主机>` 不接受 IP 和单标签主机名。
 - **插件详情页。** 点击「已安装」或「浏览」里的任一条目进入详情页，依次是简介（含标识、版本、作者、下载量）、访问权限、贡献的内容、仓库的 README，并有「在 GitHub 打开」按钮。README 和下载量由主进程从 `api.github.com` 的公开接口读取（IPC 操作 `pluginDetails`，不带凭证，结果缓存 15 分钟），同样遵守联网询问：没同意联网时只显示一个读取按钮。README 是不可信文本，只渲染成固定的几种元素，链接只显示不可点击，图片和 HTML 丢弃。下载量是各版本插件包 `download_count` 之和。打开仓库用 `pluginOpen`，地址由主进程根据校验过的标识拼出。README 标题旁有「用 Google 翻译」（`pluginTranslate`）：主进程把它自己读到的 README 去掉标记后填进 `translate.google.com` 的地址（目标语言简体中文），用系统浏览器打开；过长的说明只填开头部分并提示。窗口只给出插件标识，不传文本或地址。
 - **更新未收录的插件。** 按地址安装的插件不在索引里，更新时直接查它自己仓库的最新 Release。
+- **语言服务器的四项功能。** 实现在 `electron/lsp.cjs`，窗口只通过 `languageTokens`、`languageHover`、`languageDefinition`、`languageClose` 四个 IPC 操作和 `diagnostics` 事件接触它，参数里的文件始终是「项目 + 相对路径」，先过 `resolveFile`。
+  - 文本同步仍然只随 `languageTokens` 发送（带上编辑器的文本版本号），不提供语义高亮的服务器此时应答 `plain`，文档照样打开。`languageHover`、`languageDefinition` 不启动服务器也不发送文本；服务器手里的文本版本和编辑器不一致时应答 `stale`。
+  - 诊断带着文件的相对路径和对应的文本版本号送到窗口。版本与编辑器当前文本一致才立即显示；对应旧文本的先搁置，服务器在收到新文本后 2.5 秒内没有再说话才采用（协议上这表示结论没变），否则以新的为准。服务器没给版本号时按最新文本处理。文件关闭、服务器退出或项目停用语言服务时清除。每个文件最多 500 条，`relatedInformation` 不传给窗口（它指向别的文件）。状态栏的问题数统计该文件的全部标记，包括内置 JSON 和 TypeScript 检查产生的。
+  - 悬停内容（MarkupContent、MarkedString 及其数组）在主进程化简成 `{kind, value, language}` 列表，窗口用 Monaco 的不可信 Markdown 显示：不解析 HTML，命令链接无效，任何链接都不会打开，远程图片被页面的内容安全策略拦下。总长度上限 10 万字符。
+  - 悬停和跳转定义各自只保留最新的一次请求：新请求发出时对上一个发 `$/cancelRequest`；悬停 5 秒、定义 10 秒无应答即放弃。
+  - 定义的目标（Location、Location 数组、LocationLink 数组）在主进程解析真实路径后与项目目录比较：在项目内且是不经链接可达的普通文件，才以相对路径交给窗口，窗口用平常的 `read` 打开；其余（标准库、依赖缓存、指向项目外的链接、非 `file:` 地址）只给出文件名，界面提示「定义在项目目录之外」而不打开。
+  - 只用脚本化的假服务器和本机的 clangd、gopls、SourceKit-LSP 测过。插件贡献的真实语言服务器（含只出诊断的 bash-language-server、yaml-language-server 一类）尚未实测。
 - **暂未实现。** 预发布版本无法安装（「最新 Release」不含预发布）；清单里不能写 `$schema`（编辑器关联用 `.vscode/settings.json`）；主题不覆盖少数表示含义的固定颜色（警告的琥珀色、差异的红绿底色等）和 Windows 标题栏按钮区。编辑器里主题只给七种颜色，其余语义着色（类、参数、属性等）跟随其中最接近的一种。

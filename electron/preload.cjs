@@ -8,8 +8,8 @@ const allowed = new Set(['openProject','load','store','list','read','save','file
   'gitSummary','gitBranches','gitLog','gitShow','gitShowDiff','gitPreflight','gitCheckout','gitBranchCreate',
   'gitBranchRename','gitBranchDelete','gitUpstream','gitCommit','gitReset','gitAbort','gitRevert','gitCherryPick',
   'gitFetch','gitPull','gitPush','gitCancel','gitProgress',
-  // electron/lsp.cjs: semantic highlighting from local language servers
-  'languageStatus','languageEnable','languageTokens','languageClose',
+  // electron/lsp.cjs: highlighting, diagnostics, hover and definitions from local language servers
+  'languageStatus','languageEnable','languageTokens','languageClose','languageHover','languageDefinition',
   // electron/plugins: installed plugins, the index and code plugins
   'pluginList','pluginIndex','pluginPrepare','pluginCommit','pluginCancel','pluginEnable','pluginRemove',
   'pluginUpdates','pluginCommand','pluginPanelPost','pluginOnline','pluginLocal','pluginDetails','pluginOpen','pluginTranslate']);
@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('desktop',{
   onMenu: callback=>ipcRenderer.on('menu',(_event,action)=>callback(action)),
   onStatus: callback=>ipcRenderer.on('status',(_event,id,status)=>callback(id,status)),
   onLanguage: callback=>ipcRenderer.on('language',(_event,root)=>callback(root)),
+  onDiagnostics: callback=>ipcRenderer.on('diagnostics',(_event,payload)=>callback(payload)),
   onPlugins: callback=>ipcRenderer.on('plugins',()=>callback()),
   onPluginPanel: callback=>ipcRenderer.on('pluginPanel',(_event,message)=>callback(message)),
   onPacket: callback=>ipcRenderer.on('packet',async (_event,id,token,packet)=>{

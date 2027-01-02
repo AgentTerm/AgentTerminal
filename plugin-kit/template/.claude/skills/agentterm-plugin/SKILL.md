@@ -16,7 +16,7 @@ Ask the user if it is not clear. Pick the smallest kind that does the job.
 | The user wants | Use | Runs plugin code |
 | --- | --- | --- |
 | Another assistant CLI in the list of assistants | `contributes.agents` | no |
-| Semantic highlighting for a language from a language server | `contributes.languageServers` | no |
+| Semantic highlighting, diagnostics, hover and go to definition for a language from a language server | `contributes.languageServers` | no |
 | Colours for the interface, terminal and editor | `contributes.themes` | no |
 | Ready-made commands in the search panel | `contributes.snippets` | no |
 | A preset of sessions opened together | `contributes.templates` | no |

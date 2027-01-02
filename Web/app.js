@@ -726,12 +726,12 @@ function loadFile(f,result){
   if(f.doc)f.doc.load(result.text);else f.base=f.text=result.text;
   f.dirty=false;
 }
-async function readFile(s,path,force=false,line=0,quiet=false){
+async function readFile(s,path,force=false,line=0,quiet=false,column=0){
   const v=workspace(s),files=opened(v);
   let f=files.find(f=>f.path===path);
   if(f&&!force){
     v.file=f;f.focus=true;
-    if(line)f.line=line;
+    if(line){f.line=line;f.column=column}
     changeTab('edit');return;
   }
   if(f?.dirty&&!quiet&&!confirm('放弃对 '+path+' 的未保存修改，并从磁盘重新读取？'))return;
@@ -741,7 +741,7 @@ async function readFile(s,path,force=false,line=0,quiet=false){
   if(f)loadFile(f,result);
   else files.push(f={path,text:result.text,base:result.text,version:result.version,dirty:false,checked:Date.now()});
   f.focus=true;
-  if(line)f.line=line;
+  if(line){f.line=line;f.column=column}
   if(workspace(active())!==v)return;
   v.file=f;status();changeTab('edit');
 }
@@ -777,24 +777,51 @@ function notice(f){
   else if(f.gone)bar.innerHTML=`${ic('alert')}<span class="grow">无法读取磁盘上的文件，标签页保留最后读到的内容。${esc(f.gone)}</span>`;
   bar.hidden=!f.stale&&!f.gone;
 }
-// ==== Language services: semantic highlighting from servers installed on this machine ====
+// ==== Language services: highlighting, diagnostics, hover and definitions from servers installed on this machine ====
 // (main process side: electron/lsp.cjs). The editor asks for tokens whenever it wants to
-// repaint; the text travels along only when it changed since the last answer. Nothing runs
-// until the user switches the service on for the project, because a language server reads
-// the project's build configuration and may run parts of it.
+// repaint; the text travels along only when it changed since the last answer, and that is
+// also how the server learns the text its diagnostics, hovers and definitions are about.
+// Nothing runs until the user switches the service on for the project, because a language
+// server reads the project's build configuration and may run parts of it.
 const langHome=s=>s.base||s.project;
+const langLive=['ok','plain','empty','retry'];
 function serve(s,v,f){
   if(!f.doc.serve||!api)return;
-  const language=f.doc.info().language,lang=f.lang={state:'',server:'',sent:0,tries:0};
+  const language=f.doc.info().language,lang=f.lang={state:'',server:'',sent:0,tries:0,features:{}};
+  const at=(op,line,character)=>request(s,op,{base:langHome(s),path:f.path,language,line,character,version:f.doc.version()});
+  const hover=async(line,character)=>{
+    let reply=await at('languageHover',line,character);
+    // The server has not been given this text yet: the token request that does it is on its way.
+    if(reply.state==='stale'){await new Promise(done=>setTimeout(done,400));reply=await at('languageHover',line,character)}
+    return reply.state==='ok'?reply:null;
+  };
+  const define=async(line,character)=>{
+    const reply=await at('languageDefinition',line,character).catch(error=>({state:'failed',message:message(error)}));
+    if(f.lang!==lang||reply.state==='cancelled')return;
+    if(reply.state==='stale')return notify('文件刚修改过，请稍后再试');
+    if(reply.state!=='ok')return notify(reply.state==='failed'&&reply.message||'没有找到定义');
+    // The first target the project contains; the main process names no path outside it.
+    const target=reply.targets.find(item=>item.path)||reply.targets[0];
+    if(!target)return notify('没有找到定义');
+    if(!target.path)return notify('定义在项目目录之外（'+target.name+'），未打开');
+    if(target.path===f.path)return window.agentTermEditor.reveal(target.line+1,target.character+1);
+    return readFile(s,target.path,false,target.line+1,false,target.character+1).catch(error=>notify(message(error)));
+  };
   f.doc.serve(async()=>{
-    const version=f.doc.version(),ask=text=>request(s,'languageTokens',{base:langHome(s),path:f.path,language,text});
+    const version=f.doc.version(),ask=text=>request(s,'languageTokens',{base:langHome(s),path:f.path,language,text,version});
     let reply=await ask(lang.sent===version?undefined:f.doc.text()).catch(error=>({state:'failed',message:message(error)}));
     if(reply.state==='resync')reply=await ask(f.doc.text()).catch(error=>({state:'failed',message:message(error)}));
     if(f.lang!==lang)return null;
-    lang.sent=['ok','empty','retry'].includes(reply.state)?version:0;
-    const was=lang.state+lang.server;
-    Object.assign(lang,{state:reply.state,server:reply.server||'',note:reply.message||'',installed:reply.installed});
-    if(was!==lang.state+lang.server&&shownFile(v,f)&&$('langChip'))$('langChip').innerHTML=langChip(f);
+    lang.sent=langLive.includes(reply.state)?version:0;
+    const was=lang.state+lang.server+JSON.stringify(lang.features);
+    Object.assign(lang,{state:reply.state,server:reply.server||'',note:reply.message||'',installed:reply.installed,features:reply.features||{}});
+    if(was!==lang.state+lang.server+JSON.stringify(lang.features)){
+      f.doc.assist(langLive.includes(lang.state)?{hover:lang.features.hover?hover:undefined,define:lang.features.definition?define:undefined}:null);
+      if(shownFile(v,f)&&$('langChip'))$('langChip').innerHTML=langChip(f);
+    }
+    // No server behind this file any more (switched off, stopped, too large): what it reported goes too.
+    if(!langLive.includes(lang.state)){lang.late=null;f.doc.problems([])}
+    else if(lang.late)settle(f,lang);
     // Still indexing, or the text moved on while the server was answering: ask again shortly, a few times.
     if(reply.state==='retry'||reply.state==='empty'){if(lang.tries++<6)setTimeout(()=>f.lang===lang&&f.doc?.refresh(),1200)}
     else lang.tries=0;
@@ -803,21 +830,44 @@ function serve(s,v,f){
 }
 function unserve(project,f){
   if(!f.lang)return;
-  const used=f.lang.sent||['ok','empty','retry'].includes(f.lang.state);
+  const used=f.lang.sent||langLive.includes(f.lang.state);
+  clearTimeout(f.lang.timer);
   f.lang=null;
+  f.doc?.assist?.(null);f.doc?.problems?.([]);
   if(used)api('languageClose',{project,path:f.path}).catch(()=>{});
 }
+// Diagnostics a server pushed for an open file. They are shown when they were computed for the text
+// the editor has now. Ones for an older text wait: a server that has nothing new to say about the
+// newer text stays silent, and then they still stand; otherwise its next message replaces them.
+window.agentTermDiagnostics=payload=>{
+  const f=opened(views.get(payload?.root)).find(f=>f.path===payload.path),lang=f?.lang;
+  if(!lang||!f.doc?.problems||!Array.isArray(payload.items))return;
+  clearTimeout(lang.timer);
+  if(payload.version===null||(!payload.late&&payload.version===f.doc.version())){lang.late=null;return f.doc.problems(payload.items)}
+  lang.late=payload.items;
+  settle(f,lang);
+};
+function settle(f,lang){
+  clearTimeout(lang.timer);
+  lang.timer=setTimeout(()=>{
+    if(f.lang!==lang||!lang.late||lang.sent!==f.doc.version())return;
+    f.doc.problems(lang.late);lang.late=null;
+  },2500);
+}
+const langOffers=lang=>[lang.features?.tokens&&'语义高亮','诊断',lang.features?.hover&&'悬停',lang.features?.definition&&'跳转定义'].filter(Boolean).join('、');
 const langNames={clangd:'clangd','sourcekit-lsp':'SourceKit-LSP',gopls:'gopls','rust-analyzer':'rust-analyzer',python:'basedpyright / Pyright'};
 const langBtn=(act,text,cls,title)=>`<button class="linebtn ${cls}" data-act="${act}" title="${title}">${text}</button>`;
 function langChip(f){
   const lang=f.lang,name=esc(langNames[lang?.server]||lang?.server||'');
   switch(lang?.state){
-    case 'ok':case 'empty':case 'retry':return langBtn('languageAsk','语义 · '+name,'langOn',`语义高亮来自本机的 ${name}。点击管理语言服务。`);
-    case 'off':return lang.installed?langBtn('languageAsk','启用语义高亮','',`本机已安装 ${name}，启用后可提供语义高亮。`):
-      `<span class="dim tiny" title="安装 ${name} 后可为此语言提供语义高亮。">未安装 ${name}</span>`;
+    case 'ok':case 'empty':case 'retry':return langBtn('languageAsk','语义 · '+name,'langOn',`${langOffers(lang)}来自本机的 ${name}。点击管理语言服务。`);
+    // Connected, but the server does not colour: diagnostics and whatever else it offers still work.
+    case 'plain':return langBtn('languageAsk','语言服务 · '+name,'langOn',`${langOffers(lang)}来自本机的 ${name}，它不提供语义高亮。点击管理语言服务。`);
+    case 'off':return lang.installed?langBtn('languageAsk','启用语言服务','',`本机已安装 ${name}，启用后可提供语义高亮、诊断、悬停和跳转定义（取决于服务器）。`):
+      `<span class="dim tiny" title="安装 ${name} 后可为此语言提供语言服务。">未安装 ${name}</span>`;
     case 'missing':return `<span class="dim tiny" title="语言服务已启用，但在本机没有找到 ${name}。">未安装 ${name}</span>`;
-    case 'unsupported':return `<span class="dim tiny" title="${name} 没有提供语义高亮。">${name} 不提供语义高亮</span>`;
-    case 'large':return '<span class="dim tiny">文件过大，未做语义高亮</span>';
+    case 'unsupported':return `<span class="dim tiny" title="${name} 使用了本应用不支持的位置编码，未启用。">${name} 不兼容</span>`;
+    case 'large':return '<span class="dim tiny">文件过大，未启用语言服务</span>';
     case 'failed':return langBtn('languageRetry',name+' 已停止','gitWarn',`${esc(lang.note||'语言服务器已停止。')} 点击重试。`);
     default:return '';
   }
@@ -826,7 +876,7 @@ async function languageAsk(s){
   const info=await request({project:langHome(s)},'languageStatus');
   const rows=info.servers.map(item=>`<div class="row item"><span class="grow">${esc(langNames[item.id]||item.id)} <small class="dim">${esc(item.languages.join('、'))}</small></span>
     <span class="${item.installed?'':'dim'}">${item.running?'运行中':item.installed?'已安装':'未安装'}</span></div>`).join('');
-  show('语言服务',`<p class="dim">语言服务使用本机已安装的语言服务器，为 TypeScript 和 JavaScript 以外的语言提供语义高亮。应用不下载也不内置这些程序。</p>
+  show('语言服务',`<p class="dim">语言服务使用本机已安装的语言服务器，为 TypeScript 和 JavaScript 以外的语言提供语义高亮、诊断、悬停说明和跳转定义（⌘ 点击或 F12），具体取决于服务器。应用不下载也不内置这些程序。</p>
     ${rows}
     <p class="dim tiny">语言服务器会读取项目的构建配置，并可能执行其中的内容（例如 Swift 包清单、Go 工具链、Rust 构建脚本），权限与你在终端里运行它们相同。请只为可信的项目启用。启用只对这一个项目生效，服务器在最后一个相关文件关闭约两分钟后停止。</p>
     <div class="row footer">${btn('dismiss','关闭')}${info.enabled?btn('languageOff','为此项目停用','','danger'):btn('languageOn','为此项目启用','','primary')}</div>`);
@@ -882,19 +932,25 @@ function editor(s){
     <div class="notice row" id="stale" hidden></div>
     <div class="grow editor" id="editorHost">${monaco?'':`<div id="gutter"></div>
     <textarea class="scroll" id="text" wrap="off" aria-label="文件内容" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>`}</div>
-    <div class="row bar dim tiny"><span id="editStatus" class="clip"></span><span class="end">⌘ S 保存 · ⌘ P 打开</span></div>`;
+    <div class="row bar dim tiny"><span id="editStatus" class="clip"></span><span id="problems"></span><span class="end">⌘ S 保存 · ⌘ P 打开</span></div>`;
   fileTabs(v);notice(f);
   if(monaco){
     const host=$('editorHost');
     if(preview)monaco.preview(host,kind,textOf(f));
     else if(compare)monaco.compare(host,f.doc,f.stale.text);
-    else monaco.show(host,f.doc,f.line);
-    f.line=0;
+    else monaco.show(host,f.doc,f.line,f.column);
+    f.line=f.column=0;
     f.update=()=>{
       const info=f.doc.info();
       $('editStatus').textContent=f.saving?'正在保存…':(f.dirty?'未保存 · ':'')+
         `行 ${info.line}，列 ${info.column} · 共 ${info.lines} 行 · UTF-8 · ${info.eol} · ${info.language}`;
       document.querySelector('[data-act="save"]').disabled=f.saving||!f.dirty;
+      const found=f.doc.counts?.()||{},count=[[found.errors,'个错误'],[found.warnings,'个警告'],[found.infos,'条信息'],[found.hints,'条提示']]
+        .filter(item=>item[0]).map(item=>item[0]+' '+item[1]).join(' · ');
+      if($('problems').dataset.count!==count){
+        $('problems').dataset.count=count;
+        $('problems').innerHTML=count?`<button class="linebtn ${found.errors?'gitWarn':''}" data-act="nextProblem" title="跳到下一个问题（F8）">${count}</button>`:'';
+      }
     };
     monaco.oncursor=()=>{if(shownFile(v,f))f.update()};
     f.update();
@@ -1633,7 +1689,7 @@ function results(){
     [s.title,s.agent,s.project,s.base,label(s.base)].some(text=>text.toLowerCase().includes(q)));
   const ops=split?[['newPair','新建并排 Shell','terminal']]:
     [['new','新建会话','plus'],['open','打开项目','folderPlus'],['inbox','等待处理的会话','inbox'],['file','浏览文件','folder'],
-     ['review','审阅更改','diff'],...gitCommands(),['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['languageAsk','语言服务（语义高亮）','edit'],['legend','状态说明','info'],['help','使用指南','keyboard']];
+     ['review','审阅更改','diff'],...gitCommands(),['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['languageAsk','语言服务','edit'],['legend','状态说明','info'],['help','使用指南','keyboard']];
   // From plugins: [action, title, icon, detail]. Titles and details are manifest text and are escaped.
   const extras=split?[]:[
     ...plugged.snippets.map((item,n)=>['snippet:'+n,item.title,'terminal','命令片段 · '+item.command]),
@@ -1793,6 +1849,7 @@ async function dispatch(action,button){
     case 'checkpoint':if(s)return checkpoint(s);return notify('请先选择会话');
     case 'languageAsk':if(s)return languageAsk(s);return notify('请先选择会话');
     case 'languageOn':case 'languageOff':if(s)return languageSet(s,key==='languageOn');return;
+    case 'nextProblem':return window.agentTermEditor?.run('nextProblem');
     case 'languageRetry':{const f=v?.file;if(f?.lang){Object.assign(f.lang,{sent:0,tries:0});f.doc.refresh()}return}
     case 'timeline':if(s)return timeline(s);return notify('请先选择会话');
     case 'restoreAsk':if(s&&Number.isInteger(i))return restoreAsk(s,i);return;

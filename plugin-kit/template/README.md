@@ -41,7 +41,7 @@ To try it before a release, open the Plugins panel in AgentTerm, go to "按地�
 | Kind | Key | What it does |
 | --- | --- | --- |
 | Assistant | `contributes.agents` | Adds a CLI the user has installed to the list of assistants |
-| Language server | `contributes.languageServers` | Semantic highlighting from a language server the user has installed |
+| Language server | `contributes.languageServers` | Semantic highlighting, diagnostics, hover and go to definition from a language server the user has installed |
 | Theme | `contributes.themes` | Colours for the interface, terminal and editor (dark only) |
 | Snippet | `contributes.snippets` | A command in the search panel, typed at the prompt and not run for you |
 | Session template | `contributes.templates` | Opens up to four sessions together |
@@ -110,7 +110,7 @@ MIT, see [LICENSE](LICENSE). Replace the copyright line with your own, or choose
 | 种类 | 键 | 作用 |
 | --- | --- | --- |
 | 助手 | `contributes.agents` | 把用户已安装的某个 CLI 加进助手列表 |
-| 语言服务器 | `contributes.languageServers` | 用用户已安装的语言服务器提供语义高亮 |
+| 语言服务器 | `contributes.languageServers` | 用用户已安装的语言服务器提供语义高亮、诊断、悬停和跳转定义 |
 | 主题 | `contributes.themes` | 界面、终端和编辑器的配色（目前只支持深色） |
 | 命令片段 | `contributes.snippets` | 搜索面板里的一条命令，输入到提示符处，不替你执行 |
 | 会话模板 | `contributes.templates` | 一次打开最多四个会话 |

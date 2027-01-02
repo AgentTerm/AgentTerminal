@@ -76,7 +76,7 @@
 }
 ```
 
-`languages` 是 Monaco 的语言标识。`commands`、`args` 的规则与助手相同。`options` 在服务器启动时传给它。AgentTerm 用语言服务器做语义高亮，由用户按项目开启。内置服务器已覆盖的语言（C、C++、Objective-C、Swift、Go、Rust、Python）不能被插件替换。
+`languages` 是 Monaco 的语言标识。`commands`、`args` 的规则与助手相同。`options` 在服务器启动时传给它。AgentTerm 从语言服务器取四样东西，各自要求服务器在 `initialize` 的应答里声明：语义高亮（`semanticTokensProvider.full`）、诊断（`textDocument/publishDiagnostics`，无需声明）、悬停（`hoverProvider`）和跳转定义（`definitionProvider`）。所以只发布诊断的服务器也可以接入。之后用 `client/registerCapability` 注册的能力不会生效，位置必须用 UTF-16，跳转定义只打开项目目录内的文件。补全、格式化、重命名和查找引用不使用。语言服务器由用户按项目开启。内置服务器已覆盖的语言（C、C++、Objective-C、Swift、Go、Rust、Python）不能被插件替换。
 
 ### 主题
 

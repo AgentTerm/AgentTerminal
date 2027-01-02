@@ -32,8 +32,9 @@ let win, store, sessions, watcher, auto, plugins, wired, closing=false, disk=Pro
 // Branches, history and sync. Quick operations share the disk queue; network ones only lock their repository.
 const gitService=new GitService({directory:dir=>store.directory(dir),
   enqueue:work=>{const job=disk.then(work);disk=job.catch(()=>{});return job;}});
-// Semantic highlighting from language servers installed on this machine, per project and only after opt-in.
+// Highlighting, diagnostics, hover and definitions from language servers installed on this machine, per project and only after opt-in.
 const languages=new Languages({enabled:dir=>store.serves(dir),environment:()=>environment(),extra:()=>plugins ? plugins.servers() : [],
+  published:payload=>{ if (win && !win.isDestroyed()) win.webContents.send('diagnostics',payload); },
   changed:root=>{ if (win && !win.isDestroyed()) win.webContents.send('language',root); }});
 function valid(event) {
   return win && !win.isDestroyed() && event.sender===win.webContents &&
@@ -144,12 +145,23 @@ function installIPC() {
         return languages.status(base);
       }
       // The file must be a regular file inside the authorised directory; the server only ever sees that path.
-      case 'languageTokens': case 'languageClose': {
+      case 'languageTokens': case 'languageClose': case 'languageHover': case 'languageDefinition': {
         const root=store.directory(args.project), base=store.directory(args.base || args.project);
         const {file,stat}=await resolveFile(root,args.path,op==='languageClose');
         if (op==='languageClose') return languages.close({root,file});
         if (!stat?.isFile() || typeof args.language!=='string') throw Error('无效的文件。');
-        return languages.tokens({root,base,file,language:args.language,text:args.text});
+        const ask={root,base,file,language:args.language,mark:args.version};
+        if (op==='languageTokens') return languages.tokens({...ask,text:args.text,name:args.path});
+        if (op==='languageHover') return languages.hover({...ask,line:args.line,character:args.character});
+        // A definition is only handed over as a path the window could open anyway: a regular file
+        // under the project directory, reached without links. Anything else keeps just its name.
+        const reply=await languages.definition({...ask,line:args.line,character:args.character});
+        if (reply.targets) reply.targets=await Promise.all(reply.targets.map(async target=>{
+          if (!target.path) return target;
+          const inside=await resolveFile(root,target.path).then(found=>found.stat.isFile(),()=>false);
+          return inside ? target : {outside:true,name:path.basename(target.path)};
+        }));
+        return reply;
       }
       // The window can only ask for a manual checkpoint; other reasons come from the main process.
       case 'checkpoint': return queued(op,{...args,reason:'manual'});

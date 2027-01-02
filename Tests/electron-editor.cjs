@@ -85,6 +85,11 @@ function fixture(root) {
   write('win.txt','alpha\r\nbeta 中文\r\ngamma\r\n');
   write('sem.c','struct Point { int x; };\nstatic int add(int first, int second) { int total = first + second; return total; }\n'+
     'int main(void) { struct Point origin = {1}; return add(origin.x, 2); }\n');
+  // Chinese text and an emoji before the names that are looked up: columns must agree in UTF-16.
+  write('diag.h','int shared(int value);\n');
+  write('diag.c','#include <stddef.h>\n#include "diag.h"\n/// 说明 <img src=x onerror="window.__pwned=6"> [跑](command:evil)\n'+
+    'static int helper(int value) { return value; }\n'+
+    'int use(void) { const char *s = "中文😀"; size_t n = 0; int r = helper(1) + shared(2); return r + missing_name + (int)n + !s; }\n');
   write('App.kt','package demo\n\nimport kotlin.math.max\n\n// comment\nclass App(val name: String) {\n    fun greet(times: Int): String {\n        val text = "hi $name"\n        return text.repeat(max(times, 1))\n    }\n}\n');
   write('layout.xml','<?xml version="1.0" encoding="utf-8"?>\n<!-- comment -->\n<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"\n    android:orientation="vertical">\n    <TextView android:text="@string/hello" />\n</LinearLayout>\n');
   write('long.txt',Array.from({length:400},(_,n)=>'line '+(n+1)).join('\n')+'\n');
@@ -474,7 +479,7 @@ async function run(win,store,sessions) {
     else {
       const servers=()=>{ try { return execFileSync('/usr/bin/pgrep',['-P',String(process.pid),'-f','clangd'],{encoding:'utf8'}).trim().split('\n').filter(Boolean); } catch { return []; } };
       await openFromTree('sem.c');
-      await waitFor(async()=>(await call('text','#langChip'))==='启用语义高亮','the offer to switch language services on');
+      await waitFor(async()=>(await call('text','#langChip'))==='启用语言服务','the offer to switch language services on');
       await delay(500);
       assert.deepEqual(servers(),[],'no server before the project opts in');
       assert.equal(await paint('first'),await paint('total'),'grammar alone cannot tell a parameter from a local');
@@ -490,6 +495,49 @@ async function run(win,store,sessions) {
       assert.match(served.first,/italic/,'parameters are italic: '+served.first);
       assert.notEqual(served.add,served.total,'function vs variable');
       assert.equal(servers().length,1,'one clangd for the project');
+      // Diagnostics, hover and go to definition from the same server.
+      const row=disk('diag.c').split('\n')[4], column=word=>row.indexOf(word)+1;
+      const place=async word=>{ await js('window.agentTermEditor.reveal(5,'+(column(word)+1)+')'); await delay(150); };
+      await openFromTree('diag.c');
+      await waitFor(async()=>/^1 个错误/.test(await call('text','#problems')||''),'the undeclared name is counted in the status bar',40000);
+      assert.ok(await call('has','#editorHost .squiggly-error'),'and underlined in the text');
+      assert.match(await call('status'),/ · c$/,'the status line itself is unchanged');
+      await click('#problems [data-act="nextProblem"]');
+      await waitFor(async()=>(await call('status')).includes('行 5，列 '+column('missing_name')+' '),'the problem is reached at its UTF-16 column');
+      await waitFor(async()=>/missing_name/.test(await call('text','#editorHost .marker-widget')||await call('text','.monaco-editor .zone-widget')||''),'the message is shown');
+      key('Escape');
+      // A real pointer resting on the call, which sits after the emoji on its line.
+      const spot=await js(`(()=>{ const line=[...document.querySelectorAll('${'#editorHost'} .view-line')].find(node=>node.textContent.includes('use(void)'));
+        const span=line&&[...line.querySelectorAll('span span')].find(node=>node.textContent.trim()==='helper');
+        const box=span&&span.getBoundingClientRect(); return box ? {x:Math.round(box.left+box.width/2),y:Math.round(box.top+box.height/2)} : null; })()`);
+      assert.ok(spot,'the call is its own token');
+      const hover='.monaco-hover:not(.hidden) .hover-contents';
+      await waitFor(async()=>{
+        web.sendInputEvent({type:'mouseMove',x:spot.x-1,y:spot.y});
+        web.sendInputEvent({type:'mouseMove',x:spot.x,y:spot.y});
+        await delay(700);
+        return /helper/.test(await call('text',hover)||'');
+      },'hover text from clangd',20000);
+      assert.equal(await js(`document.querySelectorAll('.monaco-hover img, .monaco-hover script, .monaco-hover [onerror], .monaco-hover a[href^="command:"], .monaco-hover a[data-href^="command:"]').length`),0,
+        'hover content is text: '+await js(`document.querySelector('.monaco-hover .hover-contents').innerHTML`));
+      await shot('8a-language-hover');
+      web.sendInputEvent({type:'mouseMove',x:5,y:5});
+      await place('helper(1)');
+      key('F12');
+      await waitFor(async()=>(await call('status')).includes('行 4，列 12 '),'definition in the same file moves the cursor');
+      await place('shared(2)');
+      key('F12');
+      await waitFor(async()=>(await tab('diag.h'))?.current,'definition in another file of the project opens it');
+      await waitFor(async()=>(await call('status')).includes('行 1，列 5 '),'at the line and column of the name');
+      await openFromTree('diag.c');
+      await place('size_t');
+      const before=(await call('tabs')).length;
+      key('F12');
+      await waitFor(async()=>/定义在项目目录之外（.+），未打开/.test(await call('text','#toast')||''),'a definition in the toolchain is named, not opened',20000);
+      assert.equal((await call('tabs')).length,before,'no tab for a file outside the project');
+      assert.equal(await js('window.__pwned'),undefined,'nothing from a hover executed');
+      await openFromTree('sem.c');
+      console.log('PASS clangd diagnostics, hover and go to definition; a target outside the project is not opened');
       // An edit is followed: the new parameter gets the parameter colour without reopening the file.
       await focusEditor();
       starts();
@@ -501,7 +549,10 @@ async function run(win,store,sessions) {
       await click('#langChip [data-act="languageAsk"]');
       await waitFor(()=>call('has','dialog[open] [data-act="languageOff"]'),'switch off offered');
       await click('dialog[open] [data-act="languageOff"]');
-      await waitFor(async()=>!servers().length&&(await call('text','#langChip'))==='启用语义高亮','server stopped with the switch',15000);
+      await waitFor(async()=>!servers().length&&(await call('text','#langChip'))==='启用语言服务','server stopped with the switch',15000);
+      await openFromTree('diag.c');
+      await waitFor(async()=>(await call('text','#problems'))===''&&!(await call('has','#editorHost .squiggly-error')),'diagnostics go away with the server');
+      await openFromTree('sem.c');
       for (let i=0;i<4&&(await tab('sem.c'))?.dirty;i++) { key('z',['meta']); await delay(200); }
       console.log('PASS clangd semantic tokens after opt-in, followed an edit, and stopped with the switch');
     }

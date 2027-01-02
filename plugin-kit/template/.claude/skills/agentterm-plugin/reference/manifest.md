@@ -52,7 +52,7 @@ The id cannot be `claude`, `codex`, `gemini`, `grok` or `shell`. A plugin assist
 | `args` | no | Same rule as for agents |
 | `options` | no | Object passed to the server as initialization options |
 
-The server speaks LSP over standard input and output. AgentTerm uses it for semantic highlighting only. The user turns language servers on per project.
+The server speaks LSP over standard input and output. AgentTerm uses it for semantic highlighting, diagnostics, hover and go to definition, each when the server declares it in its `initialize` reply (diagnostics need no declaration); capabilities registered dynamically are not picked up. The user turns language servers on per project.
 
 ## `contributes.themes`
 

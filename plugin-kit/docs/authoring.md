@@ -76,7 +76,7 @@ A plugin assistant reports three states: online, notification (terminal bell) an
 }
 ```
 
-`languages` are Monaco language ids. `commands` and `args` follow the same rules as for assistants. `options` is passed to the server when it starts. AgentTerm uses language servers for semantic highlighting, and the user turns them on per project. Languages that a built-in server covers (C, C++, Objective-C, Swift, Go, Rust, Python) cannot be replaced.
+`languages` are Monaco language ids. `commands` and `args` follow the same rules as for assistants. `options` is passed to the server when it starts. AgentTerm takes four things from a language server, each only when the server declares it in its `initialize` reply: semantic highlighting (`semanticTokensProvider.full`), diagnostics (`textDocument/publishDiagnostics`, nothing to declare), hover (`hoverProvider`) and go to definition (`definitionProvider`). A server that only publishes diagnostics is therefore enough. Capabilities registered later with `client/registerCapability` are not picked up, positions must be UTF-16, and go to definition only opens files inside the project directory. Completion, formatting, rename and references are not used. The user turns language servers on per project. Languages that a built-in server covers (C, C++, Objective-C, Swift, Go, Rust, Python) cannot be replaced.
 
 ### Theme
 

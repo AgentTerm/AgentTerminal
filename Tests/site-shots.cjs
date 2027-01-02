@@ -348,7 +348,7 @@ async function run(win, store, sessions, out) {
     rest();
     await shot('editor');
     await click('#ftabs .ftab:nth-child(3) button');
-    await waitFor(async () => (await text('#langChip')) === '启用语义高亮', 'offer to enable the language service');
+    await waitFor(async () => (await text('#langChip')) === '启用语言服务', 'offer to enable the language service');
     await click('#langChip [data-act="languageAsk"]');
     await waitFor(() => has('#dialog[open] [data-act="languageOn"]'), 'language services dialog');
     await shot('language-dialog');

@@ -386,6 +386,7 @@ button.danger:hover:not(:disabled){background:#74272f;color:white}
 #langChip{flex:none;gap:6px}
 #langChip .linebtn{height:24px;padding:0 8px;font-size:11.5px}
 #langChip .langOn{color:var(--mint);border-color:#50f9bf44}
+#problems{flex:none}#problems .linebtn{height:22px;padding:0 8px;font-size:11.5px}
 /* Plugins panel, install confirmation and plugin panel frames (Web/app.js, "Plugins" section) */
 .plugSeg{padding:0 11px 8px;gap:4px;flex:none;border-bottom:1px solid var(--line)}
 .plugSeg button{flex:1 1 0;height:28px;padding:0 4px;font-size:12.5px;color:color-mix(in srgb,var(--ink) 4%,var(--muted));background:color-mix(in srgb,var(--line) 45%,var(--bg));border:1px solid color-mix(in srgb,var(--ink) 3%,var(--line))}
