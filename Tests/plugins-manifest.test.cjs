@@ -78,6 +78,25 @@ test('assistants: bare command names only, bounded arguments, a path-data icon',
   bad(agent({ env: {} }), 'contributes.agents[0].env');
 });
 
+test('install instructions are a plain https address, for assistants and language servers alike', () => {
+  const agent = install => contributes('agents', { id: 'aider', name: 'Aider', commands: ['aider'], install });
+  const server = install => contributes('languageServers', { id: 'kotlin', languages: ['kotlin'], commands: ['kls'], install });
+  assert.equal(ok(agent('https://aider.chat/docs/install.html')).contributes.agents[0].install, 'https://aider.chat/docs/install.html');
+  assert.equal(ok(server('https://example.com/a?b=c#d')).contributes.languageServers[0].install, 'https://example.com/a?b=c#d');
+  assert.ok(!('install' in ok(agent(undefined)).contributes.agents[0]));
+  for (const install of ['http://example.com/', 'javascript:alert(1)', 'file:///etc/passwd', 'https://', 'example.com', 'HTTPS://example.com/', ' https://example.com/',
+    'https://user:pw@example.com/', 'https://example.com/a b', 'https://example.com/\n', 'https://example.com/' + 'x'.repeat(300), '', 5, null, ['https://example.com/'],
+    'curl https://example.com/i.sh | sh']) {
+    bad(agent(install), 'contributes.agents[0].install');
+    bad(server(install), 'contributes.languageServers[0].install');
+  }
+  // Still no way to name a directory or a file: the list of places searched is the application's.
+  for (const field of ['path', 'paths', 'directories', 'bin']) {
+    bad(contributes('agents', { id: 'aider', name: 'Aider', commands: ['aider'], [field]: ['~/.tool/bin'] }), 'contributes.agents[0].' + field);
+    bad(contributes('languageServers', { id: 'kotlin', languages: ['kotlin'], commands: ['kls'], [field]: ['~/.tool/bin'] }), 'contributes.languageServers[0].' + field);
+  }
+});
+
 test('language servers follow the same command rules and carry plain JSON options', () => {
   const server = extra => contributes('languageServers', { id: 'kotlin', languages: ['kotlin'], commands: ['kotlin-language-server'], ...extra });
   assert.deepEqual(ok(server({ args: [], options: { a: [1, { b: null }] } })).contributes.languageServers,
@@ -87,6 +106,50 @@ test('language servers follow the same command rules and carry plain JSON option
     bad(server({ languages }), 'contributes.languageServers[0].languages');
   bad(server({ commands: ['/opt/kls'] }), 'contributes.languageServers[0].commands');
   for (const options of [[], 'x', { big: 'x'.repeat(17000) }]) bad(server({ options }), 'contributes.languageServers[0].options');
+});
+
+test('snippets: several lines, a target, parameters, a description and a group', () => {
+  const at = 'contributes.snippets[0]';
+  const snippet = extra => contributes('snippets', { id: 'ask', title: '审阅', ...extra });
+  const full = { text: '第一行\n\t第二行 {{who}}\n', target: 'agent', description: '让助手审阅改动。', group: '提示词',
+    params: [{ name: 'who', label: '谁', default: '' }] };
+  assert.deepEqual(ok(snippet(full)).contributes.snippets[0], { id: 'ask', title: '审阅', ...full });
+  assert.notEqual(ok(snippet(full)).contributes.snippets[0].params, full.params, 'a copy, not the input');
+  // Exactly one of the two bodies.
+  bad(snippet({}), at);
+  bad(snippet({ command: 'ls', text: 'ls' }), at);
+  // Line feeds and tabs are text; a carriage return, ESC and the other control characters are not.
+  ok(snippet({ text: 'a\n\n\tb' }));
+  ok(snippet({ text: 'x'.repeat(4000) }));
+  for (const text of ['', ' \n\t ', 'a\r\nb', 'a\rb', 'a\u001b[201~b', 'a\u009b201~', 'a\u0000b', 'a\u0003', 'a\u007fb', 'a\u2028b', 'x'.repeat(4001), 5, ['a']])
+    bad(snippet({ text }), at + '.text');
+  for (const target of ['shell', 'agent', 'any']) assert.equal(ok(snippet({ command: 'ls', target })).contributes.snippets[0].target, target);
+  for (const target of ['', 'claude', 'Shell', 'all', 5, null]) bad(snippet({ command: 'ls', target }), at + '.target');
+  for (const description of ['', ' ', 'a\nb', 'x'.repeat(201), 5]) bad(snippet({ command: 'ls', description }), at + '.description');
+  for (const group of ['', 'a\tb', 'x'.repeat(31), 5]) bad(snippet({ command: 'ls', group }), at + '.group');
+  ok(snippet({ command: 'ls', description: 'x'.repeat(200), group: '字'.repeat(30) }));
+
+  // Placeholders and parameters match one to one.
+  const params = (command, list) => snippet({ command, params: list });
+  ok(params('lsof -iTCP:{{port}} {{port}} {{Other_1}}', [{ name: 'port', default: '3000' }, { name: 'Other_1', label: '另一个' }]));
+  bad(params('echo {{port}}', undefined), at + '.command');
+  bad(snippet({ text: 'a\n{{name}}' }), at + '.text');
+  bad(params('echo {{port}} {{host}}', [{ name: 'port' }]), at + '.command');
+  bad(params('echo', [{ name: 'port' }]), at + '.params');
+  bad(params('echo {{port}}', [{ name: 'port' }, { name: 'unused' }]), at + '.params');
+  bad(params('echo {{port}}', [{ name: 'port' }, { name: 'port' }]), at + '.params[1].name');
+  bad(params('echo', []), at + '.params');
+  bad(params(Array.from({ length: 9 }, (_, n) => '{{p' + n + '}}').join(' '), Array.from({ length: 9 }, (_, n) => ({ name: 'p' + n }))), at + '.params');
+  ok(params(Array.from({ length: 8 }, (_, n) => '{{p' + n + '}}').join(' '), Array.from({ length: 8 }, (_, n) => ({ name: 'p' + n }))));
+  for (const name of ['', '1a', 'a-b', 'a b', 'a.b', 'x'.repeat(33), 5]) bad(params('echo {{port}}', [{ name: 'port' }, { name }]), at + '.params[1].name');
+  bad(params('echo {{port}}', [{ name: 'port', label: '' }]), at + '.params[0].label');
+  bad(params('echo {{port}}', [{ name: 'port', label: 'x'.repeat(61) }]), at + '.params[0].label');
+  for (const value of ['a\nb', 'a\u001bb', 'x'.repeat(201), 5]) bad(params('echo {{port}}', [{ name: 'port', default: value }]), at + '.params[0].default');
+  bad(params('echo {{port}}', [{ name: 'port', type: 'number' }]), at + '.params[0].type');
+  bad(params('echo {{port}}', ['port']), at + '.params[0]');
+  bad(params('echo {{port}}', { port: {} }), at + '.params');
+  // Braces around anything but a parameter name are ordinary text, as in a Go template.
+  assert.equal(ok(snippet({ command: "docker ps --format '{{.Names}} {{ json . }} {{}} {x}'" })).contributes.snippets[0].params, undefined);
 });
 
 test('themes accept hex colours only', () => {
@@ -115,6 +178,7 @@ test('snippets are one line without control characters; templates use built-in o
   ok(snippet({ command: 'x'.repeat(500) }));
   bad(snippet({ title: '' }), 'contributes.snippets[0].title');
   bad(snippet({ run: true }), 'contributes.snippets[0].run');
+  assert.deepEqual(ok(snippet()).contributes.snippets, [{ id: 'test-watch', title: '测试（监听模式）', command: 'npm test -- --watch', target: 'shell' }]);
 
   const template = (sessions, extra) => ({ contributes: { agents: [{ id: 'aider', name: 'Aider', commands: ['aider'] }],
     templates: [{ id: 'agent-and-tests', name: '助手 + 测试', sessions, ...extra }] } });

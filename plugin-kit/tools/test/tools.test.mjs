@@ -116,6 +116,19 @@ test('agents', () => {
   for (const icon of ['', 'url(x)', '<path d="M0 0"/>', 'M0 0;', 'M1 1 ' + '1'.repeat(4000)]) rejects(agent({ icon }), 'contributes.agents[0].icon', icon.slice(0, 20));
   rejects(agent({ id: 'claude' }), 'contributes.agents[0].id', 'a built-in assistant id cannot be reused');
   rejects(agent({ cwd: '/' }), 'contributes.agents[0].cwd');
+  rejects(agent({ paths: ['~/.tool/bin'] }), 'contributes.agents[0].paths', 'a plugin cannot name a directory to search');
+});
+
+test('install instructions', () => {
+  const agent = install => contribute('agents', { id: 'aider', name: 'Aider', commands: ['aider'], install });
+  const server = install => contribute('languageServers', { id: 'kotlin', languages: ['kotlin'], commands: ['kls'], install });
+  accepts(agent('https://aider.chat/docs/install.html'));
+  accepts(server('https://example.com/a?b=c#d'));
+  for (const install of ['http://example.com/', 'javascript:alert(1)', 'https://', 'example.com', 'HTTPS://example.com/', ' https://example.com/',
+    'https://user:pw@example.com/', 'https://example.com/a b', 'https://example.com/\n', 'https://example.com/' + 'x'.repeat(300), '', 5, null]) {
+    rejects(agent(install), 'contributes.agents[0].install', String(install).slice(0, 40));
+    rejects(server(install), 'contributes.languageServers[0].install', String(install).slice(0, 40));
+  }
 });
 
 test('language servers', () => {
@@ -152,6 +165,31 @@ test('snippets', () => {
   rejects(snippet({ command: 'x'.repeat(501) }), 'contributes.snippets[0].command');
   for (const command of ['ls\nrm -rf x', 'ls\r', 'a\tb', 'a\u001b[0m', '', 'a\u2028b']) rejects(snippet({ command }), 'contributes.snippets[0].command', JSON.stringify(command));
   rejects(snippet({ title: '' }), 'contributes.snippets[0].title');
+
+  const at = 'contributes.snippets[0]';
+  const text = change => contribute('snippets', Object.assign({ id: 'ask', title: 'Ask' }, change));
+  accepts(text({ text: 'first line\n\tsecond {{who}}\n', target: 'agent', description: 'Asks.', group: 'Prompts', params: [{ name: 'who', label: 'Who', default: '' }] }));
+  accepts(text({ text: 'x'.repeat(4000) }));
+  rejects(text({}), at, 'neither command nor text');
+  rejects(text({ command: 'ls', text: 'ls' }), at, 'both command and text');
+  for (const value of ['', ' \n ', 'a\r\nb', 'a\u001b[201~', 'a\u009b201~', 'a\u0000', 'a\u2028b', 'x'.repeat(4001), 5]) rejects(text({ text: value }), at + '.text', JSON.stringify(value).slice(0, 30));
+  for (const target of ['shell', 'agent', 'any']) accepts(snippet({ target }));
+  for (const target of ['', 'claude', 'all', 5]) rejects(snippet({ target }), at + '.target', String(target));
+  for (const description of ['', ' ', 'a\nb', 'x'.repeat(201), 5]) rejects(snippet({ description }), at + '.description');
+  for (const group of ['', 'a\tb', 'x'.repeat(31), 5]) rejects(snippet({ group }), at + '.group');
+  accepts(snippet({ command: 'lsof -iTCP:{{port}} {{Other_1}}', params: [{ name: 'port', default: '3000' }, { name: 'Other_1', label: 'Other' }] }));
+  rejects(snippet({ command: 'echo {{port}}' }), at + '.command', 'a placeholder nobody declared');
+  rejects(text({ text: 'a\n{{name}}' }), at + '.text');
+  rejects(snippet({ params: [{ name: 'port' }] }), at + '.params', 'a parameter nobody uses');
+  rejects(snippet({ command: '{{port}}', params: [{ name: 'port' }, { name: 'port' }] }), at + '.params[1].name');
+  rejects(snippet({ params: [] }), at + '.params');
+  rejects(snippet({ command: Array.from({ length: 9 }, (_, n) => `{{p${n}}}`).join(' '), params: Array.from({ length: 9 }, (_, n) => ({ name: 'p' + n })) }), at + '.params');
+  for (const name of ['', '1a', 'a-b', 'a b', 'x'.repeat(33), 5]) rejects(snippet({ command: '{{port}}', params: [{ name: 'port' }, { name }] }), at + '.params[1].name', String(name));
+  rejects(snippet({ command: '{{port}}', params: [{ name: 'port', label: '' }] }), at + '.params[0].label');
+  rejects(snippet({ command: '{{port}}', params: [{ name: 'port', default: 'a\nb' }] }), at + '.params[0].default');
+  rejects(snippet({ command: '{{port}}', params: [{ name: 'port', type: 'number' }] }), at + '.params[0].type');
+  rejects(snippet({ command: '{{port}}', params: ['port'] }), at + '.params[0]');
+  accepts(snippet({ command: "docker ps --format '{{.Names}} {{ json . }}'" }));
 });
 
 test('templates', () => {

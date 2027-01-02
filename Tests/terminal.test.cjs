@@ -37,6 +37,26 @@ test('session address validation and CLI allowlist',()=>{
   const id=randomUUID();
   assert.notEqual(address('a',id).key,address('b',id).key);
 });
+test('a CLI that is not installed ends the session as missing, not merely failed', {skip:process.platform==='win32'},async t=>{
+  const project=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'agentterm-pty-')));
+  let finished=false;
+  const key='session-key', accept=broker(key,()=>{finished=true});
+  t.after(()=>fs.rmSync(project,{force:true,recursive:true}));
+  const first=link(accept,key);
+  first.sendOp('attach',{agent:'Octo/Demo:tool',project,cols:90,rows:27,plugin:{commands:['agentterm-no-such-cli','nor-this-one']}});
+  await waitFor(()=>finished);
+  const last=first.packets.at(-1);
+  assert.equal(last.exit,127);
+  assert.equal(last.missing,true);
+  assert.match(last.error,/未找到 agentterm-no-such-cli 或 nor-this-one CLI/);
+  // Another failure to start carries no such mark.
+  let done=false;
+  const other=link(broker(key,()=>{done=true}),key);
+  other.sendOp('attach',{agent:'Octo/Demo:tool',project,cols:90,rows:27,plugin:{commands:['/bin/sh']}});
+  await waitFor(()=>done);
+  assert.equal(other.packets.at(-1).exit,127);
+  assert.ok(!('missing' in other.packets.at(-1)));
+});
 test('real PTY over a duplex stream: input, resize, authenticated reconnect and exit', {skip:process.platform==='win32'},async t=>{
   const project=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'agentterm-pty-')));
   process.env.ZDOTDIR=project;process.env.HISTFILE='/dev/null';

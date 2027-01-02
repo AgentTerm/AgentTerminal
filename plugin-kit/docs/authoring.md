@@ -57,12 +57,17 @@ A JSON Schema for editors is published at `https://AgentTerm.github.io/agentterm
 ```json
 "contributes": {
   "agents": [
-    { "id": "aider", "name": "Aider", "commands": ["aider"], "args": [], "icon": "M12 3 21 12 12 21 3 12Z" }
+    { "id": "aider", "name": "Aider", "commands": ["aider"], "args": [], "icon": "M12 3 21 12 12 21 3 12Z",
+      "install": "https://aider.chat/docs/install.html" }
   ]
 }
 ```
 
 `commands` holds 1–4 executable names, tried in order on `PATH`. Paths are not accepted: like the built-in assistants, a plugin assistant is a CLI the user installed. `args` holds up to 16 fixed arguments of at most 200 characters each. `icon` is optional: the `d` attribute of one SVG path on a 24 grid, at most 4000 characters.
+
+`install` is optional: the `https://` address of a page with install instructions, at most 300 characters. When none of the `commands` is found, the session offers 「查看安装说明」, which opens that page in the browser. AgentTerm shows and opens the address; it downloads and runs nothing.
+
+Besides the user's `PATH`, AgentTerm looks in the usual per-user install directories (Homebrew, npm, pnpm, Volta, Bun, nvm, Go, Cargo, .NET tools, Deno, mise and asdf shims and others), so a CLI is found even when the application was started from the Finder. A plugin cannot add directories to that list.
 
 A plugin assistant reports three states: online, notification (terminal bell) and exited.
 
@@ -76,7 +81,7 @@ A plugin assistant reports three states: online, notification (terminal bell) an
 }
 ```
 
-`languages` are Monaco language ids. `commands` and `args` follow the same rules as for assistants. `options` is passed to the server when it starts. AgentTerm takes four things from a language server, each only when the server declares it in its `initialize` reply: semantic highlighting (`semanticTokensProvider.full`), diagnostics (`textDocument/publishDiagnostics`, nothing to declare), hover (`hoverProvider`) and go to definition (`definitionProvider`). A server that only publishes diagnostics is therefore enough. Capabilities registered later with `client/registerCapability` are not picked up, positions must be UTF-16, and go to definition only opens files inside the project directory. Completion, formatting, rename and references are not used. The user turns language servers on per project. Languages that a built-in server covers (C, C++, Objective-C, Swift, Go, Rust, Python) cannot be replaced.
+`languages` are Monaco language ids. `commands`, `args` and the optional `install` follow the same rules as for assistants; the install link is offered wherever the server is shown as not installed. `options` is passed to the server when it starts. AgentTerm takes four things from a language server, each only when the server declares it in its `initialize` reply: semantic highlighting (`semanticTokensProvider.full`), diagnostics (`textDocument/publishDiagnostics`, nothing to declare), hover (`hoverProvider`) and go to definition (`definitionProvider`). A server that only publishes diagnostics is therefore enough. Capabilities registered later with `client/registerCapability` are not picked up, positions must be UTF-16, and go to definition only opens files inside the project directory. Completion, formatting, rename and references are not used. The user turns language servers on per project. Languages that a built-in server covers (C, C++, Objective-C, Swift, Go, Rust, Python) cannot be replaced.
 
 ### Theme
 
@@ -103,7 +108,28 @@ A plugin assistant reports three states: online, notification (terminal bell) an
 }
 ```
 
-Snippets appear in the search panel. Choosing one types `command` at the prompt of the current shell session and does not press Return. `command` is one line of at most 500 characters without control characters.
+Snippets appear in the search panel. Choosing one fills it in at the prompt of the current session and does not press Return. `command` is one line of at most 500 characters without control characters.
+
+A snippet can do more with these optional fields:
+
+```json
+{ "id": "port-in-use", "title": "What listens on a port", "group": "System",
+  "description": "Lists the process that has the TCP port open.",
+  "command": "lsof -nP -iTCP:{{port}} -sTCP:LISTEN",
+  "params": [ { "name": "port", "label": "Port", "default": "3000" } ] }
+```
+
+```json
+{ "id": "review", "title": "Review my uncommitted changes", "group": "Prompts", "target": "agent",
+  "text": "Please review the uncommitted changes.\nRead git diff first and list real problems only.\nDo not edit any file yet." }
+```
+
+- `text` replaces `command` when the snippet spans lines: at most 4000 characters, line feeds (`\n`) and tabs allowed, no other control characters and no `\r`. Write exactly one of `command` and `text`. A multi-line snippet arrives as one bracketed paste, so a shell does not run it line by line, and the line break at the end is dropped. If the program in the terminal has not switched bracketed paste on, AgentTerm refuses to fill in a multi-line snippet and says so.
+- `target` says which session takes the snippet: `shell` (the default) a shell prompt, `agent` the input of an assistant (a prompt), `any` either. AgentTerm looks at the current session, then at the other half of a split, and tells the user when neither fits.
+- `params` declares up to 8 placeholders. Each has a `name` (letters, digits and `_`, starting with a letter), and optionally a `label` and a `default`. `{{name}}` in the snippet is replaced by what the user types into a small form (Return confirms, Esc cancels). Control characters are removed from the values. Every placeholder must be declared and every parameter used. Braces around anything else, like `{{.Names}}`, are ordinary text.
+- `description` (one line, at most 200 characters) and `group` (a label of at most 30 characters) are shown under the title and searched, so a pack of many snippets stays easy to find.
+
+Plugins that use `text`, `target`, `params`, `description`, `group` or `install` need the AgentTerm version that introduced them; set `engines.agentterm` accordingly, because older versions reject unknown fields.
 
 ### Session template
 
@@ -218,7 +244,8 @@ Raise `version`, tag, push. The index picks up the new release within the hour. 
 | Tag and manifest version differ | Raise the manifest version, commit, then tag. A pushed tag cannot be reused |
 | A path in `commands` | Executable names only |
 | `$schema`, `keywords` or other extra fields | Remove them; unknown fields are rejected |
-| A multi-line snippet | One line; join steps with `&&` |
+| A line break in a snippet's `command` | Use `text` for several lines; `command` is one line |
+| `{{name}}` without a matching entry in `params` | Declare it, or remove the placeholder |
 | A light theme, colour names or `rgb()` | Dark only, hexadecimal colours only |
 | `panels` or `permissions` without `main` | They belong to code plugins |
 | Inline `<script>` in a panel | Put the script in its own file |

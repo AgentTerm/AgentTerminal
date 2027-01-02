@@ -36,6 +36,7 @@ Every contribution and panel has an `id` matching `^[a-z0-9][a-z0-9-]{0,39}$`. C
 | `commands` | yes | 1–4 executable names, tried in order on `PATH`. Each matches `^[A-Za-z0-9._-]{1,64}$`. No paths |
 | `args` | no | 0–16 strings, each at most 200 characters |
 | `icon` | no | The `d` attribute of one SVG path on a 24 grid. Path command letters, numbers, spaces, commas, dots and signs only. At most 4000 characters |
+| `install` | no | `https://` address of the CLI's install instructions, at most 300 characters. Offered when none of the `commands` is found and opened in the browser. Nothing is downloaded or run |
 
 The id cannot be `claude`, `codex`, `gemini`, `grok` or `shell`. A plugin assistant shows three states only: online, notification (terminal bell), exited.
 
@@ -51,6 +52,7 @@ The id cannot be `claude`, `codex`, `gemini`, `grok` or `shell`. A plugin assist
 | `commands` | yes | Same rule as for agents |
 | `args` | no | Same rule as for agents |
 | `options` | no | Object passed to the server as initialization options |
+| `install` | no | Same rule as for agents. Offered where the server is shown as not installed |
 
 The server speaks LSP over standard input and output. AgentTerm uses it for semantic highlighting, diagnostics, hover and go to definition, each when the server declares it in its `initialize` reply (diagnostics need no declaration); capabilities registered dynamically are not picked up. The user turns language servers on per project.
 
@@ -78,7 +80,27 @@ The server speaks LSP over standard input and output. AgentTerm uses it for sema
 { "id": "test-watch", "title": "Tests (watch mode)", "command": "npm test -- --watch" }
 ```
 
-`command` is one line, at most 500 characters, with no control characters (no tab, no newline). It is typed at the prompt of the current shell session. Return is not pressed; the user runs it.
+```json
+{ "id": "port-in-use", "title": "What listens on a port", "group": "System", "description": "Lists the process that has the TCP port open.",
+  "command": "lsof -nP -iTCP:{{port}} -sTCP:LISTEN", "params": [ { "name": "port", "label": "Port", "default": "3000" } ] }
+```
+
+```json
+{ "id": "review", "title": "Review my uncommitted changes", "group": "Prompts", "target": "agent",
+  "text": "Please review the uncommitted changes.\nRead git diff first and list real problems only.\nDo not edit any file yet." }
+```
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `title` | yes | Shown in the search panel |
+| `command` | one of the two | One line, at most 500 characters, no control characters (no tab, no newline) |
+| `text` | one of the two | May span lines: at most 4000 characters, `\n` and tabs allowed, no other control characters, no `\r` |
+| `target` | no | `shell` (default): a shell prompt. `agent`: the input of an assistant, as a prompt. `any`: either |
+| `description` | no | One line, at most 200 characters. Shown under the title and searched |
+| `group` | no | A label of at most 30 characters. Shown under the title and searched |
+| `params` | no | 1–8 objects: `name` (`^[A-Za-z][A-Za-z0-9_]{0,31}$`), optional `label` (at most 60 characters) and `default` (at most 200, one line) |
+
+The snippet is filled in at the prompt of the current session. Return is never pressed; the user runs or sends it. A multi-line `text` arrives as one bracketed paste and is refused when the program in the terminal has not switched bracketed paste on. `{{name}}` in `command` or `text` is replaced by what the user types into a form; every placeholder must be declared in `params` and every parameter used. Braces around anything other than a parameter name are ordinary text. These fields need an AgentTerm version that knows them: raise `engines.agentterm`.
 
 ## `contributes.templates`
 

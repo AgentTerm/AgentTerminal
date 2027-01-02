@@ -61,6 +61,8 @@
     "color": { "type": "string", "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
     "commands": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" }, "description": "Executable names looked up on PATH, in order. Paths are not accepted." },
     "args": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 200 } },
+    "install": { "type": "string", "maxLength": 300, "pattern": "^https://\\S+$", "description": "A page with install instructions for the command. Offered when the command is not found and opened in the browser; nothing is downloaded or run." },
+    "line": { "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$" },
     "agent": {
       "type": "object",
       "additionalProperties": false,
@@ -70,7 +72,8 @@
         "name": { "$ref": "#/$defs/label" },
         "commands": { "$ref": "#/$defs/commands" },
         "args": { "$ref": "#/$defs/args" },
-        "icon": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "^[MmLlHhVvCcSsQqTtAaZz0-9\\s,.+-]+$", "description": "The d attribute of one SVG path on a 24 grid." }
+        "icon": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "^[MmLlHhVvCcSsQqTtAaZz0-9\\s,.+-]+$", "description": "The d attribute of one SVG path on a 24 grid." },
+        "install": { "$ref": "#/$defs/install" }
       }
     },
     "languageServer": {
@@ -82,7 +85,8 @@
         "languages": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "not": { "enum": ["c", "cpp", "objective-c", "swift", "go", "rust", "python"] } }, "description": "Monaco language ids. Languages covered by a built-in server cannot be replaced." },
         "commands": { "$ref": "#/$defs/commands" },
         "args": { "$ref": "#/$defs/args" },
-        "options": { "type": "object" }
+        "options": { "type": "object" },
+        "install": { "$ref": "#/$defs/install" }
       }
     },
     "theme": {
@@ -110,11 +114,28 @@
     "snippet": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "title", "command"],
+      "required": ["id", "title"],
+      "oneOf": [ { "required": ["command"] }, { "required": ["text"] } ],
+      "description": "Rules checked by tools/validate.mjs: every {{name}} placeholder is declared in params, and every parameter is used.",
       "properties": {
         "id": { "$ref": "#/$defs/itemId" },
         "title": { "$ref": "#/$defs/label" },
-        "command": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$", "description": "One line. Typed at the prompt of the current shell session; the user presses Return." }
+        "command": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$", "description": "One line. Filled in at the prompt; the user presses Return." },
+        "text": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]*\\S[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$", "description": "Instead of command: may span lines (\\n) and hold tabs. Filled in as one bracketed paste, never submitted." },
+        "target": { "enum": ["shell", "agent", "any"], "description": "Which kind of session takes the snippet. shell (default): a shell prompt. agent: an assistant's input, as a prompt. any: either." },
+        "description": { "allOf": [ { "$ref": "#/$defs/line" } ], "minLength": 1, "maxLength": 200, "pattern": "\\S", "description": "One line shown under the title and searched." },
+        "group": { "allOf": [ { "$ref": "#/$defs/line" } ], "minLength": 1, "maxLength": 30, "pattern": "\\S", "description": "A short label shown beside the snippet and searched." },
+        "params": {
+          "type": "array", "minItems": 1, "maxItems": 8,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$", "description": "Written as {{name}} in command or text." },
+              "label": { "allOf": [ { "$ref": "#/$defs/line" } ], "minLength": 1, "maxLength": 60, "pattern": "\\S" },
+              "default": { "allOf": [ { "$ref": "#/$defs/line" } ], "maxLength": 200 }
+            }
+          }
+        }
       }
     },
     "template": {

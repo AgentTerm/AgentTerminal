@@ -55,12 +55,13 @@
 ### 3.1 `agents` 助手
 
 ```json
-{ "id": "aider", "name": "Aider", "commands": ["aider"], "args": [], "icon": "M4 4h16v16H4z" }
+{ "id": "aider", "name": "Aider", "commands": ["aider"], "args": [], "icon": "M4 4h16v16H4z", "install": "https://aider.chat/docs/install.html" }
 ```
 
 - `commands`：按顺序在 `PATH` 里查找的可执行文件名，1–4 个，每个匹配 `^[A-Za-z0-9._-]{1,64}$`。**不接受路径**，和内置助手一样只启动用户自己安装的 CLI。
 - `args`：固定参数，0–16 个字符串，每个不超过 200 字符。
 - `icon`：选填，单个 SVG path 的 `d` 属性，24 网格，只含路径命令字符和数字，不超过 4000 字符。
+- `install`：选填，安装说明页的 `https://` 地址，不超过 300 字符，不含空白、用户名或密码。`commands` 里的名字一个都找不到时，会话标题栏出现「查看安装说明」，点击后用系统浏览器打开这个地址。应用只显示和打开它，不下载、不执行任何东西。
 - 插件助手按「不上报状态的助手」处理：状态只有在线、有通知（终端响铃）、已退出。
 
 ### 3.2 `languageServers` 语言服务器
@@ -70,6 +71,8 @@
 ```
 
 字段含义与 `electron/lsp.cjs` 的 `SERVERS` 相同。`commands`、`args` 的规则同上。`languages` 是 Monaco 的语言标识。仍然按项目由用户开启。内置服务器已覆盖的语言，插件不能替换。
+
+`install` 选填，规则与助手的 `install` 相同。服务器显示为「未安装」的地方（编辑器里的语言标记、「语言服务」对话框）旁边出现「安装说明」，点击后用系统浏览器打开。
 
 应用从语言服务器取四样东西，各自按服务器在 `initialize` 应答里声明的能力启用，互不依赖：
 
@@ -99,7 +102,31 @@
 { "id": "test-watch", "title": "测试（监听模式）", "command": "npm test -- --watch" }
 ```
 
-出现在搜索面板里。选中后把 `command` 输入到当前 Shell 会话的提示符处，**不自动回车**，由用户确认执行。`command` 单行，不超过 500 字符，不含控制字符。
+```json
+{ "id": "port-in-use", "title": "查看占用端口的进程", "group": "系统", "description": "列出监听该 TCP 端口的进程。",
+  "command": "lsof -nP -iTCP:{{port}} -sTCP:LISTEN", "params": [ { "name": "port", "label": "端口", "default": "3000" } ] }
+```
+
+```json
+{ "id": "review", "title": "审阅未提交的改动", "group": "提示词", "target": "agent",
+  "text": "请审阅这个仓库里未提交的改动。\n先读 git diff，只列出确定的问题。\n先不要修改文件。" }
+```
+
+出现在搜索面板里。选中后把内容填入会话的输入处，**不自动回车**，由用户确认执行或发送。
+
+| 字段 | 规则 |
+| --- | --- |
+| `title` | 必填，1–60 字符 |
+| `command` | 单行，不超过 500 字符，不含控制字符 |
+| `text` | 可多行，不超过 4000 字符。除换行（`\n`）和制表符外不含控制字符，不接受 `\r`。`command` 与 `text` 必须有且只有一个 |
+| `target` | 选填。`shell`（默认）只填入 Shell 会话；`agent` 只填入助手会话，用作提示词；`any` 两者皆可 |
+| `description` | 选填，一行，1–200 字符。显示在标题下方，参与搜索 |
+| `group` | 选填，一行，1–30 字符的短标签。显示在标题下方，参与搜索 |
+| `params` | 选填，1–8 项：`name`（`^[A-Za-z][A-Za-z0-9_]{0,31}$`，片段内唯一）、选填的 `label`（1–60 字符）和 `default`（0–200 字符，单行） |
+
+- **目标。** 先看当前会话，再看分屏里的另一个会话，填入第一个种类相符且正在运行的；都不相符时不填入，并提示需要哪一种会话。
+- **多行。** 含换行的内容作为一次括号粘贴（bracketed paste）填入，程序把它当作一段文字而不是逐行执行。末尾的换行会去掉。填入前去掉除换行和制表符外的全部控制字符（包括 ESC），所以内容无法提前结束粘贴。终端里的程序没有开启括号粘贴模式时，多行片段**拒绝填入**并提示，不会退化成逐行输入。
+- **参数。** `command` 或 `text` 里的 `{{name}}` 是占位符。选中片段时先弹出表单让用户填写（回车确认，Esc 取消），替换后再填入；用户填的值同样去掉控制字符，且不会被再次当作占位符。出现了却没有在 `params` 里声明的占位符、声明了却没有用到的参数，校验时都报错。只有花括号里恰好是一个参数名才算占位符，`{{.Names}}`、`{{ x }}` 这类写法是普通文字。
 
 ### 3.5 `templates` 会话模板
 
@@ -227,10 +254,11 @@
 | `pluginCommand` | `{ id, command }` |
 | `pluginPanelPost` | `{ id, panel, data }` |
 | `pluginOnline` | `{ enabled }` 设置是否允许联网 |
+| `pluginGuide` | `{ key }`：用系统浏览器打开该助手或语言服务器贡献声明的安装说明 |
 
 主进程发给渲染进程的事件：`plugins`（列表或贡献有变化，渲染端重新取 `pluginList`）、`pluginPanel`（`{ id, panel, data }`，宿主发给面板的消息）。
 
-`contributions` 的形状：`{ agents: [{ key, plugin, id, name, icon }], languageServers: [...], themes: [...], snippets: [...], templates: [...], commands: [...], panels: [{ key, plugin, id, title, url }] }`。渲染端只用 `key` 引用贡献，不自己拼命令行。
+`contributions` 的形状：`{ agents: [{ key, plugin, id, name, icon, install? }], languageServers: [...], themes: [...], snippets: [...], templates: [...], commands: [...], panels: [{ key, plugin, id, title, url }] }`。渲染端只用 `key` 引用贡献，不自己拼命令行。
 
 ## 7. 界面
 
@@ -260,6 +288,10 @@
 - **宿主停用条件。** 超过约 10 秒无响应立即停用；崩溃自动重启，5 分钟内重启 3 次后再崩溃才停用。停用原因显示在插件列表里。
 - **宿主接口的细节。** 会话对象的字段是 `id`、`title`、`agent`、`status`、`project`（项目显示名，不是路径）；`terminal.tail` 和 `terminal.onOutput` 给出去掉转义序列的文本，只覆盖窗口里已连接的会话；`workspace.write` 可新建文件（不覆盖同时出现的文件），改已有文件时走与编辑器相同的保存路径；`storage` 的值按 JSON 保存；`network:<主机>` 不接受 IP 和单标签主机名。
 - **插件详情页。** 点击「已安装」或「浏览」里的任一条目进入详情页，依次是简介（含标识、版本、作者、下载量）、访问权限、贡献的内容、仓库的 README，并有「在 GitHub 打开」按钮。README 和下载量由主进程从 `api.github.com` 的公开接口读取（IPC 操作 `pluginDetails`，不带凭证，结果缓存 15 分钟），同样遵守联网询问：没同意联网时只显示一个读取按钮。README 是不可信文本，只渲染成固定的几种元素，链接只显示不可点击，图片和 HTML 丢弃。下载量是各版本插件包 `download_count` 之和。打开仓库用 `pluginOpen`，地址由主进程根据校验过的标识拼出。README 标题旁有「用 Google 翻译」（`pluginTranslate`）：主进程把它自己读到的 README 去掉标记后填进 `translate.google.com` 的地址（目标语言简体中文），用系统浏览器打开；过长的说明只填开头部分并提示。窗口只给出插件标识，不传文本或地址。
+- **命令片段的形状。** `contributions.snippets` 的每一项是 `{ key, plugin, id, title, command 或 text, target?, description?, group?, params? }`，`target` 为 `shell` 时省略。窗口把片段交给终端的草稿写入（`Web/bridge.js` 的 `write`）：单行内容里的控制字符换成空格；多行内容只在 `term.modes.bracketedPasteMode` 为真时保留换行和制表符，由 `term.paste` 包成一次括号粘贴。窗口在写入前先用 `pastes()` 查询这个模式，未开启就拒绝多行片段。替换参数后的内容上限 16000 字符，单个参数值上限 1000 字符。
+- **安装说明。** `install` 的地址留在主进程：`contributions` 里只有 `install: true`，窗口用 `pluginGuide` 报出贡献的 `key`，主进程从校验过的清单里取出地址，确认是 `https://` 后交给系统浏览器。终端工作进程找不到 CLI 时在退出消息里带上 `missing: true`，窗口据此在会话标题栏显示入口；内置助手没有这个入口。
+- **查找命令的目录。** 助手与语言服务器共用一份目录清单（`electron/paths.cjs` 的 `tools()`），接在用户自己的 `PATH` 之后：原有的 `~/.local/bin`、Homebrew、`/usr/local/bin`、npm-global、pnpm、Volta、Bun、`~/bin`、nvm 各版本保持原来的顺序；其后只补上存在的目录，包括 Go（`~/go/bin`、`/usr/local/go/bin`）、Cargo、.NET 工具、Dart pub、Deno、ghcup、Cabal、Coursier、Composer、pnpm（Linux）、Yarn、mise／asdf／proto／pyenv／rbenv／nodenv 的 shims、`~/.opencode/bin`、MacPorts、Nix、Linuxbrew、Snap。清单写在应用里，插件不能声明目录。
+- **Windows 上查找命令。** 与 macOS、Linux 一样依次查找 `commands` 里的每个名字（`electron/paths.cjs` 的 `find()`）：在 `PATH`（变量名不区分大小写）的每个目录里按 `.ps1` 和 `PATHEXT` 的扩展名匹配，取第一个存在的名字交给 PowerShell 启动；一个都找不到时报「未找到」并带上 `missing`。这段逻辑由单元测试覆盖，尚未在 Windows 上实测。
 - **更新未收录的插件。** 按地址安装的插件不在索引里，更新时直接查它自己仓库的最新 Release。
 - **语言服务器的四项功能。** 实现在 `electron/lsp.cjs`，窗口只通过 `languageTokens`、`languageHover`、`languageDefinition`、`languageClose` 四个 IPC 操作和 `diagnostics` 事件接触它，参数里的文件始终是「项目 + 相对路径」，先过 `resolveFile`。
   - 文本同步仍然只随 `languageTokens` 发送（带上编辑器的文本版本号），不提供语义高亮的服务器此时应答 `plain`，文档照样打开。`languageHover`、`languageDefinition` 不启动服务器也不发送文本；服务器手里的文本版本和编辑器不一致时应答 `stale`。

@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { tools, find } = require('./paths.cjs');
 
 const windows = process.platform === 'win32';
 function size({cols, rows}) {
@@ -17,16 +18,8 @@ function environment(link) {
   // Only this session's hooks can report its state: the socket and key never leave this PTY's environment.
   if (link) { env.AGENTTERM_STATUS_SOCKET = link.endpoint; env.AGENTTERM_STATUS_KEY = link.key; }
   if (!windows) {
-    const home = os.homedir();
-    const bins = (env.PATH || '').split(':').filter(p => path.isAbsolute(p));
-    bins.push(home+'/.local/bin','/opt/homebrew/bin','/usr/local/bin',home+'/.npm-global/bin',
-      home+'/Library/pnpm',home+'/.volta/bin',home+'/.bun/bin',home+'/bin');
-    const versions = path.join(env.NVM_DIR || home+'/.nvm','versions/node');
-    if (path.isAbsolute(versions) && fs.existsSync(versions)) {
-      const names = fs.readdirSync(versions).filter(n => /^v\d/.test(n));
-      for (const name of names.sort((a,b)=>b.localeCompare(a,'en',{numeric:true})))
-        bins.push(path.join(versions, name, 'bin'));
-    }
+    // After the user's own PATH: the usual install locations, shared with the language servers.
+    const bins = [...(env.PATH || '').split(':').filter(p => path.isAbsolute(p)), ...tools(os.homedir(), env)];
     env.PATH = [...new Set([...bins,'/usr/bin','/bin','/usr/sbin','/sbin'])].join(':');
     env.LANG ||= 'en_US.UTF-8';
   }
@@ -126,17 +119,18 @@ function launch({agent, project, cols, rows, plugin}, link, marks) {
   const shell = windows ? 'powershell.exe' : process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash';
   let file = shell, args = windows ? ['-NoLogo'] : integrate(shell,env,agent==='shell' ? marks : undefined);
   if (agent !== 'shell') {
+    // Every name is tried in turn on both platforms. `missing` lets the window offer the install
+    // instructions a plugin declared.
+    const found = find(names, env, {windows});
+    if (!found) throw Object.assign(Error('未找到 ' + names.join(' 或 ') + ' CLI，请先安装并配置 PATH。'), {missing:true});
     if (windows) {
       // PowerShell single quotes take text literally; a quote inside is doubled. It also reads the
       // typographic quotes U+2018 to U+201B as single quotes, so those are doubled too.
       const literal = text=>"'"+text.replace(/['\u2018-\u201b]/g,"$&$&")+"'";
-      args = ['-NoLogo','-NoProfile','-Command',extra ? '& '+[names[0],...extra.args].map(literal).join(' ') : names[0]];
+      // PowerShell resolves the name itself, as before; the lookup only chose which name exists.
+      args = ['-NoLogo','-NoProfile','-Command',extra ? '& '+[found.name,...extra.args].map(literal).join(' ') : found.name];
     } else {
-      file = names.flatMap(name=>env.PATH.split(':').map(p=>path.join(p,name))).find(candidate=>{
-        try { fs.accessSync(candidate,fs.constants.X_OK); return fs.statSync(candidate).isFile(); }
-        catch { return false; }
-      });
-      if (!file) throw Error('未找到 ' + names.join(' 或 ') + ' CLI，请先安装并配置 PATH。');
+      file = found.file;
       // Plugin assistants get their declared arguments and nothing else: they do not report state.
       args = extra ? extra.args : link ? reporting(agent,file,{cwd:project,env}) : [];
     }

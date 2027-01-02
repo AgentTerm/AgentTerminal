@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
+const { tools } = require('./paths.cjs');
 
 // Monaco language ids are also the LSP language ids for these.
 const SERVERS = [
@@ -328,8 +329,9 @@ class Languages {
     const name = spec.id + '\0' + spec.commands.join('\0');
     const seen = this.found.get(name);
     if (seen && Date.now() - seen.at < 15000) return seen.file;
-    const env = this.environment(), home = os.homedir();
-    const file = executable(spec.commands, env, [home + '/go/bin', home + '/.cargo/bin', '/usr/local/go/bin']);
+    // The same install locations as for assistants, also when the environment was not built by terminal.cjs.
+    const env = this.environment();
+    const file = executable(spec.commands, env, tools(os.homedir(), env));
     this.found.set(name, { file, at: Date.now() });
     return file;
   }
@@ -348,8 +350,8 @@ class Languages {
     const failed = (this.failures.get(key) || []).filter(at => Date.now() - at < 300000);
     this.failures.set(key, failed);
     if (failed.length >= 3) throw Error((server?.reason || '语言服务器反复退出。') + ' 五分钟内不再重试。');
-    const env = { ...this.environment() }, home = os.homedir();
-    env.PATH = [...new Set([...(env.PATH || '').split(path.delimiter), home + '/go/bin', home + '/.cargo/bin', '/usr/local/go/bin'])].join(path.delimiter);
+    const env = { ...this.environment() };
+    env.PATH = [...new Set([...(env.PATH || '').split(path.delimiter), ...tools(os.homedir(), env)])].join(path.delimiter);
     server = new Server(spec, file, root, env, this.changed, this.published);
     server.base = base;
     server.onend = () => { if (!server.stopping) failed.push(Date.now()); clearTimeout(server.timer); };

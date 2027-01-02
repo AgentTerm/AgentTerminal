@@ -12,7 +12,7 @@ const allowed = new Set(['openProject','load','store','list','read','save','file
   'languageStatus','languageEnable','languageTokens','languageClose','languageHover','languageDefinition',
   // electron/plugins: installed plugins, the index and code plugins
   'pluginList','pluginIndex','pluginPrepare','pluginCommit','pluginCancel','pluginEnable','pluginRemove',
-  'pluginUpdates','pluginCommand','pluginPanelPost','pluginOnline','pluginLocal','pluginDetails','pluginOpen','pluginTranslate']);
+  'pluginUpdates','pluginCommand','pluginPanelPost','pluginOnline','pluginLocal','pluginDetails','pluginOpen','pluginTranslate','pluginGuide']);
 
 
 // Never expose Electron events, generic IPC channels, paths or shell execution.

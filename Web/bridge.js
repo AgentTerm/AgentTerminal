@@ -478,6 +478,8 @@
     const renderer = {
       receive(event) {
         if (event.error) fail(event.error);
+        // The assistant's CLI was not found: the page may have install instructions to offer.
+        if (event.missing === true) hooks.missing?.();
         if (event.notice && !dead && !disposed && (wrote = true))
           term.writeln('\x1b[33m' + String(event.notice).replace(/[\x00-\x1f]/g, ' ') + '\x1b[0m');
         if (event.replay) {
@@ -504,12 +506,15 @@
       write(text, lines = false) {
         if (!dead && !disposed) {
           const keep = lines && term.modes?.bracketedPasteMode === true;
-          const clean = keep ? String(text).replace(/\r\n?/g,'\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029]+/g,' ').replace(/\n+$/,'')
+          // Inside the paste a tab is text too. ESC is not, so the text cannot end the paste early.
+          const clean = keep ? String(text).replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]+/g,' ').replace(/\n+$/,'')
             : String(text).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g,' ');
           term.paste(clean);
           renderer.focus();
         }
       },
+      // Whether the program at the prompt asked for bracketed paste, so line breaks can arrive as text.
+      pastes: () => !dead && !disposed && term.modes?.bracketedPasteMode === true,
       // Command blocks of a shell session: {cwd, selected, running, blocks}, or null when not followed.
       blocks: () => blocks ? blocks.list() : null,
       block: (name, index) => { const all = blocks?.pick(index); return all ? blocks.act(name, all) : false; },

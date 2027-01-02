@@ -79,7 +79,7 @@ function plugIn(data){
   const text=value=>typeof value==='string'&&value.length>0;
   for(const kind of pluginKinds)plugged[kind]=Array.isArray(given[kind])?given[kind].filter(item=>item&&typeof item==='object'&&text(item.key)&&text(item.plugin)&&text(item.id)):[];
   plugged.agents=plugged.agents.filter(item=>pluginAgent.test(item.key)&&text(item.name));
-  plugged.snippets=plugged.snippets.filter(item=>text(item.title)&&text(item.command));
+  plugged.snippets=plugged.snippets.filter(item=>text(item.title)&&(text(item.command)||text(item.text)));
   plugged.templates=plugged.templates.filter(item=>text(item.name)&&Array.isArray(item.sessions));
   plugged.themes=plugged.themes.filter(item=>text(item.name));
   plugged.commands=plugged.commands.filter(item=>text(item.title));
@@ -390,6 +390,7 @@ function heading(s){
     ${item.cwd&&liveNow?`<span class="cwd clip" title="当前目录：${esc(item.cwd)}">${esc(place(s,item.cwd))}</span>`:''}
     <span class="tag state s-${state.key}" title="${esc(tip(state))}">${ic(state.icon)}${state.label}</span>
     ${liveNow?'':ib('restart:'+s.id,'refresh','重新启动会话')}
+    ${!liveNow&&item.missing&&plugged.agents.some(a=>a.key===s.agent&&a.install===true)?btn('agentGuide:'+s.id,'查看安装说明','info','linebtn'):''}
     ${ib('new:'+projects.indexOf(s.base),'plus','新建会话')}
     ${ib('sessionMenu:'+s.id,'more','会话菜单')}
     ${ib('close:'+s.id,'close','关闭并移除会话')}`;
@@ -417,7 +418,9 @@ function start(s){
     if(current===id&&layout.inspector)refreshGit(s);
   }
   // Shell sessions report their directory and offer the output of a command block to an assistant.
-  const hooks={cwd(path){if(running.get(id)===item&&typeof path==='string'){item.cwd=path;heading(s);if(current===id)status()}},send:text=>share(text)};
+  const hooks={cwd(path){if(running.get(id)===item&&typeof path==='string'){item.cwd=path;heading(s);if(current===id)status()}},send:text=>share(text),
+    // The CLI was not found. The heading offers the plugin's install instructions once the session has ended.
+    missing(){if(running.get(id)===item){item.missing=true;heading(s)}}};
   try{item.term=window.mountTerminal(item.host,s,exited,hooks)}
   catch(e){exited(1);item.host.innerHTML=empty(message(e),'alert')}
 }
@@ -856,6 +859,8 @@ function settle(f,lang){
 }
 const langOffers=lang=>[lang.features?.tokens&&'语义高亮','诊断',lang.features?.hover&&'悬停',lang.features?.definition&&'跳转定义'].filter(Boolean).join('、');
 const langNames={clangd:'clangd','sourcekit-lsp':'SourceKit-LSP',gopls:'gopls','rust-analyzer':'rust-analyzer',python:'basedpyright / Pyright'};
+// A plugin's server may come with install instructions; built-in ones are named after well-known tools.
+const langGuide=id=>{const n=plugged.languageServers.findIndex(item=>item.key===id&&item.install===true);return n<0?'':btn('serverGuide:'+n,'安装说明','info','linebtn')};
 const langBtn=(act,text,cls,title)=>`<button class="linebtn ${cls}" data-act="${act}" title="${title}">${text}</button>`;
 function langChip(f){
   const lang=f.lang,name=esc(langNames[lang?.server]||lang?.server||'');
@@ -864,8 +869,8 @@ function langChip(f){
     // Connected, but the server does not colour: diagnostics and whatever else it offers still work.
     case 'plain':return langBtn('languageAsk','语言服务 · '+name,'langOn',`${langOffers(lang)}来自本机的 ${name}，它不提供语义高亮。点击管理语言服务。`);
     case 'off':return lang.installed?langBtn('languageAsk','启用语言服务','',`本机已安装 ${name}，启用后可提供语义高亮、诊断、悬停和跳转定义（取决于服务器）。`):
-      `<span class="dim tiny" title="安装 ${name} 后可为此语言提供语言服务。">未安装 ${name}</span>`;
-    case 'missing':return `<span class="dim tiny" title="语言服务已启用，但在本机没有找到 ${name}。">未安装 ${name}</span>`;
+      `<span class="dim tiny" title="安装 ${name} 后可为此语言提供语言服务。">未安装 ${name}</span>`+langGuide(lang.server);
+    case 'missing':return `<span class="dim tiny" title="语言服务已启用，但在本机没有找到 ${name}。">未安装 ${name}</span>`+langGuide(lang.server);
     case 'unsupported':return `<span class="dim tiny" title="${name} 使用了本应用不支持的位置编码，未启用。">${name} 不兼容</span>`;
     case 'large':return '<span class="dim tiny">文件过大，未启用语言服务</span>';
     case 'failed':return langBtn('languageRetry',name+' 已停止','gitWarn',`${esc(lang.note||'语言服务器已停止。')} 点击重试。`);
@@ -875,7 +880,7 @@ function langChip(f){
 async function languageAsk(s){
   const info=await request({project:langHome(s)},'languageStatus');
   const rows=info.servers.map(item=>`<div class="row item"><span class="grow">${esc(langNames[item.id]||item.id)} <small class="dim">${esc(item.languages.join('、'))}</small></span>
-    <span class="${item.installed?'':'dim'}">${item.running?'运行中':item.installed?'已安装':'未安装'}</span></div>`).join('');
+    <span class="${item.installed?'':'dim'}">${item.running?'运行中':item.installed?'已安装':'未安装'}</span>${item.installed?'':langGuide(item.id)}</div>`).join('');
   show('语言服务',`<p class="dim">语言服务使用本机已安装的语言服务器，为 TypeScript 和 JavaScript 以外的语言提供语义高亮、诊断、悬停说明和跳转定义（⌘ 点击或 F12），具体取决于服务器。应用不下载也不内置这些程序。</p>
     ${rows}
     <p class="dim tiny">语言服务器会读取项目的构建配置，并可能执行其中的内容（例如 Swift 包清单、Go 工具链、Rust 构建脚本），权限与你在终端里运行它们相同。请只为可信的项目启用。启用只对这一个项目生效，服务器在最后一个相关文件关闭约两分钟后停止。</p>
@@ -1675,6 +1680,48 @@ async function manage(key,arg,button){
   }
   return false;
 }
+// ==== Snippets from plugins (Docs/Plugins.md 3.4) ====
+// A snippet is filled in as a draft and never submitted. `command` is one line; `text` may span
+// lines and then travels as one bracketed paste. Everything here is manifest text: escaped when
+// shown, and stripped of control characters by the terminal when filled in.
+const snipBody=item=>typeof item.text==='string'&&item.text?item.text:String(item.command||'');
+const snipTarget=item=>['agent','any'].includes(item.target)?item.target:'shell';
+const snipParams=item=>(Array.isArray(item.params)?item.params:[]).filter(p=>p&&typeof p.name==='string'&&/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(p.name)).slice(0,8);
+const snipWord=(value,max)=>typeof value==='string'?value.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g,' ').trim().slice(0,max):'';
+// One line under the title: kind, group, then the description or the start of the text.
+function snipDetail(item){
+  const first=snipBody(item).split('\n').find(line=>line.trim())||'';
+  return [snipTarget(item)==='agent'?'提示词片段':'命令片段',snipWord(item.group,30),snipWord(item.description,200)||first.trim().slice(0,200)].filter(Boolean).join(' · ');
+}
+// The session a snippet goes to: the current one, or the other half of a split, if it is the right kind.
+function snipSession(item){
+  const kind=snipTarget(item);
+  return [active(),session(pair)].find(o=>o&&live(o.id)&&running.get(o.id).term&&(kind==='any'||(kind==='shell')===(o.agent==='shell')));
+}
+const snipWrong=item=>({agent:'这条片段是给助手的提示词，只填入助手会话。请先选中一个正在运行的助手会话。',
+  any:'请先选中一个正在运行的会话，再填入片段。'}[snipTarget(item)]||'命令片段只填入 Shell 会话。请先选中一个正在运行的 Shell 会话。');
+function snipAsk(item,index){
+  const params=snipParams(item);
+  form.snippet={key:item.key,index};
+  show('填写参数',`<p class="dim">${esc(item.title)}${snipWord(item.description,200)?'<br><span class="tiny">'+esc(snipWord(item.description,200))+'</span>':''}</p>
+    ${params.map((p,n)=>`<h4>${esc(snipWord(p.label,60)||p.name)}</h4><input class="field" id="snipParam${n}" aria-label="${esc(snipWord(p.label,60)||p.name)}" value="${esc(snipWord(p.default,200))}" maxlength="1000" autocomplete="off" spellcheck="false">`).join('')}
+    <p class="dim tiny">填好后内容只填入输入处，不会替你按回车。</p>
+    ${footer('snippetFill','填入')}`,'snipParam0');
+  $('snipParam0')?.select?.();
+}
+// values: what the user typed for each declared parameter. A value is never read as a placeholder again.
+function snipFill(item,values={}){
+  const target=snipSession(item);
+  if(!target)return notify(snipWrong(item));
+  const body=snipBody(item).replace(/\{\{([A-Za-z][A-Za-z0-9_]{0,31})\}\}/g,(all,name)=>Object.hasOwn(values,name)?values[name]:all)
+    .replace(/\r\n?/g,'\n').replace(/\n+$/,'').slice(0,16000);
+  const term=running.get(target.id).term,lines=body.includes('\n');
+  // Without bracketed paste every line break would be a Return. Refuse rather than run line by line.
+  if(lines&&!term.pastes?.())return notify('「'+target.title+'」的终端没有开启括号粘贴，多行片段无法作为一次粘贴填入，已取消。');
+  zoom=false;sizes();
+  if(lines)term.write(body,true);else term.write(body);
+  return notify('已填入「'+target.title+'」，'+(target.agent==='shell'?'检查后按回车执行':'检查后按回车发送'));
+}
 function search(mode){
   searchMode=mode;
   show(mode==='split'?'选择另一个会话':'搜索与命令',
@@ -1692,7 +1739,7 @@ function results(){
      ['review','审阅更改','diff'],...gitCommands(),['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['languageAsk','语言服务','edit'],['legend','状态说明','info'],['help','使用指南','keyboard']];
   // From plugins: [action, title, icon, detail]. Titles and details are manifest text and are escaped.
   const extras=split?[]:[
-    ...plugged.snippets.map((item,n)=>['snippet:'+n,item.title,'terminal','命令片段 · '+item.command]),
+    ...plugged.snippets.map((item,n)=>['snippet:'+n,item.title,'terminal',snipDetail(item),snipBody(item)]),
     ...plugged.templates.map((item,n)=>['template:'+n,'会话模板：'+item.name,'box','创建 '+item.sessions.length+' 个会话']),
     ...(plugged.themes.length?[['theme:-1','主题：默认','spark',layout.theme?'':'当前主题'],
       ...plugged.themes.map((item,n)=>['theme:'+n,'主题：'+item.name,'spark',item.key===layout.theme?'当前主题':''])]:[])];
@@ -1700,7 +1747,7 @@ function results(){
     `<span class="clip grow">${esc(s.title)}<small>${esc(label(s.base))} · ${esc(agentName(s.agent))}${s.archived?' · 已归档':''}</small></span>
       ${phase(s).html}`,'','item')).join('')+
     ops.filter(([,label])=>label.toLowerCase().includes(q)).map(args=>btn(...args,'item')).join('')+
-    extras.filter(([,title,,detail])=>(title+' '+detail).toLowerCase().includes(q)).map(([act,title,icon,detail])=>
+    extras.filter(([,title,,detail,more=''])=>(title+' '+detail+' '+more).toLowerCase().includes(q)).map(([act,title,icon,detail])=>
       btn(act,`<span class="clip grow">${esc(title)}${detail?'<small>'+esc(detail)+'</small>':''}</span>`,icon,'item')).join('')+pluginResults(q,split)||smallNotice('无匹配结果');
 }
 function help(){
@@ -1751,13 +1798,25 @@ async function dispatch(action,button){
     }
     case 'snippet':{
       const item=plugged.snippets[i];
-      const target=[s,session(pair)].find(o=>o&&o.agent==='shell'&&live(o.id)&&running.get(o.id).term);
       if(!item)return;
-      if(!target)return notify('命令片段只填入 Shell 会话。请先选中一个正在运行的 Shell 会话。');
-      zoom=false;sizes();
-      // Typed at the prompt as a draft. The terminal strips control characters, so nothing submits it.
-      running.get(target.id).term.write(String(item.command).slice(0,500));
-      return notify('已填入「'+target.title+'」的提示符，检查后按回车执行');
+      if(!snipSession(item))return notify(snipWrong(item));
+      if(snipParams(item).length)return snipAsk(item,i);
+      // Filled in as a draft. The terminal strips control characters, so nothing submits it.
+      return snipFill(item);
+    }
+    case 'snippetFill':{
+      const asked=form.snippet,item=asked&&plugged.snippets[asked.index];
+      form.snippet=null;
+      if(!asked)return;
+      if(!item||item.key!==asked.key)return notify('这条片段已不可用。');
+      return snipFill(item,Object.fromEntries(snipParams(item).map((p,n)=>[p.name,snipWord($('snipParam'+n)?.value??p.default,1000)])));
+    }
+    // Install instructions a plugin declared for its assistant or language server. The window only
+    // names the contribution: the main process finds the address and opens it in the browser.
+    case 'agentGuide':case 'serverGuide':{
+      const item=key==='agentGuide'?plugged.agents.find(a=>a.key===session(arg)?.agent):plugged.languageServers[i];
+      if(!item||item.install!==true)return;
+      return api('pluginGuide',{key:item.key}).then(()=>notify('已在浏览器中打开安装说明'),error=>notify('无法打开安装说明：'+message(error)));
     }
     case 'theme':{
       const item=plugged.themes[i];
@@ -1959,6 +2018,7 @@ document.addEventListener('keydown',event=>{
     if(event.key==='Enter'&&event.target.id==='query')$('results').querySelector('button')?.click();
     if(event.key==='Enter'&&['title','branch'].includes(event.target.id))dialog.querySelector('[data-act="create"]')?.click();
     if(event.key==='Enter'&&event.target.id==='treeBranchName')dialog.querySelector('[data-act="treeBranch"]')?.click();
+    if(event.key==='Enter'&&String(event.target.id).startsWith('snipParam'))dialog.querySelector('[data-act="snippetFill"]')?.click();
     return;
   }
   if(event.metaKey&&!event.altKey&&!event.shiftKey){

@@ -57,12 +57,17 @@
 ```json
 "contributes": {
   "agents": [
-    { "id": "aider", "name": "Aider", "commands": ["aider"], "args": [], "icon": "M12 3 21 12 12 21 3 12Z" }
+    { "id": "aider", "name": "Aider", "commands": ["aider"], "args": [], "icon": "M12 3 21 12 12 21 3 12Z",
+      "install": "https://aider.chat/docs/install.html" }
   ]
 }
 ```
 
 `commands` 是 1–4 个可执行文件名，按顺序在 `PATH` 里查找。不接受路径：和内置助手一样，插件助手启动的是用户自己安装的 CLI。`args` 是最多 16 个固定参数，每个不超过 200 字符。`icon` 选填，是单个 SVG path 的 `d` 属性，24 网格，不超过 4000 字符。
+
+`install` 选填，是安装说明页的 `https://` 地址，不超过 300 字符。`commands` 里的名字一个都找不到时，会话里出现「查看安装说明」，点击后用浏览器打开这个页面。AgentTerm 只显示和打开这个地址，不下载、不执行任何东西。
+
+除了用户的 `PATH`，AgentTerm 还会查找常见的个人安装目录（Homebrew、npm、pnpm、Volta、Bun、nvm、Go、Cargo、.NET 工具、Deno、mise 与 asdf 的 shims 等），所以从访达启动应用时也能找到 CLI。插件不能往这份清单里加目录。
 
 插件助手只有三种状态：在线、有通知（终端响铃）、已退出。
 
@@ -76,7 +81,7 @@
 }
 ```
 
-`languages` 是 Monaco 的语言标识。`commands`、`args` 的规则与助手相同。`options` 在服务器启动时传给它。AgentTerm 从语言服务器取四样东西，各自要求服务器在 `initialize` 的应答里声明：语义高亮（`semanticTokensProvider.full`）、诊断（`textDocument/publishDiagnostics`，无需声明）、悬停（`hoverProvider`）和跳转定义（`definitionProvider`）。所以只发布诊断的服务器也可以接入。之后用 `client/registerCapability` 注册的能力不会生效，位置必须用 UTF-16，跳转定义只打开项目目录内的文件。补全、格式化、重命名和查找引用不使用。语言服务器由用户按项目开启。内置服务器已覆盖的语言（C、C++、Objective-C、Swift、Go、Rust、Python）不能被插件替换。
+`languages` 是 Monaco 的语言标识。`commands`、`args` 和选填的 `install` 的规则与助手相同；服务器显示为未安装的地方会出现安装说明的入口。`options` 在服务器启动时传给它。AgentTerm 从语言服务器取四样东西，各自要求服务器在 `initialize` 的应答里声明：语义高亮（`semanticTokensProvider.full`）、诊断（`textDocument/publishDiagnostics`，无需声明）、悬停（`hoverProvider`）和跳转定义（`definitionProvider`）。所以只发布诊断的服务器也可以接入。之后用 `client/registerCapability` 注册的能力不会生效，位置必须用 UTF-16，跳转定义只打开项目目录内的文件。补全、格式化、重命名和查找引用不使用。语言服务器由用户按项目开启。内置服务器已覆盖的语言（C、C++、Objective-C、Swift、Go、Rust、Python）不能被插件替换。
 
 ### 主题
 
@@ -103,7 +108,28 @@
 }
 ```
 
-片段出现在搜索面板里。选中后把 `command` 输入到当前 Shell 会话的提示符处，不自动回车，由你确认执行。`command` 是单行，不超过 500 字符，不含控制字符。
+片段出现在搜索面板里。选中后填入当前会话的输入处，不自动回车，由你确认执行。`command` 是单行，不超过 500 字符，不含控制字符。
+
+片段还有这些选填字段：
+
+```json
+{ "id": "port-in-use", "title": "查看占用端口的进程", "group": "系统",
+  "description": "列出监听该 TCP 端口的进程。",
+  "command": "lsof -nP -iTCP:{{port}} -sTCP:LISTEN",
+  "params": [ { "name": "port", "label": "端口", "default": "3000" } ] }
+```
+
+```json
+{ "id": "review", "title": "审阅未提交的改动", "group": "提示词", "target": "agent",
+  "text": "请审阅这个仓库里未提交的改动。\n先读 git diff，只列出确定的问题。\n先不要修改文件。" }
+```
+
+- `text` 用来写多行内容，代替 `command`：不超过 4000 字符，可以有换行（`\n`）和制表符，不能有其他控制字符，也不能有 `\r`。`command` 和 `text` 只写其中一个。多行片段作为一次括号粘贴（bracketed paste）填入，Shell 不会逐行执行，末尾的换行会去掉。终端里的程序没有开启括号粘贴时，AgentTerm 拒绝填入多行片段并给出提示。
+- `target` 指明片段填入哪种会话：`shell`（默认）是 Shell 提示符，`agent` 是助手的输入框（用作提示词），`any` 两者皆可。AgentTerm 先看当前会话，再看分屏里的另一个；都不相符时会告诉用户。
+- `params` 声明最多 8 个参数，每个有 `name`（字母、数字和 `_`，字母开头），以及选填的 `label` 和 `default`。片段里的 `{{name}}` 会被用户在小表单里填的值替换（回车确认，Esc 取消），值里的控制字符会去掉。每个占位符都要声明，每个参数都要用到。花括号里是别的内容（如 `{{.Names}}`）时只是普通文字。
+- `description`（一行，不超过 200 字符）和 `group`（不超过 30 字符的短标签）显示在标题下方并参与搜索，片段多了也找得到。
+
+用到 `text`、`target`、`params`、`description`、`group` 或 `install` 的插件需要支持这些字段的 AgentTerm 版本，请相应设置 `engines.agentterm`：旧版本会拒绝未知字段。
 
 ### 会话模板
 
@@ -218,7 +244,8 @@ git push origin v1.2.0
 | 标签与清单版本不一致 | 先改清单版本并提交，再打标签。推送过的标签不能重复使用 |
 | `commands` 里写了路径 | 只写可执行文件名 |
 | 多了 `$schema`、`keywords` 等字段 | 删掉，未知字段会被拒绝 |
-| 片段写了多行 | 只能一行，用 `&&` 连接 |
+| 片段的 `command` 里有换行 | 多行内容写在 `text` 里，`command` 只能一行 |
+| `{{name}}` 没有在 `params` 里声明 | 声明它，或删掉占位符 |
 | 浅色主题、颜色名或 `rgb()` | 只支持深色和十六进制颜色 |
 | 没有 `main` 却写了 `panels` 或 `permissions` | 它们只属于可执行插件 |
 | 面板里写了内联 `<script>` | 把脚本放进单独的文件 |

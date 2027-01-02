@@ -66,7 +66,7 @@ npm start
 | Grok Build（原 Cursor CLI） | `grok`，找不到时用 `cursor-agent` | [Grok Build](https://docs.grok.com/build/overview) |
 | Gemini CLI | `gemini` | [Gemini CLI](https://github.com/google-gemini/gemini-cli) |
 
-各 CLI 需要单独安装并登录，AgentTerm 直接启动本机的可执行文件。若提示找不到 CLI，可用 `command -v` 检查命令位置。Finder 的 PATH 可能与 Shell 不同，工作台也会检查 Homebrew、npm、pnpm、nvm、Volta 和 Bun 的常用安装路径。
+各 CLI 需要单独安装并登录，AgentTerm 直接启动本机的可执行文件。若提示找不到 CLI，可用 `command -v` 检查命令位置。Finder 的 PATH 可能与 Shell 不同，工作台也会检查 Homebrew、npm、pnpm、nvm、Volta、Bun，以及 Go、Cargo、.NET、Deno、mise、asdf 等工具的常用安装路径。
 
 - **针对某一行提问。** 在助手会话的差异视图点击行内评论按钮。工作台会将路径、行号和问题填入终端，等你检查后再按回车发送。
 - **隔离并行改动。** 如果仓库已有提交，新建会话时可选择「新 Worktree」。新目录从当前 HEAD 检出，处于分离头指针状态。可在同一对话框填写分支名。移除会话时，工作台会列出未提交的项和未被任何分支或标签引用的提交，只有不会丢失内容时才提供删除，且从不强制删除。⌘K 中的「管理工作树」会列出之前会话留下的工作树。

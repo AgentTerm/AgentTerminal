@@ -236,6 +236,14 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
         if (quiet) (global.pluginOpened ||= []).push(url); else await electron.shell.openExternal(url);
         return true;
       }
+      // Opens the install instructions of a plugin's assistant or language server. The window names
+      // the contribution; the address comes from the validated manifest and is only ever opened.
+      case 'pluginGuide': {
+        const url = plugins.guide(args.key);
+        if (!/^https:\/\//.test(url)) throw Error('这个插件没有提供安装说明。');
+        if (quiet) (global.pluginOpened ||= []).push(url); else await electron.shell.openExternal(url);
+        return true;
+      }
       case 'pluginPrepare': {
         let result;
         if (typeof args.repository === 'string') result = await installer.prepare({ repository: args.repository });

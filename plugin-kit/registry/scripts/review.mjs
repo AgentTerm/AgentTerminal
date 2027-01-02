@@ -36,7 +36,12 @@ export function describe(result) {
   section('Language servers', (contributes.languageServers || []).map(item => `${code(item.id)} for ${item.languages.map(code).join(', ')}`));
   section('Commands the application would start (the user\'s own executables, looked up on PATH)', summary.commands.map(code));
   section('Themes', (contributes.themes || []).map(item => `${code(item.id)} ${code(item.name)}`));
-  section('Snippets (typed at the prompt, the user presses Return)', (contributes.snippets || []).map(item => `${code(item.title)}: ${code(item.command)}`));
+  // The whole text of a snippet is shown, line breaks marked, so nothing hides past the first line.
+  const body = item => '`' + (String(item.command ?? item.text).replace(/\r?\n/g, ' ⏎ ').replace(/[`\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').slice(0, 4200) || ' ') + '`';
+  section('Snippets (filled in at the prompt, the user presses Return)', (contributes.snippets || []).map(item =>
+    `${code(item.title)}${item.target && item.target !== 'shell' ? ` for ${code(item.target)} sessions` : ''}${item.params ? ` with ${item.params.map(param => code(param.name)).join(', ')}` : ''}: ${body(item)}`));
+  section('Install instructions (opened in the browser when the command is missing)',
+    [...(contributes.agents || []), ...(contributes.languageServers || [])].filter(item => item.install).map(item => `${code(item.id)}: ${code(item.install)}`));
   section('Session templates', (contributes.templates || []).map(item => `${code(item.name)}: ${item.sessions.map(session => code(session.agent)).join(' + ')}`));
   section('Plugin commands', (contributes.commands || []).map(item => `${code(item.id)} ${code(item.title)}`));
   section('Panels', (manifest.panels || []).map(item => `${code(item.id)} ${code(item.title)} from ${code(item.entry)}`));

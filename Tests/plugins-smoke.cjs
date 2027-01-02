@@ -19,9 +19,12 @@ async function waitFor(check, label, ms=15000) {
 const id='Smoke/Fixture', agent=id+':echo';
 const manifest={manifestVersion:1,id,name:'冒烟夹具',version:'1.0.0',description:'助手、主题和命令片段各一个。',engines:{agentterm:'>=0.1.0'},
   contributes:{
-    agents:[{id:'echo',name:'夹具助手',commands:['agentterm-no-such-cli','sh'],args:['-c','echo PLUGIN-AGENT-$((40+2)); exec sleep 600'],icon:'M4 4h16v16H4z'}],
+    agents:[{id:'echo',name:'夹具助手',commands:['agentterm-no-such-cli','sh'],args:['-c','echo PLUGIN-AGENT-$((40+2)); exec sleep 600'],icon:'M4 4h16v16H4z'},
+      {id:'ghost',name:'缺席助手',commands:['agentterm-no-such-cli','agentterm-nor-this-one'],install:'https://example.com/ghost/install'}],
     themes:[{id:'plum',name:'Plum',colors:{bg:'#2a1030',accent:'#ffcc00'},terminal:{background:'#2a1030',foreground:'#f0e0f0'},editor:{comment:'#998899'}}],
-    snippets:[{id:'sum',title:'夹具片段',command:'echo SNIP-$((6*7))'}]}};
+    snippets:[{id:'sum',title:'夹具片段',command:'echo SNIP-$((6*7))'},
+      {id:'many',title:'多行片段',group:'夹具',target:'any',text:' && echo MULTI-$((2*4))\necho SECOND-$((3*3))\n'},
+      {id:'ask',title:'带参数的片段',description:'问一个数',command:' && echo PARAM-$(({{n}}+1))',params:[{name:'n',label:'数字',default:'1'}]}]}};
 
 async function run(win,store,sessions,plugins) {
   if (process.platform==='win32') { console.log('SKIP plugin contributions in the window (POSIX shell fixture)'); return; }
@@ -53,10 +56,12 @@ async function run(win,store,sessions,plugins) {
     assert.equal(await page('document.querySelector(\'#welcome [data-act="quick:5"] svg.agent path\').getAttribute("d")'),'M4 4h16v16H4z');
     const listed=await invoke('pluginList');
     assert.deepEqual(listed.plugins.map(item=>[item.id,item.name,item.version,item.enabled,item.tier,item.code,item.problem]),[[id,'冒烟夹具','1.0.0',true,'listed',false,undefined]]);
-    assert.deepEqual(listed.contributions.agents,[{key:agent,plugin:id,id:'echo',name:'夹具助手',icon:'M4 4h16v16H4z'}]);
+    assert.deepEqual(listed.contributions.agents,[{key:agent,plugin:id,id:'echo',name:'夹具助手',icon:'M4 4h16v16H4z'},
+      {key:id+':ghost',plugin:id,id:'ghost',name:'缺席助手',install:true}]);
+    assert.ok(!JSON.stringify(listed.contributions).includes('example.com'),'the window is not told the address of the install instructions');
     assert.ok(!JSON.stringify(listed.contributions.agents).includes('sleep'),'the window is not told what the assistant runs');
     // Operations other modules provide pass the preload allowlist and reach the main process.
-    for (const op of ['pluginIndex','pluginPrepare','pluginCommit','pluginCancel','pluginUpdates','pluginCommand','pluginPanelPost','pluginOnline'])
+    for (const op of ['pluginIndex','pluginPrepare','pluginCommit','pluginCancel','pluginUpdates','pluginCommand','pluginPanelPost','pluginOnline','pluginGuide'])
       assert.match(await page('window.desktop.invoke('+JSON.stringify(op)+',{}).then(()=>"",error=>error.message)'),/^$|Error invoking remote method/,op);
     console.log('PASS pluginList over IPC; a plugin installed at run time appears on the welcome page');
 
@@ -103,6 +108,43 @@ async function run(win,store,sessions,plugins) {
     await delay(700);
     assert.ok(!(await text('.pane:not([hidden]) .xterm-rows')).includes('SNIP-42'),'the snippet is not executed');
     console.log('PASS command snippet is typed into the shell prompt without running');
+
+    // Several lines arrive as one bracketed paste: both are at the prompt and neither has run.
+    const screen=async()=>(await text('.pane:not([hidden]) .xterm-rows')).replace(/\s+/g,'');
+    await click('#toolbar [data-act="search"]');
+    await waitFor(()=>has('#results [data-act="snippet:1"]'),'multi-line snippet in the search panel');
+    assert.match(await text('#results [data-act="snippet:1"]'),/多行片段.*命令片段 · 夹具 · && echo MULTI/);
+    await click('#results [data-act="snippet:1"]');
+    await waitFor(async()=>{const shown=await screen();return shown.includes('echoMULTI-$((2*4))')&&shown.includes('echoSECOND-$((3*3))');},'both lines of the snippet at the prompt');
+    await delay(700);
+    assert.ok(!/SNIP-42|MULTI-8|SECOND-9/.test(await screen()),'no line of the snippet is executed');
+    // A snippet with a parameter asks first; Return in the form fills it in, still without running.
+    await click('#toolbar [data-act="search"]');
+    await waitFor(()=>has('#results [data-act="snippet:2"]'),'parameter snippet in the search panel');
+    await click('#results [data-act="snippet:2"]');
+    await waitFor(()=>has('#dialog[open] #snipParam0'),'the parameter form');
+    assert.equal(await page('document.activeElement.id'),'snipParam0');
+    assert.equal(await page('document.querySelector("#snipParam0").value'),'1');
+    await page('document.querySelector("#snipParam0").value="41"');
+    await page('document.querySelector("#snipParam0").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');
+    await waitFor(async()=>(await screen()).includes('echoPARAM-$((41+1))'),'the snippet with its parameter at the prompt');
+    assert.ok(!await has('#dialog[open]'),'the form closes');
+    await delay(700);
+    assert.ok(!/SNIP-42|MULTI-8|SECOND-9|PARAM-42/.test(await screen()),'still nothing is executed');
+    console.log('PASS multi-line and parameter snippets are filled in as one draft without running');
+
+    // An assistant whose CLI is missing says so and offers the install instructions of its plugin.
+    await click('.pane:not([hidden]) .heading [data-act^="new:"]');
+    await waitFor(()=>has('#dialog[open] [data-act="agent:6"]'),'new-session dialog with the second plugin assistant');
+    await click('#dialog [data-act="agent:6"]');
+    await click('#dialog [data-act="create"]');
+    await waitFor(()=>has('.pane:not([hidden]) .heading [data-act^="agentGuide:"]'),'the install instructions offered in the heading');
+    assert.match(await text('.pane:not([hidden]) .term'),/未找到 agentterm-no-such-cli 或 agentterm-nor-this-one CLI/);
+    await click('.pane:not([hidden]) .heading [data-act^="agentGuide:"]');
+    await waitFor(()=>(global.pluginOpened||[]).includes('https://example.com/ghost/install'),'the install instructions opening in the browser');
+    await assert.rejects(invoke('pluginGuide',{key:agent}),/没有提供安装说明/);
+    await assert.rejects(invoke('pluginGuide',{key:'https://evil.example/'}),/没有提供安装说明/);
+    console.log('PASS a missing CLI offers the install instructions declared by its plugin');
 
     // Switched off: contributions leave the interface, the theme falls back, the assistant cannot start.
     const off=await invoke('pluginEnable',{id:'smoke/fixture',enabled:false});

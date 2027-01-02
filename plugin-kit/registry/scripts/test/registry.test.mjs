@@ -185,8 +185,9 @@ test('review: the report lists contributions, commands and permissions, and neut
     name: '<img src=x> @everyone `tick`', main: 'main.js', panels: [{ id: 'board', title: 'Board', entry: 'panel.html' }],
     permissions: ['sessions:read', 'terminal:write', 'network:api.example.com'],
     contributes: {
-      agents: [{ id: 'aider', name: 'Aider', commands: ['aider'], args: ['--yes'] }],
-      snippets: [{ id: 'danger', title: 'Clean | all', command: 'rm -rf ~' }],
+      agents: [{ id: 'aider', name: 'Aider', commands: ['aider'], args: ['--yes'], install: 'https://example.com/install' }],
+      snippets: [{ id: 'danger', title: 'Clean | all', command: 'rm -rf ~' },
+        { id: 'ask', title: 'Ask', target: 'agent', text: 'line one\nrun `{{what}}` @everyone', params: [{ name: 'what' }] }],
       commands: [{ id: 'sync', title: 'Sync' }]
     }
   });
@@ -199,6 +200,9 @@ test('review: the report lists contributions, commands and permissions, and neut
   assert.match(report, /Runs plugin code \| \*\*yes\*\*/);
   assert.match(report, /- `aider --yes`/);
   assert.match(report, /`Clean \| all`: `rm -rf ~`/);
+  // Every line of a multi-line snippet is in front of the reviewer, still as inert inline code.
+  assert.match(report, /`Ask` for `agent` sessions with `what`: `line one ⏎ run  \{\{what\}\}  @everyone`/);
+  assert.match(report, /Install instructions[^\n]*\n\n- `aider`: `https:\/\/example\.com\/install`/);
   assert.match(report, /:warning: `terminal:write`: types into a session/);
   assert.match(report, /:warning: `network:api\.example\.com`/);
   assert.match(report, /- `sessions:read`\n/);

@@ -18,7 +18,7 @@ Ask the user if it is not clear. Pick the smallest kind that does the job.
 | Another assistant CLI in the list of assistants | `contributes.agents` | no |
 | Semantic highlighting, diagnostics, hover and go to definition for a language from a language server | `contributes.languageServers` | no |
 | Colours for the interface, terminal and editor | `contributes.themes` | no |
-| Ready-made commands in the search panel | `contributes.snippets` | no |
+| Ready-made commands, or prompts for assistants, in the search panel | `contributes.snippets` | no |
 | A preset of sessions opened together | `contributes.templates` | no |
 | A panel in the work area, reactions to session changes, notifications, reading or writing project files | `main` + `panels` + `permissions` | yes |
 
