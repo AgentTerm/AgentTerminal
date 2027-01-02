@@ -362,6 +362,38 @@ function welcome(){
     <div class="hint">使用本机安装的命令行工具和各自的登录状态。</div>
     </div>`;
 }
+// ==== Panes inside the inspector: a side pane with a draggable edge. `wide`: there is room for two columns ====
+// Each pane has a stored size in `layout`. Column panes leave at least 340 px to the content beside them.
+let wide=false;
+const panes={tree:{size:220,min:150,max:420},list:{size:250,min:170,max:460},rows:{size:170,min:64,max:520,row:true}};
+function paneSize(key,right=parseFloat(document.documentElement.style.getPropertyValue?.('--right'))||layout.right){
+  const pane=panes[key],size=Number.isFinite(layout[key])?layout[key]:pane.size;
+  return Math.round(clamp(size,pane.min,pane.row?pane.max:Math.max(pane.min,Math.min(pane.max,right-340))));
+}
+// `side` and `main` are markup. A `rows` pane sits above the content, the others to its left.
+const split=(key,side,main)=>`<div class="split grow ${panes[key].row?'rows':'cols'}"><div class="splitSide col" style="flex-basis:var(--pane-${key})">${side}</div>
+  <div class="splitGrip" data-pane="${key}" role="separator" tabindex="0" aria-orientation="${panes[key].row?'horizontal':'vertical'}" aria-label="调整分栏大小" title="拖动调整，双击恢复默认"></div>
+  <div class="splitMain grow col">${main}</div></div>`;
+function paneSet(key,size){layout[key]=size===undefined?undefined:Math.round(clamp(size,panes[key].min,panes[key].max));sizes()}
+document.addEventListener('pointerdown',e=>{
+  const grip=e.target.closest?.('.splitGrip');
+  if(!grip||e.button)return;
+  e.preventDefault();grip.setPointerCapture(e.pointerId);
+  const key=grip.dataset.pane,row=panes[key].row,box=grip.previousElementSibling.getBoundingClientRect();
+  grip.onpointermove=event=>paneSet(key,row?event.clientY-box.top:event.clientX-box.left);
+  grip.onlostpointercapture=()=>{grip.onpointermove=null;store()};
+});
+document.addEventListener('dblclick',e=>{
+  const key=e.target.closest?.('.splitGrip')?.dataset.pane;
+  if(key){paneSet(key);store();return}
+  // The panel's own edge: between the compact width and one with room for two columns.
+  if(e.target.closest?.('#inspector>.grip')&&!zoom){layout.right=wide?390:Math.round(Math.max(700,innerWidth*.56));sizes();store()}
+});
+document.addEventListener('keydown',e=>{
+  const key=e.target.dataset?.pane&&e.target.matches?.('.splitGrip')?e.target.dataset.pane:'';
+  const step=key&&({ArrowLeft:-16,ArrowUp:-16,ArrowRight:16,ArrowDown:16})[e.key];
+  if(step){e.preventDefault();paneSet(key,paneSize(key)+step);store()}
+});
 function sizes(){
   const showRight=(!!current||!!plug.solo)&&layout.inspector;
   const available=innerWidth;
@@ -373,6 +405,12 @@ function sizes(){
   root.hidden=zoom;
   document.documentElement.style.setProperty('--left',left+'px');
   document.documentElement.style.setProperty('--right',right+'px');
+  // Two panes side by side from 640 px on, one below 600. In between the panel stays as it is,
+  // so dragging its edge across the limit does not flicker.
+  const was=wide;
+  wide=showRight&&right>=(wide?600:640);
+  for(const key of Object.keys(panes))document.documentElement.style.setProperty('--pane-'+key,paneSize(key,right)+'px');
+  if(was!==wide&&showRight&&ready)queueMicrotask(()=>{if(layout.inspector)inspector()});
   requestAnimationFrame(()=>[current,pair].forEach(id=>{
     const item=running.get(id);
     if(item?.host.clientWidth&&live(id))item.term?.fit();

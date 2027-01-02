@@ -167,7 +167,11 @@ class Store {
     const sort = ['manual', 'recent', 'state'].includes(layout.sort) ? layout.sort : 'manual';
     // The chosen plugin theme, by its global key. Absent means the built-in look.
     const theme = typeof layout.theme === 'string' && /^[\w.-]{1,150}\/[\w.-]{1,100}:[a-z0-9-]{1,40}$/.test(layout.theme) ? { theme: layout.theme } : {};
-    const json = JSON.stringify({ projects, folded, layout: { left, right, sidebar, inspector, sort, ...theme } });
+    // Pane sizes inside the inspector, and which side panes the user put away. Absent means the default.
+    const panes = {};
+    for (const key of ['tree', 'list', 'rows']) if (Number.isFinite(layout[key]) && layout[key] >= 0 && layout[key] <= 2000) panes[key] = layout[key];
+    for (const key of ['treeOff', 'listOff']) if (layout[key] === true) panes[key] = true;
+    const json = JSON.stringify({ projects, folded, layout: { left, right, sidebar, inspector, sort, ...panes, ...theme } });
     if (!Array.isArray(sessions) || !Array.isArray(projects) || !Array.isArray(folded) ||
         Buffer.byteLength(json) > 4194304) throw Error('无效的布局。');
     const plain = names !== undefined && (!names || typeof names !== 'object' || Array.isArray(names));

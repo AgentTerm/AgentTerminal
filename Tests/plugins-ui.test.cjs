@@ -180,7 +180,8 @@ test('themes: checked colours become CSS variables, terminal and editor follow, 
     tile:'var(--x)',line:5,muted:null,ink:'#fff}body{display:none',accent:'#00ff00',junk:'#ffffff'}};
   const r=await launch({projects:[base],sessions:[],layout:{theme:'Octo/Demo:evil'}},data({themes:[evil]}));
   assert.deepEqual(Object.fromEntries(r.styles),{'--bg':'','--side':'','--panel':'','--tile':'','--line':'','--muted':'','--ink':'','--mint':'#00ff00','--red':'','--green':'',
-    '--left':r.styles.get('--left'),'--right':r.styles.get('--right')});
+    '--left':r.styles.get('--left'),'--right':r.styles.get('--right'),
+    ...Object.fromEntries([...r.styles].filter(([name])=>name.startsWith('--pane-')))});
 });
 
 test('a light theme marks the page, tells the editor and gives the terminal dark text even when it names no terminal colours',async()=>{

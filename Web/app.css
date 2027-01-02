@@ -95,6 +95,12 @@ main{display:flex;flex:1;min-height:0;overflow:hidden}
 .grip:hover,.grip:active{background:color-mix(in srgb,var(--mint) 26.67%,transparent)}
 #sidebar .grip{right:-3px}
 #inspector .grip{left:-3px}
+.split{display:flex;min-width:0;min-height:0;overflow:hidden}.split.rows{flex-direction:column}
+.splitSide{flex:0 0 auto;min-width:0;min-height:0;overflow:hidden}.splitMain{min-width:0;min-height:0;overflow:hidden}
+.splitGrip{flex:none;position:relative;z-index:5;background:var(--line);outline:none}
+.cols>.splitGrip{width:1px;cursor:col-resize}.rows>.splitGrip{height:1px;cursor:row-resize}
+.splitGrip::after{content:"";position:absolute}.cols>.splitGrip::after{inset:0 -3px}.rows>.splitGrip::after{inset:-3px 0}
+.splitGrip:hover::after,.splitGrip:active::after,.splitGrip:focus-visible::after{background:color-mix(in srgb,var(--mint) 26.67%,transparent)}
 #nav{padding:14px 12px 10px;gap:6px}
 #nav button,#navEnd button{height:35px;justify-content:flex-start;padding:0 11px;gap:10px;border-radius:8px}
 #navEnd .icon{width:30px;padding:0;justify-content:center}
