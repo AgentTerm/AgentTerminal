@@ -495,7 +495,8 @@ async function run(win,store,sessions) {
       await click('dialog[open] [data-act="languageOn"]');
       const served=await waitFor(async()=>{
         const p={first:await paint('first'),total:await paint('total'),add:await paint('add'),chip:await call('text','#langChip')};
-        return p.first&&p.total&&p.first!==p.total&&p.chip==='语义 · clangd' ? p : null;
+        // Words are repainted one by one: wait for the parameter's own look, not for any difference.
+        return /italic/.test(p.first||'')&&p.total&&p.first!==p.total&&p.chip==='语义 · clangd' ? p : null;
       },'semantic tokens from clangd',40000);
       assert.match(served.first,/italic/,'parameters are italic: '+served.first);
       assert.notEqual(served.add,served.total,'function vs variable');
