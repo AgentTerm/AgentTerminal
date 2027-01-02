@@ -217,7 +217,7 @@ test('code plugins: main, panels, commands, permissions', () => {
   rejects(code({ main: undefined, panels: undefined, permissions: undefined }), 'contributes.commands', 'commands need main');
   rejects(manifest => { manifest.panels = [{ id: 'a', title: 'A', entry: 'p.html' }]; }, 'panels', 'panels need main');
   rejects(manifest => { manifest.permissions = ['notifications']; }, 'permissions', 'permissions need main');
-  accepts(code({ permissions: ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications', 'network:api.github.com'] }));
+  accepts(code({ permissions: ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications', 'navigate', 'terminal:fill', 'network:api.github.com'] }));
   for (const permission of ['sessions:write', 'network', 'network:', 'network:*.example.com', 'network:example', 'network:https://example.com', 'network:example.com:443', 'network:example.com/path', 'network:Example.com', 'network:127.0.0.1', 5]) {
     rejects(code({ permissions: [permission] }), 'permissions[0]', String(permission));
   }

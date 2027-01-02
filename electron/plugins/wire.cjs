@@ -5,6 +5,8 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const os = require('node:os');
+const { directory } = require('../blocks.cjs');
 const { Installer } = require('./install.cjs');
 const { Hosts } = require('./host.cjs');
 const { Details, translation } = require('./details.cjs');
@@ -16,12 +18,64 @@ const REASONS = { unresponsive: '插件超过 10 秒没有响应，已停用。'
 // Escape sequences are the terminal's business; a plugin reads text.
 const plain = text => text.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][^\x1b]*\x1b\\|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]|[\x00-\x08\x0b-\x1f\x7f]/g, '');
 
+
+// What a session's output says about its terminal: whether pastes are bracketed (mode 2004, ended
+// by a reset) and the directory the shell reports (OSC 7). `carry` holds a sequence cut by a packet.
+const SIGNS = /\x1b\[\?([0-9;]{1,40})([hl])|\x1bc|\x1b\]7;([^\x07\x1b]{0,8200})(?:\x07|\x1b\\)/g;
+const HOST = os.hostname();
+function observe(track, text) {
+  if (!track.carry && !text.includes('\x1b')) return;
+  const all = track.carry + text;
+  let end = 0;
+  for (const found of all.matchAll(SIGNS)) {
+    end = found.index + found[0].length;
+    if (found[2]) { if (found[1].split(';').includes('2004')) track.paste = found[2] === 'h'; }
+    else if (found[3] !== undefined) track.cwd = directory(found[3], HOST) || track.cwd;
+    else track.paste = false;
+  }
+  const open = Math.max(all.lastIndexOf('\x1b['), all.lastIndexOf('\x1b]')), rest = open >= end ? all.slice(open) : '';
+  const cut = rest.length <= 8300 && (rest[1] === ']' ? !rest.includes('\x07') && !rest.includes('\x1b\\') : /^\x1b\[[0-9;?]*$/.test(rest));
+  track.carry = rest && cut ? rest : all.endsWith('\x1b') ? '\x1b' : '';
+}
+// The branch a directory is on, read from the repository's HEAD file. No Git process runs for it.
+async function head(dir) {
+  const start = async file => {
+    const handle = await fsp.open(file, 'r');
+    try { const { bytesRead, buffer } = await handle.read(Buffer.alloc(1024), 0, 1024, 0); return buffer.toString('utf8', 0, bytesRead); }
+    finally { await handle.close(); }
+  };
+  try {
+    for (let at = dir, depth = 0; depth < 40; depth++) {
+      const git = path.join(at, '.git'), stat = await fsp.lstat(git).catch(() => null);
+      if (stat) {
+        // A worktree has a file here that names its own directory inside the repository.
+        const link = stat.isFile() ? /^gitdir: (.+?)\r?\n?$/.exec(await start(git)) : null;
+        if (!link && !stat.isDirectory()) return '';
+        const ref = /^ref: refs\/heads\/([^\s\u0000-\u001f\u007f]{1,400})\r?\n?$/.exec(await start(path.join(link ? path.resolve(at, link[1]) : git, 'HEAD')));
+        return ref ? ref[1] : '';
+      }
+      const up = path.dirname(at);
+      if (up === at) break;
+      at = up;
+    }
+  } catch {}
+  return '';
+}
+// `dir` as a path below `root` with forward slashes, or '' for the root itself and for anything outside it.
+function below(root, dir) {
+  if (typeof dir !== 'string' || !path.isAbsolute(dir)) return '';
+  const rel = path.relative(root, dir);
+  return !rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel) ? '' : rel.split(path.sep).join('/');
+}
+
 // electron: the Electron module. plugins: registry.cjs. sessions: sessions.cjs. watcher: status.cjs.
 // queued(op, args): the application's disk queue. resolveFile: workspace.cjs. window(): the main
 // window or null. quiet: no system notifications (tests). registryUrl, fetch: for tests.
 function wire({ electron, home, store, plugins, sessions, watcher, queued, resolveFile, window, quiet = false,
   registryUrl = REGISTRY_URL, fetch: fetcher = globalThis.fetch, system }) {
   const listeners = new Set(), outputs = new Map(), tails = new Map(), faults = new Map(), tickets = new Map(), notes = new Set();
+  const tracks = new Map(), marks = new Map(), branches = new Map();
+  let polling = null, moved = null;
   const root = path.join(home, 'Plugins');
   const project = id => {
     const row = store.session(id);
@@ -29,13 +83,87 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
     return store.directory(row.project);
   };
 
+  // A worker that answers is a running session, also when this window is not attached to it.
+  const status = id => watcher.states.get(id)?.state || (sessions.links.has(id) || watcher.states.has(id) ? 'running' : 'stopped');
+  // When the status a plugin sees began: the worker's clock where it reports that state, otherwise
+  // the moment this process first saw it. Kept here because the worker's clock also restarts when
+  // a finished turn is read, which is not a change a plugin can see.
+  function since(id) {
+    const now = status(id), exact = watcher.states.get(id);
+    let mark = marks.get(id);
+    if (!mark || mark.status !== now) marks.set(id, mark = { status: now, at: exact?.state === now && exact.since > 0 ? exact.since : Date.now() });
+    return mark.at;
+  }
+  function follow() {
+    const rows = store.load().sessions;
+    for (const row of rows) since(row.id);
+    for (const id of marks.keys()) if (!rows.some(row => row.id === id)) marks.delete(id);
+    return rows;
+  }
+  // Branch names by directory. A listing reuses an answer for two seconds; `fresh` asks again.
+  async function heads(dirs, fresh = false) {
+    const wanted = new Set(dirs), time = Date.now();
+    for (const dir of branches.keys()) if (!wanted.has(dir)) branches.delete(dir);
+    for (const dir of wanted) if (fresh || !branches.has(dir) || time - branches.get(dir).at > 2000) branches.set(dir, { branch: await head(dir), at: Date.now() });
+    return branches;
+  }
+  const changed = () => { try { follow(); } catch {} for (const listener of listeners) { try { listener(); } catch {} } };
+  // Nothing announces a checkout made in a terminal, so HEAD files are looked at every few
+  // seconds, and only while a plugin is listening.
+  function poll() {
+    if (!listeners.size) { clearInterval(polling); polling = null; return; }
+    polling ||= setInterval(async () => {
+      const dirs = store.load().sessions.map(row => row.project), before = dirs.map(dir => branches.get(dir)?.branch).join('\n');
+      const now = await heads(dirs, true).catch(() => null);
+      if (now && dirs.map(dir => now.get(dir)?.branch).join('\n') !== before) changed();
+    }, 5000);
+    polling.unref?.();
+  }
+  // Typed into the session. The worker takes input as base64, in packets of limited size; a packet
+  // never ends inside a character, and a filled text (at most 16384 characters) is always one packet.
+  async function type(id, text) {
+    const bytes = Buffer.from(text, 'utf8');
+    for (let at = 0, end; at < bytes.length; at = end) {
+      end = Math.min(bytes.length, at + 90000);
+      while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
+      const link = sessions.links.get(id);
+      if (!link) throw Error('会话没有在运行。');
+      await sessions.call('input', { id, token: link.token, data: bytes.subarray(at, end).toString('base64') });
+    }
+    return true;
+  }
+  // A notification was clicked: the window comes forward, on the session the plugin named if it still exists.
+  function clicked(id, session) {
+    const win = window();
+    if (!win) return;
+    win.show(); win.focus();
+    const item = plugins.get(id);
+    if (session && store.session(session) && item?.enabled && (item.granted || []).includes('sessions:read')) win.webContents.send('menu', 'select:' + session);
+  }
+  // Changes what the window shows, never what is on disk. Whether the file exists is for the window
+  // to find out and to tell the user; nothing about it goes back to the plugin.
+  function show(message) {
+    const win = window();
+    if (!win) throw Error('窗口不可用。');
+    win.webContents.send('pluginNavigate', message);
+  }
+
   const backends = {
     sessions: {
-      list: () => store.load().sessions.map(s => ({ id: s.id, title: s.title, agent: s.agent,
-        status: watcher.states.get(s.id)?.state || (sessions.links.has(s.id) ? 'running' : 'stopped'),
-        // The display name only: a plugin without workspace access learns no path.
-        project: path.basename(s.base) })),
-      subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }
+      async list() {
+        const rows = follow(), names = await heads(rows.map(row => row.project));
+        return rows.map(s => ({ id: s.id, title: s.title, agent: s.agent, status: status(s.id),
+          // The display name only: a plugin without workspace access learns no path.
+          project: path.basename(s.base), branch: names.get(s.project)?.branch || '', worktree: s.project !== s.base,
+          since: marks.get(s.id)?.at || 0, created: s.created,
+          // Where the shell says it is, and only as a path below the session's own directory.
+          cwd: below(s.project, tracks.get(s.id)?.cwd) }));
+      },
+      subscribe(listener) { listeners.add(listener); poll(); return () => { listeners.delete(listener); poll(); }; }
+    },
+    navigate: {
+      focus(_plugin, id) { project(id); show({ session: id }); },
+      open(_plugin, id, file, line, column) { project(id); show({ session: id, path: file, line, column }); }
     },
     terminal: {
       tail(id, lines) { project(id); return plain(tails.get(id) || '').split('\n').slice(-lines).join('\n'); },
@@ -45,11 +173,16 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
         outputs.get(id).add(listener);
         return () => outputs.get(id)?.delete(listener);
       },
-      send(id, text) {
+      send(id, text) { project(id); return type(id, text); },
+      // Put at the prompt as one bracketed paste, which the program reads as text: it is never submitted.
+      fill(id, text) {
         project(id);
-        const link = sessions.links.get(id);
-        if (!link) throw Error('会话没有在运行。');
-        return sessions.call('input', { id, token: link.token, data: text });
+        if (!sessions.links.has(id)) throw Error('会话没有在运行。');
+        // An approval prompt takes single keys, so anything put there could answer it.
+        if (watcher.states.get(id)?.state === 'approval') throw Error('会话正在等待审批，不能填入文字。');
+        // Where the program has not asked for bracketed pastes the characters would act as keys.
+        if (!tracks.get(id)?.paste) throw Error('这个会话的终端没有开启括号粘贴模式，无法只填入不提交。');
+        return type(id, '\x1b[200~' + text.replace(/\n/g, '\r') + '\x1b[201~');
       }
     },
     workspace: {
@@ -71,14 +204,14 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
       status: id => queued('status', { project: project(id) }),
       diff: (id, file) => queued('diff', { project: project(id), path: file })
     },
-    notify(id, title, body) {
-      if (quiet) { (global.pluginNotes ||= []).push({ id, title, body }); return; }
+    notify(id, title, body, session = '') {
+      if (quiet) { (global.pluginNotes ||= []).push({ id, title, body, session, click: () => clicked(id, session) }); return; }
       if (!electron.Notification.isSupported()) return;
       // Always names its plugin, so a notification cannot pass for the application's own.
       const note = new electron.Notification({ title: '插件「' + (plugins.get(id)?.manifest?.name || id) + '」', body: body ? title + '\n' + body : title });
       notes.add(note);
       note.on('close', () => notes.delete(note));
-      note.on('click', () => { notes.delete(note); const win = window(); if (win) { win.show(); win.focus(); } });
+      note.on('click', () => { notes.delete(note); clicked(id, session); });
       note.show();
     },
     storage: {
@@ -99,7 +232,8 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
       try { plugins.enable(id, false); } catch {}
     },
     // Where the system's own proxy settings are read from (the window's session has none).
-    options: system ? { system } : {}
+    options: system ? { system } : {},
+    electron
   });
   hosts.serve(electron.session.defaultSession);
 
@@ -270,7 +404,8 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
       }
       case 'pluginCancel': tickets.delete(args.ticket); return installer.cancel(args.ticket);
       case 'pluginCommand': return hosts.invoke(args.id, args.command);
-      case 'pluginPanelPost': return hosts.relay(args.id, args.panel, args.data);
+      // `gesture` is the window's own reading of the frame that sent the message, not part of the message.
+      case 'pluginPanelPost': return hosts.relay(args.id, args.panel, args.data, args.gesture === true);
     }
     throw Error('不支持的操作。');
   }
@@ -280,15 +415,29 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
     has: op => typeof op === 'string' && op.startsWith('plugin'),
     // Terminal output on its way to the window. packet.data and packet.replay are base64.
     output(id, packet) {
-      const raw = packet && (packet.replay || packet.data);
-      if (typeof raw !== 'string' || !raw) return;
-      const text = Buffer.from(raw, 'base64').toString('utf8');
-      tails.set(id, ((packet.replay ? '' : tails.get(id) || '') + text).slice(-TAIL));
-      const set = outputs.get(id);
-      if (set?.size && !packet.replay) { const clean = plain(text); if (clean) for (const listener of set) { try { listener(clean); } catch {} } }
+      if (!packet) return;
+      if (packet.exit != null) { tracks.delete(id); return; }
+      if (!tracks.has(id)) tracks.set(id, { paste: false, cwd: '', carry: '', replaying: false });
+      const track = tracks.get(id), where = track.cwd;
+      // Sent with a snapshot, which itself no longer holds what the shell reported.
+      if (typeof packet.shell?.cwd === 'string' && packet.shell.cwd.length <= 4096) track.cwd = packet.shell.cwd;
+      const raw = packet.replay || packet.data;
+      if (typeof raw === 'string' && raw) {
+        // A snapshot arrives in parts and replaces what was known; its modes are at its end.
+        const first = !!packet.replay && !track.replaying;
+        track.replaying = !!packet.replay;
+        if (first) Object.assign(track, { paste: false, carry: '' });
+        const text = Buffer.from(raw, 'base64').toString('utf8');
+        tails.set(id, ((first ? '' : tails.get(id) || '') + text).slice(-TAIL));
+        observe(track, text);
+        const set = outputs.get(id);
+        if (set?.size && !packet.replay) { const clean = plain(text); if (clean) for (const listener of set) { try { listener(clean); } catch {} } }
+      } else track.replaying = false;
+      // A directory change is told to listening plugins, a burst of them once.
+      if (track.cwd !== where && listeners.size) moved ||= setTimeout(() => { moved = null; changed(); }, 500);
     },
     // The session list or a session's state changed.
-    changed() { for (const listener of listeners) { try { listener(); } catch {} } },
+    changed,
     // A panel frame may load its own plugin's pages and nothing else.
     guard(web) {
       web.on('will-frame-navigate', event => {
@@ -300,7 +449,7 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
         if (!next || next.protocol !== 'agentterm-plugin:' || (!fresh && (now.protocol !== next.protocol || now.host !== next.host))) event.preventDefault();
       });
     },
-    shutdown() { try { hosts.shutdown(); } catch {} try { installer.dispose(); } catch {} }
+    shutdown() { clearInterval(polling); clearTimeout(moved); try { hosts.shutdown(); } catch {} try { installer.dispose(); } catch {} }
   };
 }
-module.exports = { wire };
+module.exports = { wire, observe, head, below };

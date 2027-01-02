@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('desktop',{
   onDiagnostics: callback=>ipcRenderer.on('diagnostics',(_event,payload)=>callback(payload)),
   onPlugins: callback=>ipcRenderer.on('plugins',()=>callback()),
   onPluginPanel: callback=>ipcRenderer.on('pluginPanel',(_event,message)=>callback(message)),
+  onPluginNavigate: callback=>ipcRenderer.on('pluginNavigate',(_event,message)=>callback(message)),
   onPacket: callback=>ipcRenderer.on('packet',async (_event,id,token,packet)=>{
     try { await callback(token,packet); }
     finally { if (packet.data || packet.replay) ipcRenderer.send('ack',id,token); }

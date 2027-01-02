@@ -211,24 +211,42 @@
 - `panels` 里的每一项在右侧工作面板里成为一个标签页，内容是 `<iframe sandbox="allow-scripts" src="agentterm-plugin://<id>/<entry>">`。
 - 面板里没有 `agentterm` 对象。面板与自己的宿主之间只能用 `postMessage` 传递可结构化克隆的数据，由主窗口原样转发，主窗口不解释内容、不把内容当 HTML 使用。单条消息不超过 256 KiB。
 - 主窗口的内容安全策略增加 `frame-src agentterm-plugin:`，其余不变。
+- **主题色。** 面板加载完成时和界面颜色变化时，主窗口向面板发一条 `{ agentterm: "theme", colors: { bg, side, panel, tile, line, muted, ink, accent, red, green } }`，值是当前界面实际使用的十个颜色（`#rgb`、`#rrggbb` 或 `#rrggbbaa`，取不到的键不出现）。带 `agentterm` 属性的消息来自应用，其余来自插件自己的宿主。
+- **用户操作的凭据。** 面板用 `window.parent.postMessage(data, { targetOrigin: "*", includeUserActivation: true })` 发消息时，主窗口读取浏览器随消息给出的 `event.userActivation.isActive`（发送方页面此刻是否处于用户刚操作过的状态，页面脚本无法伪造，也与消息内容无关），为真时在转发给主进程的 `pluginPanelPost` 里带上 `gesture: true`。这是「导航」接口判断用户是否刚操作过面板的唯一依据，见 5.3。
 
 ### 5.3 权限与接口
 
 | 权限 | 开放的接口 | 说明 |
 | --- | --- | --- |
 | （无需权限） | `agentterm.plugin`（id、version）、`agentterm.storage.get/set/delete/keys`、`agentterm.panel.post(panelId, data)`、`agentterm.panel.onMessage(cb)`、`agentterm.commands.register(id, handler)` | 存储每个插件上限 1 MiB；命令须在清单的 `contributes.commands` 里声明标题 |
-| `sessions:read` | `agentterm.sessions.list()`、`agentterm.sessions.onChange(cb)` | 会话的标识、标题、助手、状态、项目显示名。不含终端内容和完整路径 |
+| `sessions:read` | `agentterm.sessions.list()`、`agentterm.sessions.onChange(cb)` | 会话的标识、标题、助手、状态、项目显示名、当前分支、是否工作树、进入当前状态的时间、创建时间、项目内的所在目录。不含终端内容和完整路径 |
 | `terminal:read` | `agentterm.terminal.onOutput(sessionId, cb)`、`agentterm.terminal.tail(sessionId, lines)` | 能看到终端里的全部输出，可能含密钥。确认框单独高亮 |
-| `terminal:write` | `agentterm.terminal.send(sessionId, text)` | 向会话输入文字，等同于用户键入，可执行任意命令。确认框单独高亮 |
+| `terminal:write` | `agentterm.terminal.send(sessionId, text)`，以及 `terminal:fill` 的接口 | 向会话输入文字，等同于用户键入，可执行任意命令。确认框单独高亮 |
+| `terminal:fill` | `agentterm.terminal.fill(sessionId, text)` | 把文字以粘贴方式填进提示符，绝不提交：由用户检查后自己按回车。比 `terminal:write` 弱 |
+| `navigate` | `agentterm.sessions.focus(sessionId)`、`agentterm.editor.open(sessionId, path, { line, column })` | 切换到某个会话、在编辑器里打开项目内的文件并定位。只改变界面显示什么，且只在用户刚操作过本插件之后生效一次 |
 | `workspace:read` | `agentterm.workspace.list(sessionId, dir)`、`agentterm.workspace.read(sessionId, path)` | 仅限该会话所属项目目录之内，沿用应用现有的路径检查 |
 | `workspace:write` | `agentterm.workspace.write(sessionId, path, text)` | 同上 |
 | `git:read` | `agentterm.git.status(sessionId)`、`agentterm.git.diff(sessionId, path)` | 只读 |
-| `notifications` | `agentterm.notify(title, body)` | 每个插件每分钟最多 6 条 |
+| `notifications` | `agentterm.notify(title, body, sessionId?)` | 每个插件每分钟最多 6 条。带 `sessionId` 时还需要 `sessions:read`，用户点击通知会回到那个会话 |
 | `network:<主机>` | 宿主里的 `fetch` 可访问该主机（仅 `https`） | 主机名需完整写出，不支持通配符；最多 8 个 |
 
 代码插件新增一个贡献键 `contributes.commands`：`[{ "id": "sync", "title": "同步看板" }]`，出现在搜索面板里，选中时调用宿主里注册的处理函数。
 
 所有接口返回 Promise。参数由主进程逐项校验类型和大小。未授予权限时返回拒绝，错误信息为「插件没有 <权限> 权限」。
+
+**导航的限制（`navigate`）。** 两个接口都不读写任何东西，只让主窗口换一个会话或打开一个文件，因此要防的是抢走用户的注意力：
+
+- 只有用户刚操作过本插件才生效：面板发来一条带用户操作凭据的消息（5.2），或用户在搜索面板里选了本插件的命令。此后 5 秒内可以导航**一次**，用掉即失效；另外每个插件每 10 秒最多 5 次。不满足时拒绝，错误信息为「只能在用户刚操作过本插件的面板或命令之后导航。」或「导航过于频繁。」。后台运行的插件因此无法自己切换界面。
+- 导航不会把窗口带到前台；有对话框打开时主窗口忽略它。切到没有运行的会话与在侧栏点击它相同，会启动该会话。
+- `editor.open` 的 `path` 是会话所属项目内的相对路径，形状检查与 `workspace:read` 相同（拒绝绝对路径、`..`、反斜杠、`.git`、`git~N`）；`line`、`column` 从 1 开始，不是正整数时视为未给出。文件由主窗口按打开任何文件的同一途径读取。**返回值不反映文件是否存在、能否打开**：调用被接受就返回 `true`，打不开时只在窗口里提示用户，插件得不到任何信息。
+
+**只填入不提交（`terminal:fill`）。** 文字长度 1–16384。主进程先把 `\r\n`、`\r` 统一为换行，把制表符和换行以外的全部控制字符（C0、DEL、C1，含 ESC，以及 U+2028、U+2029）换成空格，去掉末尾的换行，然后作为**一次括号粘贴**（`ESC[200~ … ESC[201~`，内部换行写作回车）送入终端。文字里不可能再有 ESC，所以它结束不了这次粘贴，也构造不出按键或转义序列。下列情况拒绝而不是退而求其次：
+
+- 终端没有开启括号粘贴模式（`ESC[?2004h`）。没有这个模式时字符会被程序当作按键，换行会提交。主进程从窗口已连接会话的输出里跟踪这个模式，未连接的会话一律视为未开启。
+- 会话处于「待审批」状态：审批界面接受单个按键，填进去的文字可能替用户作出回答。
+- 会话没有在运行。
+
+有 `terminal:write` 的插件也可以调用 `terminal.fill`。
 
 ## 6. 主进程模块与 IPC
 
@@ -254,18 +272,18 @@
 | `pluginRemove` | `{ id }` → `pluginList` 的结果 |
 | `pluginUpdates` | → `[{ id, from, to }]`（联网） |
 | `pluginCommand` | `{ id, command }` |
-| `pluginPanelPost` | `{ id, panel, data }` |
+| `pluginPanelPost` | `{ id, panel, data, gesture? }`（`gesture` 由主窗口根据浏览器给出的用户操作状态填写，不来自消息内容） |
 | `pluginOnline` | `{ enabled }` 设置是否允许联网 |
 | `pluginGuide` | `{ key }`：用系统浏览器打开该助手或语言服务器贡献声明的安装说明 |
 
-主进程发给渲染进程的事件：`plugins`（列表或贡献有变化，渲染端重新取 `pluginList`）、`pluginPanel`（`{ id, panel, data }`，宿主发给面板的消息）。
+主进程发给渲染进程的事件：`plugins`（列表或贡献有变化，渲染端重新取 `pluginList`）、`pluginPanel`（`{ id, panel, data }`，宿主发给面板的消息）、`pluginNavigate`（`{ session, path?, line?, column? }`，有 `navigate` 权限的插件在用户操作之后请求切换会话或打开文件）。
 
 `contributions` 的形状：`{ agents: [{ key, plugin, id, name, icon, install? }], languageServers: [...], themes: [...], snippets: [...], templates: [...], commands: [...], panels: [{ key, plugin, id, title, url }] }`。渲染端只用 `key` 引用贡献，不自己拼命令行。
 
 ## 7. 界面
 
 - 顶部栏右侧增加「插件」按钮，打开右侧工作面板里的「插件」标签页：**已安装**（启用开关、更新、卸载、权限）、**浏览**（来自索引，可搜索，显示层级和是否含代码）、**按地址安装**（输入 GitHub 仓库地址，标为未收录）。
-- 安装确认框：名称、来源仓库、层级、版本；贡献清单；将会启动的完整命令；申请的权限，`terminal:read`、`terminal:write`、`workspace:write`、`network:*` 用警示色并附一句后果说明。未收录的插件另有一行提示。
+- 安装确认框：名称、来源仓库、层级、版本；贡献清单；将会启动的完整命令；申请的权限，`terminal:read`、`terminal:write`、`workspace:write`、`network:*` 用警示色并附一句后果说明。`navigate` 的说明是「可以切换到某个会话、在编辑器里打开项目内的文件，并且只在你刚点过它的面板或命令之后」，`terminal:fill` 的说明是「能把文字填进会话的提示符，但不会替你按回车」，两者不用警示色。未收录的插件另有一行提示。
 - 首次进入「浏览」前说明这一步会访问网络，并提供「以后不再询问」和设置里的总开关。
 - 主题在「插件」标签页里选择，即时生效，记入设置。
 
@@ -288,7 +306,11 @@
 - **代码插件的前提。** `panels`、`permissions`、`contributes.commands` 都要求有 `main`；没有 `main` 的是纯声明式插件。
 - **面板地址。** `agentterm-plugin://<主机名>/<入口>`，主机名由标识小写后把 `[a-z0-9]` 以外的字符写成 `-` 加两位十六进制得到（`octo/board` → `octo-2fboard`）。面板框架只能加载自己插件的页面，导航到别的插件会被主窗口拦下。
 - **宿主停用条件。** 超过约 10 秒无响应立即停用；崩溃自动重启，5 分钟内重启 3 次后再崩溃才停用。停用原因显示在插件列表里。
-- **宿主接口的细节。** 会话对象的字段是 `id`、`title`、`agent`、`status`、`project`（项目显示名，不是路径）；`terminal.tail` 和 `terminal.onOutput` 给出去掉转义序列的文本，只覆盖窗口里已连接的会话；`workspace.write` 可新建文件（不覆盖同时出现的文件），改已有文件时走与编辑器相同的保存路径；`storage` 的值按 JSON 保存；`network:<主机>` 不接受 IP 和单标签主机名。
+- **会话对象。** 字段是 `id`、`title`、`agent`、`status`、`project`（项目显示名，不是路径）、`branch`（当前分支名；分离头指针、不是仓库或读不到时为空）、`worktree`（会话是否在应用创建的工作树里）、`since`（进入当前 `status` 的时间，毫秒时间戳）、`created`（创建时间，毫秒；早期版本建的会话为 0）、`cwd`（Shell 会话当前目录相对会话目录的路径，用 `/` 分隔；在会话目录本身、在它之外或未知时为空，绝不给出绝对路径）。`status` 是助手上报的 `working`、`input`、`approval`、`attention`，没有上报时是 `running` 或 `stopped`（后台进程还在、只是窗口没有连接的会话也算 `running`）。`branch` 直接读仓库的 `HEAD` 文件（工作树经 `.git` 文件找到自己的 `HEAD`），不启动 Git；一次列表内的结果最多缓存 2 秒，有插件订阅 `onChange` 时每 5 秒核对一次，变了才通知。`since` 在助手上报该状态的起始时间时取它，否则是本次应用运行中首次看到该状态的时刻；状态不变时它不变（助手一轮结束后被用户查看不算状态变化）。`cwd` 来自 Shell 集成上报的目录（OSC 7）和重连时工作进程带回的目录，只覆盖窗口里已连接的 Shell 会话；变化后约半秒通知 `onChange`。
+- **导航的实现。** 用户操作的凭据由主窗口从 `MessageEvent.userActivation` 读取（Electron 45 的 Chromium 默认提供；取不到时视为没有，导航一律被拒）。主进程在 `Hosts.relay(…, gesture)` 和 `Hosts.invoke` 里记下时刻，`Api.navigation` 检查并用掉它，参数不合法的调用不消耗。通过后主进程向主窗口发 `pluginNavigate` 事件（`{ session, path?, line?, column? }`），`Web/app.js` 的 `agentTermPluginNavigate` 复用选择会话和打开文件的现有流程。用户在面板里的一次点击之后 5 秒内，面板发出的每条消息都带凭据，所以上限由「每 10 秒 5 次」保证，而不是严格的一次点击一次导航。已知的局限：面板页面可以用脚本把键盘焦点拿到自己身上（这一点与导航无关，面板出现时就如此），此后用户敲下的键落在面板里，也算在面板里的操作。
+- **通知跳转的实现。** `notify` 的第三个参数必须是合法的会话标识且插件有 `sessions:read`，否则整个调用被拒、不计入每分钟 6 条。点击时再核对一次：插件仍启用、仍有 `sessions:read`、会话仍存在，才在把窗口带到前台之后选中它（与应用自己的通知走同一个 `select:<id>` 动作，有对话框打开时不切换）。
+- **`terminal.fill` 与 `terminal.send` 的传输。** 两者都经主进程编码成工作进程要求的 base64 分包送出，分包不会落在一个字符中间；`fill` 的内容总在一个包里。括号粘贴模式的跟踪在 `electron/plugins/wire.cjs` 的 `observe`：逐包扫描 `ESC[?…h/l` 里的 2004 和终端复位（`ESC c`），跨包的序列接着读；重连时的画面快照会重置并带回当时的模式。
+- **宿主接口的其他细节。** `terminal.tail` 和 `terminal.onOutput` 给出去掉转义序列的文本，只覆盖窗口里已连接的会话；`workspace.write` 可新建文件（不覆盖同时出现的文件），改已有文件时走与编辑器相同的保存路径；`storage` 的值按 JSON 保存；`network:<主机>` 不接受 IP 和单标签主机名。
 - **插件详情页。** 点击「已安装」或「浏览」里的任一条目进入详情页，依次是简介（含标识、版本、作者、下载量）、访问权限、贡献的内容、仓库的 README，并有「在 GitHub 打开」按钮。README 和下载量由主进程从 `api.github.com` 的公开接口读取（IPC 操作 `pluginDetails`，不带凭证，结果缓存 15 分钟），同样遵守联网询问：没同意联网时只显示一个读取按钮。README 是不可信文本，只渲染成固定的几种元素，链接只显示不可点击，图片和 HTML 丢弃。下载量是各版本插件包 `download_count` 之和。打开仓库用 `pluginOpen`，地址由主进程根据校验过的标识拼出。README 标题旁有「用 Google 翻译」（`pluginTranslate`）：主进程把它自己读到的 README 去掉标记后填进 `translate.google.com` 的地址（目标语言简体中文），用系统浏览器打开；过长的说明只填开头部分并提示。窗口只给出插件标识，不传文本或地址。
 - **浅色主题。** `Web/app.js` 的 `applyTheme()` 在根元素上写 `data-appearance="light"`（深色时去掉）。`Web/app.css` 里固定含义的颜色都写成 `light-dark(浅色值, 深色值)`，其中深色值就是原来的内置外观，常用的几组收成变量（`--amber`、`--blue`、`--red-bg`、`--hover`、`--strong`、`--edge` 等）；`:root[data-appearance="light"]` 把 `color-scheme` 设为 `light` 并给出十个界面色的浅色默认值。助手图标、提交图和品牌标记的颜色写在 SVG 属性里，浅色值由同一处的属性选择器规则覆盖。编辑器（`renderer/editor.ts`）浅色时以 `lightBase`（底为 `vs`）代替 `themeBase`，选区用强调色而不是边线色；终端（`Web/bridge.js`）浅色时从 `lightBase` 起步，主题没有 `terminal` 时背景、前景、光标取 `colors` 的 `bg`、`ink`、`accent`，并把 `minimumContrastRatio` 设为 4.5。主进程（`electron/plugins/appearance.cjs`，`main.cjs` 的 `dress()`）在启动、保存布局和插件变化时按所选主题设置 `nativeTheme.themeSource`、窗口底色和 Windows 的 `titleBarOverlay`（颜色与工具栏相同，深色主题也一样）；主题的插件被停用或卸载时回到内置外观。
 - **命令片段的形状。** `contributions.snippets` 的每一项是 `{ key, plugin, id, title, command 或 text, target?, description?, group?, params? }`，`target` 为 `shell` 时省略。窗口把片段交给终端的草稿写入（`Web/bridge.js` 的 `write`）：单行内容里的控制字符换成空格；多行内容只在 `term.modes.bracketedPasteMode` 为真时保留换行和制表符，由 `term.paste` 包成一次括号粘贴。窗口在写入前先用 `pastes()` 查询这个模式，未开启就拒绝多行片段。替换参数后的内容上限 16000 字符，单个参数值上限 1000 字符。

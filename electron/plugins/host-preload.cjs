@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('agentterm', {
   },
   sessions: {
     list: () => call('sessions.list'),
+    focus: sessionId => call('sessions.focus', sessionId),
     onChange: async callback => {
       handler(callback);
       await call('sessions.watch');
@@ -67,6 +68,7 @@ contextBridge.exposeInMainWorld('agentterm', {
   terminal: {
     tail: (sessionId, lines) => call('terminal.tail', sessionId, lines),
     send: (sessionId, text) => call('terminal.send', sessionId, text),
+    fill: (sessionId, text) => call('terminal.fill', sessionId, text),
     onOutput: async (sessionId, callback) => {
       handler(callback);
       await call('terminal.watch', sessionId);
@@ -86,9 +88,12 @@ contextBridge.exposeInMainWorld('agentterm', {
     read: (sessionId, path) => call('workspace.read', sessionId, path),
     write: (sessionId, path, text) => call('workspace.write', sessionId, path, text)
   },
+  editor: {
+    open: (sessionId, path, at) => call('editor.open', sessionId, path, at && typeof at === 'object' ? { line: at.line, column: at.column } : undefined)
+  },
   git: {
     status: sessionId => call('git.status', sessionId),
     diff: (sessionId, path) => call('git.diff', sessionId, path)
   },
-  notify: (title, body = '') => call('notify', title, body)
+  notify: (title, body = '', sessionId) => call('notify', title, body, sessionId)
 });

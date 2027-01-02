@@ -15,7 +15,9 @@ const KiB = 1024, MiB = 1024 * KiB;
 const LIMITS = {
   file: 16 * MiB, storage: MiB, message: 256 * KiB, notifications: 6, minute: 60000,
   calls: 600, callsWindow: 10000, keys: 1024, key: 128, watches: 16, input: 131072,
-  text: 2 * MiB, tail: 1000, output: MiB, diff: 4 * MiB, entries: 20000, hosts: 8
+  text: 2 * MiB, tail: 1000, output: MiB, diff: 4 * MiB, entries: 20000, hosts: 8,
+  // A navigation is good for `gesture` ms after the user acted on the plugin, and never more often than this.
+  gesture: 5000, navigations: 5, navigationsWindow: 10000, fill: 16384
 };
 const ID = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -24,7 +26,7 @@ const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 // At least two labels and a non-numeric last one: no bare names, no `localhost`, no IP literals.
 const HOSTNAME = new RegExp('^(?=.{1,253}$)(?:' + LABEL + '\\.)+(?![0-9]+$)' + LABEL + '$');
 const PERMISSIONS = new Set(['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read',
-  'workspace:write', 'git:read', 'notifications']);
+  'workspace:write', 'git:read', 'notifications', 'navigate', 'terminal:fill']);
 const TYPES = {
   html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8',
   mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8',
@@ -206,8 +208,23 @@ function explain(error) {
   const message = typeof error?.message === 'string' ? error.message : '';
   return !message || error.code !== undefined || message.length > 300 || /[\\/]/.test(message) ? '操作失败。' : message;
 }
+const stamp = value => Number.isSafeInteger(value) && value > 0 ? value : 0;
+// A directory below the project, or '' for its root and for anything that is not plainly inside it.
+const inside = value => typeof value === 'string' && value.length <= 4096 && !/[\\\u0000-\u001f\u007f]/.test(value) &&
+  !path.posix.isAbsolute(value) && !/^[A-Za-z]:/.test(value) && value.split('/').every(part => part && part !== '.' && part !== '..') ? value : '';
 const summary = item => ({ id: clip(item?.id, 64), title: clip(item?.title, 200), agent: clip(item?.agent, 200),
-  status: clip(item?.status, 40), project: clip(item?.project, 200) });
+  status: clip(item?.status, 40), project: clip(item?.project, 200), branch: clip(item?.branch, 400),
+  worktree: item?.worktree === true, since: stamp(item?.since), created: stamp(item?.created), cwd: inside(item?.cwd) });
+// What `terminal.fill` may put at a prompt: text and line breaks. Every control character goes,
+// the escape character with them, so the text can neither end the paste it travels in nor act as a key.
+function filling(value) {
+  const clean = text(value, LIMITS.fill, '填入的文字', 1).replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\n+$/, '');
+  if (!clean.trim()) refuse('填入的文字无效或过长。');
+  return clean;
+}
+// Editor positions are 1-based; anything else means "not given".
+const position = value => Number.isSafeInteger(value) && value >= 1 && value <= 10000000 ? value : 0;
 
 // Permission checks, argument validation and result shaping for every plugin call. No Electron here.
 class Api {
@@ -219,6 +236,7 @@ class Api {
     return { plugin, emit, usage: null, queue: Promise.resolve(), commands: new Set(), outputs: new Map(),
       sessions: null, refreshing: false, stale: false,
       notes: new Limiter(LIMITS.notifications, LIMITS.minute, this.now),
+      gesture: -Infinity, moves: new Limiter(LIMITS.navigations, LIMITS.navigationsWindow, this.now),
       calls: new Limiter(LIMITS.calls, LIMITS.callsWindow, this.now) };
   }
   allowed(id, permission) {
@@ -228,6 +246,15 @@ class Api {
   }
   require(state, permission) {
     if (!this.allowed(state.plugin.id, permission)) refuse('插件没有 ' + permission + ' 权限');
+  }
+  // The user just acted on this plugin: clicked in its panel or chose one of its commands.
+  gesture(state) { state.gesture = this.now(); }
+  // One navigation for each such act, and only shortly after it: a plugin in the background
+  // cannot move the user around, and one click cannot be spent twice.
+  navigation(state) {
+    if (this.now() - state.gesture > LIMITS.gesture) refuse('只能在用户刚操作过本插件的面板或命令之后导航。');
+    if (!state.moves.take()) refuse('导航过于频繁。');
+    state.gesture = -Infinity;
   }
   backend(group, name) {
     const target = name ? this.backends[group]?.[name] : this.backends[group];
@@ -268,6 +295,22 @@ class Api {
       case 'sessions.list':
         this.require(state, 'sessions:read');
         return this.sessions();
+      case 'sessions.focus': {
+        this.require(state, 'navigate');
+        const session = sessionId(a);
+        this.navigation(state);
+        await this.backend('navigate', 'focus')(id, session);
+        return true;
+      }
+      case 'editor.open': {
+        // Checked in full before the gesture is spent. The answer never says whether the file exists.
+        this.require(state, 'navigate');
+        const session = sessionId(a), file = relative(b);
+        if (c !== undefined && c !== null && (typeof c !== 'object' || Array.isArray(c))) refuse('参数错误。');
+        this.navigation(state);
+        await this.backend('navigate', 'open')(id, session, file, position(c?.line), position(c?.column));
+        return true;
+      }
       case 'sessions.watch': {
         this.require(state, 'sessions:read');
         if (state.sessions) return true;
@@ -308,6 +351,12 @@ class Api {
         this.require(state, 'terminal:write');
         await this.backend('terminal', 'send')(sessionId(a), text(b, LIMITS.input, '输入内容', 1));
         return true;
+      case 'terminal.fill': {
+        // The weaker permission is enough; a plugin that may type anything may also do this.
+        if (!this.allowed(id, 'terminal:write')) this.require(state, 'terminal:fill');
+        await this.backend('terminal', 'fill')(sessionId(a), filling(b));
+        return true;
+      }
       case 'workspace.list': {
         this.require(state, 'workspace:read');
         const list = await this.backend('workspace', 'list')(sessionId(a), relative(b, true));
@@ -346,8 +395,11 @@ class Api {
         const clean = (value, max, label, min) => text(value, max, label, min).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
         const title = clean(a, 80, '标题', 1), body = clean(b, 400, '正文');
         if (!title) refuse('标题无效或过长。');
+        // A session to show when the notification is clicked. Only a plugin that may know sessions names one.
+        let session = '';
+        if (c !== undefined && c !== null) { this.require(state, 'sessions:read'); session = sessionId(c); }
         if (!state.notes.take()) refuse('通知过于频繁：每分钟最多 ' + LIMITS.notifications + ' 条。');
-        await this.backend('notify')(id, title, body);
+        await this.backend('notify')(id, title, body, session);
         return true;
       }
       default: refuse('不支持的接口。');
@@ -470,15 +522,19 @@ class Hosts {
   invoke(id, commandId) {
     const record = this.records.get(lower(id));
     if (!record?.state || typeof commandId !== 'string' || !record.state.commands.has(commandId)) throw Error('插件没有注册此命令。');
+    this.api.gesture(record.state);
     this.send(record, { type: 'command', command: commandId });
     return true;
   }
   // Panel -> host. The caller must already have tied `id` and `panel` to the frame that sent the message.
-  relay(id, panel, data) {
+  // `gesture`: the main window saw that the user had just acted inside that frame.
+  relay(id, panel, data, gesture = false) {
     const record = this.records.get(lower(id));
     if (!record?.state) throw Error('插件未在运行。');
     if (typeof panel !== 'string' || !record.panels.includes(panel)) throw Error('未声明的面板。');
-    this.send(record, { type: 'panel', panel, data: measure(data) });
+    const message = measure(data);
+    if (gesture === true) this.api.gesture(record.state);
+    this.send(record, { type: 'panel', panel, data: message });
     return true;
   }
   // Lets a session (the main window's) load panel pages of running plugins. Never the host page, never network access.

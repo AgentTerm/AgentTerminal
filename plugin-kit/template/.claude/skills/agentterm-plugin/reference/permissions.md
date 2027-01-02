@@ -37,13 +37,15 @@ List them in `"permissions"`. The user grants them once in the install dialog. A
 
 | Permission | Interfaces | What it lets the plugin do, and the risk |
 | --- | --- | --- |
-| `sessions:read` | `agentterm.sessions.list()`, `agentterm.sessions.onChange(cb)` | See each session's identifier, title, assistant, state and project display name. No terminal content, no full paths. Low risk |
-| `notifications` | `agentterm.notify(title, body)` | Show system notifications, at most 6 a minute. Low risk; can be annoying |
+| `sessions:read` | `agentterm.sessions.list()`, `agentterm.sessions.onChange(cb)` | See each session's `id`, `title`, `agent`, `status`, `project` (display name), `branch`, `worktree` (boolean), `since` (ms, when it entered the current state), `created` (ms) and `cwd` (relative to the project). No terminal content, no full paths. Low risk |
+| `navigate` | `agentterm.sessions.focus(sessionId)`, `agentterm.editor.open(sessionId, path, { line, column })` | Switch to a session or open a file of its project in the editor. Works once within 5 seconds after the user clicked in the plugin's panel or chose its command, at most 5 in 10 seconds. Low risk |
+| `notifications` | `agentterm.notify(title, body, sessionId?)` | Show system notifications, at most 6 a minute. With `sessionId` (needs `sessions:read`) a click shows that session. Low risk; can be annoying |
 | `git:read` | `agentterm.git.status(sessionId)`, `agentterm.git.diff(sessionId, path)` | Read the Git status and diffs of a session's project. Diffs contain source code |
 | `workspace:read` | `agentterm.workspace.list(sessionId, dir)`, `agentterm.workspace.read(sessionId, path)` | Read any file inside the session's project directory, including `.env` files and other secrets kept there |
 | `workspace:write` | `agentterm.workspace.write(sessionId, path, text)` | Create or overwrite files inside the project directory. **Highlighted in the install dialog.** Can damage work or plant code that runs later |
 | `terminal:read` | `agentterm.terminal.onOutput(sessionId, cb)`, `agentterm.terminal.tail(sessionId, lines)` | See everything printed in the terminal, which may include secrets. **Highlighted** |
-| `terminal:write` | `agentterm.terminal.send(sessionId, text)` | Type into a session as the user would. It can run any command with the user's rights. **Highlighted.** The most powerful permission |
+| `terminal:fill` | `agentterm.terminal.fill(sessionId, text)` | Paste text at the prompt without submitting it. Control characters are removed, so it cannot press Return; the user does. Rejected while the session waits for an approval or has bracketed paste off |
+| `terminal:write` | `agentterm.terminal.send(sessionId, text)`, and `terminal.fill` | Type into a session as the user would. It can run any command with the user's rights. **Highlighted.** The most powerful permission |
 | `network:<host>` | `fetch` in the host to `https://<host>` | Send and receive data from that host. **Highlighted.** Combined with any read permission, the plugin can send what it reads elsewhere |
 
 `network:<host>` rules: the complete host name in lower case (`network:api.example.com`), no wildcard, no scheme, no port, no path, `https` only, at most 8 hosts.
@@ -55,5 +57,8 @@ Every interface returns a Promise. Arguments are checked by the application for 
 - Start with none and add one only when a call needs it.
 - Say in the README why each permission is needed. Reviewers and users will ask.
 - Avoid pairing a read permission with `network:<host>` unless sending that data is the purpose of the plugin, and then say exactly what is sent.
-- Prefer a snippet (the user presses Return) to `terminal:write`.
+- Prefer a snippet or `terminal:fill` (the user presses Return) to `terminal:write`.
+- For `navigate`, the panel must post with `window.parent.postMessage(data, { targetOrigin: "*", includeUserActivation: true })` from a click handler, and the host must navigate at once. A call without a recent user action is rejected with 「只能在用户刚操作过本插件的面板或命令之后导航。」.
+- `editor.open` resolves to `true` whether or not the file exists. Do not use it to test for files.
+- A panel can follow the application's colours: listen for `{ agentterm: "theme", colors }` messages (keys `bg`, `side`, `panel`, `tile`, `line`, `muted`, `ink`, `accent`, `red`, `green`).
 - Treat everything read from the terminal, files or the network as untrusted text. In panels, show it with `textContent`, never `innerHTML`.

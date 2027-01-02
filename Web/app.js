@@ -2787,13 +2787,15 @@ function plugContributes(contributes,panels){
   return rows.length?`<ul class="plugList">${rows.join('')}</ul>`:'<p class="dim tiny">没有声明贡献。</p>';
 }
 const plugEffects={
-  'sessions:read':'能看到会话的标题、助手、状态和项目显示名，不含终端内容。',
+  'sessions:read':'能看到会话的标题、助手、状态、项目显示名、当前分支、是否工作树、项目内的所在目录和各状态的起始时间，不含终端内容和完整路径。',
   'terminal:read':'能看到终端里的全部输出，其中可能有密钥。',
   'terminal:write':'能向会话输入文字，等同于你亲自键入，可以执行任意命令。',
   'workspace:read':'能读取会话所属项目目录里的文件。',
   'workspace:write':'能修改和新建会话所属项目目录里的文件。',
   'git:read':'能查看项目的 Git 状态和差异，只读。',
-  notifications:'能发送系统通知，每分钟最多 6 条。'};
+  'terminal:fill':'能把文字填进会话的提示符，但不会替你按回车：内容停在那里，由你检查后决定是否提交。',
+  navigate:'可以切换到某个会话、在编辑器里打开项目内的文件，并且只在你刚点过它的面板或命令之后。切到没有运行的会话会启动它。',
+  notifications:'能发送系统通知，每分钟最多 6 条；点击通知可以回到它指明的会话。'};
 const plugHost=permission=>String(permission).startsWith('network:')?String(permission).slice(8):'';
 const plugEffect=permission=>plugEffects[permission]||(plugHost(permission)?
   '能通过 HTTPS 访问 '+plugClip(plugHost(permission),100)+'，可以把它读到的内容发送到那里。':'AgentTerm 不认识这项权限，无法说明后果。');
@@ -2858,6 +2860,7 @@ function pluginInspector(v){
   frame.setAttribute('referrerpolicy','no-referrer');
   frame.setAttribute('title',plugClip(p.title||p.id,60));
   frame.className='plugFrame grow';
+  frame.addEventListener('load',()=>plugTheme(true));
   frame.setAttribute('src',p.url);
   panel.append(frame);
   plug.frame={el:frame,key:p.key,plugin:p.plugin,id:p.id,url:p.url};
@@ -3360,8 +3363,43 @@ window.addEventListener('message',event=>{
   const frame=plug.frame;
   if(!frame||!frame.el.isConnected||!event.source||event.source!==frame.el.contentWindow)return;
   if(!(plugWeigh(event.data)<=PLUG_MESSAGE))return;
-  api('pluginPanelPost',{id:frame.plugin,panel:frame.id,data:event.data}).catch(()=>{});
+  // Whether the user had just acted inside the frame is the browser's own record of the sender, which a
+  // page cannot set. The main process only lets a plugin navigate after such a message.
+  api('pluginPanelPost',{id:frame.plugin,panel:frame.id,data:event.data,...(event.userActivation?.isActive===true?{gesture:true}:{})}).catch(()=>{});
 });
+// A panel is told the ten interface colours when it loads and when they change, so that it can follow
+// the theme. They are read back from the page and only colour values are passed on.
+function plugColors(){
+  if(typeof getComputedStyle!=='function')return null;
+  const css=getComputedStyle(document.documentElement),colors={};
+  for(const [name,property] of Object.entries(themeVars)){
+    const value=hexColor(String(css.getPropertyValue(property)).trim());
+    if(value)colors[name]=value;
+  }
+  return colors;
+}
+function plugTheme(force=false){
+  const frame=plug.frame,colors=frame?.el.isConnected?plugColors():null;
+  if(!colors)return;
+  const text=JSON.stringify(colors);
+  if(!force&&frame.theme===text)return;
+  frame.theme=text;
+  try{frame.el.contentWindow?.postMessage({agentterm:'theme',colors},'*')}catch{}
+}
+// The theme is applied as style properties of the root element, and so are the panel widths: hence the comparison above.
+if(typeof MutationObserver==='function')new MutationObserver(()=>plugTheme()).observe(document.documentElement,{attributes:true,attributeFilter:['style']});
+// A plugin with the navigate permission asks to show a session, or a file of its project. The main
+// process has checked the permission, the user's gesture and the shape of the path. The file is read
+// by the same operation as any other, and a failure is told to the user, never to the plugin.
+window.agentTermPluginNavigate=async target=>{
+  if(!ready||dialog.open||!target||typeof target.session!=='string')return;
+  const s=session(target.session),at=value=>Number.isSafeInteger(value)&&value>0?value:0;
+  if(!s)return;
+  if(current!==s.id)select(s.id);
+  if(typeof target.path!=='string'||!target.path)return;
+  try{await readFile(s,target.path,false,at(target.line),false,at(target.column))}
+  catch(error){notify('插件想打开的文件无法打开：'+plugClip(target.path,80)+'（'+(/ENOENT/.test(message(error))?'文件不存在':plugClip(message(error),120))+'）')}
+};
 function plugDeliver(packet){
   const frame=plug.frame;
   if(!frame||!packet||packet.id!==frame.plugin||packet.panel!==frame.id||!frame.el.isConnected)return;

@@ -161,6 +161,8 @@
 - `main` 运行在属于该插件的隐藏沙箱窗口里：没有 Node.js，使用独立且不落盘的会话，所有浏览器权限请求一律拒绝，禁止弹窗和导航。页面带有内容安全策略，只允许加载插件自己文件里的脚本和样式，所以脚本必须是单独的文件。
 - 这个窗口通向外面的唯一途径是全局对象 `agentterm`。所有接口返回 Promise。AgentTerm 按调用来自哪个窗口判断是哪个插件，再按用户已授予的权限决定是否执行。
 - 每个面板是工作面板里的一个标签页，内容放在只允许脚本的沙箱框架里。面板里没有 `agentterm` 对象，它和自己的宿主之间用 `postMessage` 传递可结构化克隆的数据，单条不超过 256 KiB，由主窗口原样转发。
+- 面板加载完成时和界面颜色变化时，面板会收到 `{ agentterm: "theme", colors: { bg, side, panel, tile, line, muted, ink, accent, red, green } }`，是当前界面使用的十个颜色（十六进制字符串，取不到的键不出现）。带 `agentterm` 属性的消息来自应用，其余来自你自己的宿主。
+- 要让宿主响应一次点击，用 `window.parent.postMessage(data, { targetOrigin: "*", includeUserActivation: true })` 发消息。浏览器会告诉 AgentTerm 用户是否刚操作过面板，脚本无法伪造。下面的「导航」只在这样的消息之后，或用户选了插件的命令之后才生效。
 - 宿主崩溃、单次调用阻塞超过 10 秒，或 5 分钟内重启 3 次后，插件会被停用。
 - 没有任何接口能启动进程、读写会话所属项目目录之外的文件、访问其他插件的数据，或拿到凭证。
 
@@ -169,16 +171,22 @@
 | 权限 | 接口 | 说明 |
 | --- | --- | --- |
 | 无需权限 | `agentterm.plugin`（`id`、`version`）、`agentterm.storage.get/set/delete/keys`、`agentterm.panel.post(panelId, data)`、`agentterm.panel.onMessage(cb)`、`agentterm.commands.register(id, handler)` | 存储每个插件上限 1 MiB。命令须在 `contributes.commands` 里声明标题 |
-| `sessions:read` | `agentterm.sessions.list()`、`agentterm.sessions.onChange(cb)` | 会话的标识、标题、助手、状态、项目显示名。不含终端内容和完整路径 |
+| `sessions:read` | `agentterm.sessions.list()`、`agentterm.sessions.onChange(cb)` | 每个会话：`id`、`title`、`agent`、`status`、`project`（显示名）、`branch`（当前 Git 分支，未知时为 `""`）、`worktree`（布尔值）、`since`（进入当前状态的毫秒时间）、`created`（毫秒）、`cwd`（终端所在目录相对项目的路径，在项目根或未知时为 `""`）。不含终端内容和完整路径 |
 | `terminal:read` | `agentterm.terminal.onOutput(sessionId, cb)`、`agentterm.terminal.tail(sessionId, lines)` | 能看到终端里的全部输出，可能含密钥。确认框里单独高亮 |
-| `terminal:write` | `agentterm.terminal.send(sessionId, text)` | 向会话输入文字，等同于用户键入，可执行任意命令。高亮 |
+| `terminal:write` | `agentterm.terminal.send(sessionId, text)`，以及 `terminal.fill` | 向会话输入文字，等同于用户键入，可执行任意命令。高亮 |
+| `terminal:fill` | `agentterm.terminal.fill(sessionId, text)` | 把文字以粘贴方式填进提示符，绝不提交，由用户检查后自己按回车。比 `terminal:write` 弱 |
+| `navigate` | `agentterm.sessions.focus(sessionId)`、`agentterm.editor.open(sessionId, path, { line, column })` | 切换到某个会话，或在编辑器里打开其项目内的文件。只在用户刚操作过本插件之后生效 |
 | `workspace:read` | `agentterm.workspace.list(sessionId, dir)`、`agentterm.workspace.read(sessionId, path)` | 仅限该会话所属项目目录之内 |
 | `workspace:write` | `agentterm.workspace.write(sessionId, path, text)` | 同上。高亮 |
 | `git:read` | `agentterm.git.status(sessionId)`、`agentterm.git.diff(sessionId, path)` | 只读 |
-| `notifications` | `agentterm.notify(title, body)` | 每个插件每分钟最多 6 条 |
+| `notifications` | `agentterm.notify(title, body, sessionId?)` | 每个插件每分钟最多 6 条。带 `sessionId`（还需要 `sessions:read`）时，用户点击通知会把窗口带到前台并切到那个会话 |
 | `network:<主机>` | 宿主里的 `fetch` 可访问该主机，仅 `https` | 主机名完整写出，不支持通配符，最多 8 个。高亮 |
 
 权限在安装确认框里一次授予。之后的版本新增权限时，更新时需要重新确认。没有对应权限的调用会被拒绝。
+
+**导航。** `sessions.focus` 和 `editor.open` 只在用户刚操作过本插件之后的 5 秒内生效一次：面板在点击或按键之后用 `includeUserActivation: true` 发来的消息，或用户在搜索面板里选了插件的命令。另外每 10 秒最多 5 次。不满足时调用被拒绝，所以后台运行的插件无法自己切换界面。导航不会把窗口带到前台，有对话框打开时被忽略。`path` 是项目内的相对路径，规则与 `workspace.read` 相同（不能是绝对路径，不能含 `..`、反斜杠或 `.git`）；`line`、`column` 从 1 开始。`editor.open` 在请求被接受时返回 `true`，与文件是否存在无关：打不开时只提示用户。
+
+**填入。** `terminal.fill` 接受 1–16384 个字符。AgentTerm 把制表符和换行以外的控制字符全部换成空格，去掉末尾的换行，再作为一次括号粘贴送入终端，所以它按不了回车，也发不出转义序列。会话没有运行、正在等待审批，或终端里的程序没有开启括号粘贴（此时换行会提交）时，调用被拒绝。窗口还没有显示过的会话按未开启处理。
 
 只申请用得到的权限，并在 README 里写清每项权限的用途。[面板示例](../examples/panel-example/)是一个完整的可执行插件，约 100 行。
 

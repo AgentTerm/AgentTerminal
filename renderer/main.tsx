@@ -14,9 +14,11 @@ declare global {
     agentTermPluginData?: unknown;
     agentTermPlugins?: (data:unknown)=>void;
     agentTermPluginPanel?: (message:unknown)=>void;
+    agentTermPluginNavigate?: (message:unknown)=>void;
     desktop: {
       onPlugins: (callback:()=>void)=>void;
       onPluginPanel: (callback:(message:unknown)=>void)=>void;
+      onPluginNavigate: (callback:(message:unknown)=>void)=>void;
       onMenu: (callback:(action:string)=>void)=>void;
       onStatus: (callback:(id:string, status:unknown)=>void)=>void;
       onLanguage: (callback:(root:string)=>void)=>void;
@@ -148,6 +150,7 @@ async function pluginRefresh() {
 }
 window.desktop.onPlugins(()=>{ pluginRefresh(); });
 window.desktop.onPluginPanel(message=>window.agentTermPluginPanel?.(message));
+window.desktop.onPluginNavigate(message=>window.agentTermPluginNavigate?.(message));
 window.desktop.onPacket(async (token,event)=>{ await window.agentTermReceive(token,event); });
 
 async function boot() {

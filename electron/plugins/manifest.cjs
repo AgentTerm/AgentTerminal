@@ -21,7 +21,7 @@ const CONTROL_TEXT = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/u;
 const PARAM = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, PLACEHOLDER = /\{\{([A-Za-z][A-Za-z0-9_]{0,31})\}\}/g;
 const SNIPPET_TARGETS = ['shell', 'agent', 'any'];
 const BUILTIN_AGENTS = ['claude', 'codex', 'gemini', 'grok', 'shell'];
-const PERMISSIONS = ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications'];
+const PERMISSIONS = ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications', 'navigate', 'terminal:fill'];
 const THEME_COLORS = ['bg', 'side', 'panel', 'tile', 'line', 'muted', 'ink', 'accent', 'red', 'green'];
 const THEME_EDITOR = ['comment', 'keyword', 'string', 'number', 'type', 'function', 'variable'];
 // The specification sets no count for these; the caps keep one manifest from flooding a menu.

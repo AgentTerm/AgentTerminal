@@ -43,7 +43,7 @@
       "uniqueItems": true,
       "items": {
         "anyOf": [
-          { "enum": ["sessions:read", "terminal:read", "terminal:write", "workspace:read", "workspace:write", "git:read", "notifications"] },
+          { "enum": ["sessions:read", "terminal:read", "terminal:write", "workspace:read", "workspace:write", "git:read", "notifications", "navigate", "terminal:fill"] },
           { "type": "string", "pattern": "^network:(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.(?![0-9]+$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", "description": "network:<host>. A complete host name, https only, no wildcard. At most 8." }
         ]
       }

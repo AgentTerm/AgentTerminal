@@ -19,7 +19,7 @@ export const BUILTIN_AGENTS = Object.freeze(['claude', 'codex', 'gemini', 'grok'
 // Languages the built-in language servers already cover. A plugin cannot replace them.
 export const BUILTIN_LANGUAGES = Object.freeze(['c', 'cpp', 'objective-c', 'swift', 'go', 'rust', 'python']);
 export const PERMISSIONS = Object.freeze(['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read',
-  'workspace:write', 'git:read', 'notifications']);
+  'workspace:write', 'git:read', 'notifications', 'navigate', 'terminal:fill']);
 export const MAX_NETWORK_HOSTS = 8;
 export const CONTRIBUTION_KINDS = Object.freeze(['agents', 'languageServers', 'themes', 'snippets', 'templates', 'commands']);
 // Never packed, at any depth.

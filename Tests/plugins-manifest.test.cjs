@@ -210,13 +210,13 @@ test('code plugins: main, panels, permissions and commands', () => {
   bad(coded({ panels: [{ id: 'board', title: '', entry: 'panel.html' }] }), 'panels[0].title');
   bad(coded({ panels: [{ id: 'board', title: 't', entry: 'panel.html', url: 'https://x' }] }), 'panels[0].url');
   bad(coded({ panels: [{ id: 'a', title: 't', entry: 'p.html' }, { id: 'a', title: 't', entry: 'q.html' }] }), 'panels[1].id');
-  const all = ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications'];
+  const all = ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications', 'navigate', 'terminal:fill'];
   const hosts = Array.from({ length: 8 }, (_, n) => 'network:api' + n + '.example.com');
   assert.deepEqual(ok(coded({ permissions: [...all, ...hosts] })).permissions, [...all, ...hosts]);
   bad(coded({ permissions: [...hosts, 'network:one.more.example.com'] }), 'permissions');
   bad(coded({ permissions: ['notifications', 'notifications'] }), 'permissions');
   for (const name of ['process:spawn', 'network:*', 'network:*.example.com', 'network:example', 'network:Example.com', 'network:example.com:8443',
-    'network:https://example.com', 'network:example.com/path', 'network:127.0.0.1', 'network:', 'sessions:write', 5])
+    'network:https://example.com', 'network:example.com/path', 'network:127.0.0.1', 'network:', 'sessions:write', 'navigate:all', 'terminal:paste', 'Navigate', 5])
     bad(coded({ permissions: [name] }), 'permissions[0]');
   bad(coded({ permissions: 'notifications' }), 'permissions');
 });

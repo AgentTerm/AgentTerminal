@@ -161,6 +161,8 @@ Plugins that use `text`, `target`, `params`, `description`, `group` or `install`
 - `main` runs in a hidden, sandboxed window that belongs to the plugin: no Node.js, a session of its own that is not kept on disk, every browser permission request denied, no pop-ups or navigation. Pages are served with a content security policy that allows scripts and styles from the plugin's own files only, so scripts must be separate files.
 - The window's only way out is the global object `agentterm`. Every call returns a Promise. AgentTerm decides which plugin is calling from the window the call came from, then checks the permissions the user granted.
 - Each panel is a tab in the work panel, shown in a frame that allows scripts only. A panel has no `agentterm` object. It exchanges structured-cloneable data with its own host through `postMessage`, at most 256 KiB a message, forwarded unchanged by the main window.
+- When a panel loads and whenever the interface colours change, the panel receives `{ agentterm: "theme", colors: { bg, side, panel, tile, line, muted, ink, accent, red, green } }` with the ten colours in use (hex strings; a key that cannot be read is left out). Messages with an `agentterm` property come from the application; all others come from your own host.
+- To let the host act on a click, post with `window.parent.postMessage(data, { targetOrigin: "*", includeUserActivation: true })`. The browser then tells AgentTerm whether the user has just interacted with the panel, which a script cannot fake. Navigation (below) works only after such a message or after the user chose one of the plugin's commands.
 - The host is stopped and the plugin disabled when it crashes, blocks for more than 10 seconds in one call, or has been restarted 3 times in 5 minutes.
 - No interface starts a process, reads or writes outside a session's project directory, reads another plugin's data, or returns credentials.
 
@@ -169,16 +171,22 @@ Plugins that use `text`, `target`, `params`, `description`, `group` or `install`
 | Permission | Interfaces | Note |
 | --- | --- | --- |
 | none needed | `agentterm.plugin` (`id`, `version`), `agentterm.storage.get/set/delete/keys`, `agentterm.panel.post(panelId, data)`, `agentterm.panel.onMessage(cb)`, `agentterm.commands.register(id, handler)` | Storage is 1 MiB per plugin. A command needs a title under `contributes.commands` |
-| `sessions:read` | `agentterm.sessions.list()`, `agentterm.sessions.onChange(cb)` | Identifier, title, assistant, state, project display name. No terminal content, no full paths |
+| `sessions:read` | `agentterm.sessions.list()`, `agentterm.sessions.onChange(cb)` | Each session: `id`, `title`, `agent`, `status`, `project` (display name), `branch` (current Git branch, `""` when unknown), `worktree` (boolean), `since` (time in ms when it entered the current state), `created` (ms), `cwd` (the shell's directory relative to the project, `""` at the root or when unknown). No terminal content, no full paths |
 | `terminal:read` | `agentterm.terminal.onOutput(sessionId, cb)`, `agentterm.terminal.tail(sessionId, lines)` | Everything printed in the terminal, which may include secrets. Highlighted in the install dialog |
-| `terminal:write` | `agentterm.terminal.send(sessionId, text)` | Types into the session like the user, so it can run any command. Highlighted |
+| `terminal:write` | `agentterm.terminal.send(sessionId, text)`, and `terminal.fill` | Types into the session like the user, so it can run any command. Highlighted |
+| `terminal:fill` | `agentterm.terminal.fill(sessionId, text)` | Pastes text at the prompt and never submits it; the user reads it and presses Return. Weaker than `terminal:write` |
+| `navigate` | `agentterm.sessions.focus(sessionId)`, `agentterm.editor.open(sessionId, path, { line, column })` | Switch to a session, or open a file of its project in the editor. Only right after the user acted on the plugin |
 | `workspace:read` | `agentterm.workspace.list(sessionId, dir)`, `agentterm.workspace.read(sessionId, path)` | Inside that session's project directory only |
 | `workspace:write` | `agentterm.workspace.write(sessionId, path, text)` | Same boundary. Highlighted |
 | `git:read` | `agentterm.git.status(sessionId)`, `agentterm.git.diff(sessionId, path)` | Read only |
-| `notifications` | `agentterm.notify(title, body)` | At most 6 a minute per plugin |
+| `notifications` | `agentterm.notify(title, body, sessionId?)` | At most 6 a minute per plugin. With `sessionId` (needs `sessions:read` too), clicking the notification brings the window forward and shows that session |
 | `network:<host>` | `fetch` in the host to that host, `https` only | Complete host name, no wildcard, at most 8. Highlighted |
 
 Permissions are granted once, in the install dialog. A permission added by a later version is confirmed again on update. A call without its permission is rejected.
+
+**Navigation.** `sessions.focus` and `editor.open` work once within 5 seconds after the user acted on the plugin: a panel message posted with `includeUserActivation: true` after a click or key press, or one of the plugin's commands chosen in the search panel. There is also a limit of 5 in 10 seconds. Otherwise the call is rejected, so a plugin running in the background cannot change what the user is looking at. Navigation does not raise the window and is ignored while a dialog is open. `path` is relative to the project, with the same rules as `workspace.read` (no absolute path, `..`, backslash or `.git`); `line` and `column` start at 1. `editor.open` resolves to `true` when the request was accepted, whether or not the file exists: a file that cannot be opened is reported to the user only.
+
+**Fill.** `terminal.fill` takes 1–16384 characters. AgentTerm replaces every control character except tab and newline with a space, removes trailing newlines and sends the text as one bracketed paste, so it cannot press Return or send an escape sequence. The call is rejected when the session is not running, is waiting for an approval, or the program in the terminal has not turned bracketed paste on (then a newline would submit). Sessions the window has not shown yet count as not having it on.
 
 Ask for as few as the plugin needs, and say in your README why each is needed. The [panel example](../examples/panel-example/) is a complete code plugin in about 100 lines.
 

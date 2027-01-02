@@ -2,11 +2,13 @@
 // whole path in the real window. It is packed with the authoring tools, offered by a fake index,
 // downloaded through the installer (the network is a table in this file: nothing leaves the
 // machine), confirmed in the dialog, started in its sandboxed host, shown in its panel frame,
-// then switched off and uninstalled.
+// used to switch session, open a file and fill a prompt, then switched off and uninstalled.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
+const { randomUUID } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { REGISTRY_URL } = require('../electron/plugins/config.cjs');
 
@@ -49,8 +51,20 @@ async function run(win,store,plugins,wired) {
       return new Response(JSON.stringify([{tag_name:'v'+m.version,assets:[{name:'agentterm-plugin.tgz',download_count:1234}]}]),{status:200});
     return new Response('not found',{status:404});
   };
+  // Two shell sessions in a small repository, for the plugin to list, switch between and fill.
+  const repo=path.join(store.home,'code-smoke-repo'), A=randomUUID(), B=randomUUID();
+  fs.mkdirSync(path.join(repo,'src'),{recursive:true});
+  fs.writeFileSync(path.join(repo,'src','deep.txt'),Array.from({length:60},(_,n)=>'line number '+(n+1)).join('\n')+'\n');
+  fs.writeFileSync(path.join(store.home,'outside.txt'),'not in the project\n');
+  execFileSync('git',['init','-q'],{cwd:repo});
+  execFileSync('git',['symbolic-ref','HEAD','refs/heads/smoke-branch'],{cwd:repo});
+  const base=store.authorize(repo);
+  // The shells started here read no configuration of the user, as in electron-smoke.cjs.
+  process.env.ZDOTDIR=store.home;
+  process.env.HISTFILE=process.platform==='win32' ? 'NUL' : '/dev/null';
+  const rows=[{id:A,base,project:base,agent:'shell',title:'卡片甲',created:Date.now()-5000},{id:B,base,project:base,agent:'shell',title:'卡片乙',created:Date.now()}];
   try {
-    await invoke('store',{state:{projects:[],folded:[],layout:{inspector:true},sessions:[],names:{},pins:[]}});
+    await invoke('store',{state:{projects:[base],folded:[],layout:{inspector:true},sessions:rows,names:{},pins:[]}});
     await win.loadFile(path.resolve(__dirname,'../ui-dist/index.html'));
     await waitFor(()=>has('#toolbar [data-act="plugins"]'),'the plugin button in the toolbar');
     await click('#toolbar [data-act="plugins"]');
@@ -108,6 +122,7 @@ async function run(win,store,plugins,wired) {
     await waitFor(()=>frame.executeJavaScript('document.getElementById("note").textContent==="No sessions."||document.querySelectorAll("#list li").length>0'),'the host answering the panel');
     assert.equal(await frame.executeJavaScript('typeof window.agentterm+typeof window.require+typeof window.desktop'),'undefinedundefinedundefined');
     assert.equal(await invoke('pluginCommand',{id,command:'refresh'}),true);
+    const commanded=Date.now();
     console.log('PASS example plugin: host runs sandboxed, panel frame loads and exchanges messages, command reaches the host');
 
     // A panel cannot take its frame to the pages of another plugin or to the network.
@@ -138,6 +153,106 @@ async function run(win,store,plugins,wired) {
     assert.equal(web.mainFrame.frames.find(f=>f.url.startsWith('agentterm-plugin://'))?.url,before,'the frame stayed on its own page');
     console.log('PASS a panel frame cannot navigate to the pages of another plugin');
 
+    // ---- What the panel shows, and the navigation a click in it allows ----
+    const selected=()=>page('document.querySelector(".session.selected")?.dataset.sid||""');
+    const inFrame=(code,gesture=false)=>web.mainFrame.frames.find(f=>f.url.startsWith('agentterm-plugin://')).executeJavaScript(code,gesture);
+    await inFrame('document.getElementById("refresh").click()');
+    await waitFor(()=>inFrame('document.querySelectorAll("#list .card").length===2'),'a card for each session');
+    const cards=await inFrame('[...document.querySelectorAll("#list .card")].map(card=>card.textContent)');
+    assert.match(cards[0],/卡片甲.*shell.*code-smoke-repo.*smoke-branch.*for less than a minute/s);
+    assert.doesNotMatch(cards.join(''),/[\\/]/,'no path reaches the panel');
+    // The colours of the interface reached the panel as style properties.
+    const colour=name=>'getComputedStyle(document.documentElement).getPropertyValue("--'+name+'").trim()';
+    await waitFor(()=>inFrame('document.documentElement.style.getPropertyValue("--bg")!==""'),'the theme reaching the panel');
+    assert.deepEqual(await inFrame('['+colour('bg')+','+colour('ink')+','+colour('accent')+']'),await page('['+colour('bg')+','+colour('ink')+','+colour('mint')+']'));
+    // A click that is not the user's: the plugin asks, and nothing moves. (The command chosen above
+    // counted as an act of the user for a few seconds, so that has to have passed.)
+    await delay(Math.max(0,commanded+5200-Date.now()));
+    assert.equal(await selected(),'');
+    await inFrame('document.querySelectorAll("#list .card")[1].click()');
+    await waitFor(()=>inFrame('document.getElementById("note").textContent.includes("只能在用户刚操作过")'),'the refusal shown in the panel');
+    assert.equal(await selected(),'','a panel cannot move the user on its own');
+    // The user's click: that session is shown.
+    await inFrame('document.querySelectorAll("#list .card")[1].click()',true);
+    await waitFor(async()=>await selected()===B,'the clicked session being selected');
+    assert.ok(await has('iframe.plugFrame'),'the panel stays in view');
+    console.log('PASS example plugin: cards show branch and time, follow the theme; only a click of the user switches session');
+
+    // ---- The remaining interfaces, with the example's host given the permissions for them ----
+    store.pluginSave({...store.plugin(id),granted:[...m.permissions,'terminal:fill','terminal:read','terminal:write']});
+    plugins.refresh();
+    const inHost=code=>wired.hosts.contents(id).executeJavaScript('(async()=>{try{return {ok:await ('+code+')}}catch(error){return {error:String(error&&error.message)}}})()');
+    await waitFor(async()=>(await inHost('agentterm.plugin.id')).ok===id&&(await inHost('agentterm.terminal.tail('+JSON.stringify(B)+',1)')).ok!==undefined,'the host restarted with the new permissions');
+    const sid=JSON.stringify(B), listed2=()=>inHost('agentterm.sessions.list()').then(reply=>reply.ok.find(item=>item.id===B));
+    const session=await waitFor(async()=>{const item=await listed2();return item.status==='running'&&item;},'the session running');
+    assert.deepEqual({...session,since:0},{id:B,title:'卡片乙',agent:'shell',status:'running',project:'code-smoke-repo',branch:'smoke-branch',worktree:false,since:0,created:rows[1].created,cwd:''});
+    assert.ok(session.since>Date.now()-60000&&session.since<=Date.now());
+    const tail=async()=>(await inHost('agentterm.terminal.tail('+sid+',200)')).ok||'';
+    if (process.platform!=='win32') {
+      // Filled text waits at the prompt. Nothing in it can end the paste or press Return.
+      const attack='echo INJ-$((40+2))\x1b[201~\r\necho AFTER-$((1+1))\n\x03\x04';
+      let reply;
+      await waitFor(async()=>{reply=await inHost('agentterm.terminal.fill('+sid+','+JSON.stringify(attack)+')');return reply.ok===true||!/括号粘贴/.test(reply.error||'');},'a prompt that takes bracketed pastes');
+      assert.deepEqual(reply,{ok:true});
+      await waitFor(async()=>(await tail()).includes('AFTER-$((1+1))'),'the filled text at the prompt');
+      await delay(800);
+      assert.doesNotMatch(await tail(),/INJ-42|AFTER-2/,'nothing was run');
+      assert.deepEqual(await inHost('agentterm.terminal.send('+sid+',"\\x03")'),{ok:true});
+      await delay(300);
+      assert.deepEqual(await inHost('agentterm.terminal.fill('+sid+',"echo FILLED-$((6*7))\\n")'),{ok:true});
+      await waitFor(async()=>(await tail()).includes('FILLED-$((6*7))'),'the second text at the prompt');
+      await delay(800);
+      assert.doesNotMatch(await tail(),/FILLED-42/,'filled, not submitted');
+      // The user presses Return (here: the stronger permission types it), and only then it runs.
+      assert.deepEqual(await inHost('agentterm.terminal.send('+sid+',"\\r")'),{ok:true});
+      await waitFor(async()=>(await tail()).includes('FILLED-42'),'the command running after Return');
+      assert.doesNotMatch(await tail(),/INJ-42|AFTER-2/);
+      // The shell reports its directory; the plugin sees it as a path inside the project.
+      await inHost('agentterm.terminal.send('+sid+',"cd src\\r")');
+      await waitFor(async()=>(await listed2()).cwd==='src','the directory inside the project');
+      await inHost('agentterm.terminal.send('+sid+',"cd ../..\\r")');
+      await waitFor(async()=>(await listed2()).cwd==='','a directory outside the project not being told');
+      console.log('PASS plugin fill: text waits at the prompt, cannot submit itself or escape the paste; the directory is given relative to the project');
+    }
+
+    // Opening a file: never without an act of the user, never outside the project.
+    const late='只能在用户刚操作过本插件的面板或命令之后导航。', aid=JSON.stringify(A);
+    assert.deepEqual(await inHost('agentterm.editor.open('+aid+',"src/deep.txt",{line:40,column:3})'),{error:late});
+    assert.deepEqual(await inHost('agentterm.sessions.focus('+aid+')'),{error:late});
+    assert.equal(await selected(),B);
+    await waitFor(()=>page('Boolean(window.agentTermEditor)'),'the editor');
+    const act=()=>inFrame('window.parent.postMessage({type:"refresh"},{targetOrigin:"*",includeUserActivation:true})',true);
+    // A message that only says it follows a click does not count. (The click on the card above does, for five seconds.)
+    await waitFor(async()=>!(await inFrame('navigator.userActivation.isActive')),'the earlier click wearing off');
+    await inFrame('window.parent.postMessage({type:"refresh",gesture:true,userActivation:{isActive:true}},{targetOrigin:"*",includeUserActivation:true})');
+    await delay(400);
+    assert.deepEqual(await inHost('agentterm.editor.open('+aid+',"src/deep.txt")'),{error:late});
+    // One click, relayed to the host while the refused paths below are tried. They do not use it up.
+    await act();
+    for (const bad of ['../outside.txt','src/../../outside.txt','/etc/hosts',path.join(store.home,'outside.txt'),'.git/HEAD','src/.git/x','git~1/HEAD','src\\deep.txt',''])
+      assert.deepEqual(await inHost('agentterm.editor.open('+aid+','+JSON.stringify(bad)+')'),{error:'无效的相对路径。'},bad);
+    assert.equal(await selected(),B,'a refused path moves nothing');
+    let opened;
+    await waitFor(async()=>{opened=await inHost('agentterm.editor.open('+aid+',"src/deep.txt",{line:40,column:3})');return opened.ok===true;},'the file opening after a click');
+    await waitFor(async()=>await selected()===A&&/^行 40，列 3 · 共 6[01] 行/.test(await text('#editStatus')),'the editor at line 40, column 3 of the other session');
+    assert.match(await text('#ftabs'),/deep\.txt/);
+    assert.deepEqual(await inHost('agentterm.editor.open('+aid+',"src/deep.txt",{line:1})'),{error:late},'one click, one navigation');
+    // A command of the plugin chosen by the user also counts. A file that is not there looks the same to the plugin.
+    await invoke('pluginCommand',{id,command:'refresh'});
+    assert.deepEqual(await inHost('agentterm.editor.open('+aid+',"src/none.txt")'),{ok:true});
+    await waitFor(async()=>(await text('#toast')).includes('插件想打开的文件无法打开'),'the user being told');
+    assert.match(await text('#ftabs'),/deep\.txt/);
+    assert.doesNotMatch(await text('#ftabs'),/none\.txt/);
+    console.log('PASS plugin navigation: a file opens at its line after a click or a command, paths outside the project are refused, a missing file tells the plugin nothing');
+
+    // A notification that names a session leads there when clicked.
+    global.pluginNotes=[];
+    assert.deepEqual(await inHost('agentterm.notify("Done","ready",'+sid+')'),{ok:true});
+    assert.deepEqual([global.pluginNotes[0].title,global.pluginNotes[0].session],['Done',B]);
+    global.pluginNotes[0].click();
+    await waitFor(async()=>await selected()===B,'the notification leading to its session');
+    console.log('PASS plugin notification: a click shows the session it names');
+
     await invoke('pluginEnable',{id,enabled:false});
     assert.equal(wired.hosts.running(id),false);
     await waitFor(async()=>!(await has('[data-act="plugPanel:0"]')),'the panel tab going away');
@@ -149,6 +264,9 @@ async function run(win,store,plugins,wired) {
     console.log('PASS switching the code plugin off stops its host; uninstalling deletes its files');
   } finally {
     delete global.pluginFetch;
+    delete global.pluginNotes;
+    for (const row of rows) await invoke('terminate',{id:row.id}).catch(()=>{});
+    await invoke('store',{state:{projects:[base],folded:[],layout:{},sessions:[],names:{},pins:[]}}).catch(()=>{});
     if (plugins.get(id)) { try { await wired.handle('pluginRemove',{id}); } catch {} }
   }
 }

@@ -17,24 +17,26 @@ function world(grants = []) {
   const note = name => (...args) => { calls.push([name, ...args]); return world.results?.[name]; };
   const backends = {
     sessions: { list: () => { calls.push(['sessions.list']);
-      return [{ id: SID, title: 'One', agent: 'shell', status: 'online', project: 'demo', path: '/Users/me/demo', secret: 'x' }]; },
+      return world.sessions || [{ id: SID, title: 'One', agent: 'shell', status: 'online', project: 'demo', path: '/Users/me/demo', secret: 'x' }]; },
       subscribe: listener => { backends.changed = listener; return () => { calls.push(['sessions.stop']); }; } },
-    terminal: { tail: (id, lines) => { calls.push(['tail', id, lines]); return 'line\n'; }, send: note('send'),
+    terminal: { tail: (id, lines) => { calls.push(['tail', id, lines]); return 'line\n'; }, send: note('send'), fill: note('fill'),
       subscribe: (id, listener) => { backends.output = listener; return () => { calls.push(['output.stop', id]); }; } },
     workspace: { list: (id, dir) => { calls.push(['list', id, dir]); return [{ name: 'a.txt', path: 'a.txt', dir: false, real: '/abs/a.txt' }]; },
       read: (id, file) => { calls.push(['read', id, file]); return { text: 'hello', version: 'v' }; }, write: note('write') },
     git: { status: () => ({ branch: 'main', stagedVersion: 'x', files: [{ path: 'a', staged: true, unstaged: false, kind: 'M', extra: 1 }] }),
       diff: () => 'diff --git' },
     notify: note('notify'),
+    navigate: { focus: note('focus'), open: note('open') },
     storage: { get: (id, key) => saved.get(id + '\n' + key), set: (id, key, value) => { saved.set(id + '\n' + key, value); },
       delete: (id, key) => { saved.delete(id + '\n' + key); },
       keys: id => [...saved.keys()].filter(key => key.startsWith(id + '\n')).map(key => key.slice(id.length + 1)) }
   };
   const api = new Api({ granted: () => grants, backends, panel: (...args) => { posts.push(args); }, now: () => clock });
   const state = api.state({ id: 'octo/demo', panels: ['board'], commands: ['sync'] }, event => events.push(event));
-  return { api, state, calls, saved, events, posts, backends, grants, tick: ms => { clock += ms; },
+  return { api, state, calls, saved, events, posts, backends, grants, tick: ms => { clock += ms; }, gesture: () => api.gesture(state),
     call: (method, ...args) => api.call(state, method, args) };
 }
+const ONE = { id: SID, title: 'One', agent: 'shell', status: 'online', project: 'demo', branch: '', worktree: false, since: 0, created: 0, cwd: '' };
 const denied = permission => ({ ok: false, error: '插件没有 ' + permission + ' 权限' });
 
 test('plugin ids map to distinct, reversible host names', () => {
@@ -151,7 +153,8 @@ test('every permission-gated interface is refused without its permission', async
   const gated = { 'sessions.list': ['sessions:read'], 'sessions.watch': ['sessions:read'], 'terminal.tail': ['terminal:read', SID, 10],
     'terminal.watch': ['terminal:read', SID], 'terminal.send': ['terminal:write', SID, 'ls\n'], 'workspace.list': ['workspace:read', SID, ''],
     'workspace.read': ['workspace:read', SID, 'a.txt'], 'workspace.write': ['workspace:write', SID, 'a.txt', 'x'],
-    'git.status': ['git:read', SID], 'git.diff': ['git:read', SID, 'a.txt'], notify: ['notifications', 'Title', 'Body'] };
+    'git.status': ['git:read', SID], 'git.diff': ['git:read', SID, 'a.txt'], notify: ['notifications', 'Title', 'Body'],
+    'sessions.focus': ['navigate', SID], 'editor.open': ['navigate', SID, 'a.txt', { line: 3 }], 'terminal.fill': ['terminal:fill', SID, 'npm test'] };
   for (const [method, [permission, ...args]] of Object.entries(gated))
     assert.deepEqual(await w.call(method, ...args), denied(permission), method);
   assert.deepEqual(w.calls, []);
@@ -172,7 +175,7 @@ test('every permission-gated interface is refused without its permission', async
 test('granted interfaces validate every argument and return only the documented fields', async () => {
   const w = world(['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications']);
   assert.deepEqual(await w.call('sessions.list'),
-    { ok: true, value: [{ id: SID, title: 'One', agent: 'shell', status: 'online', project: 'demo' }] });
+    { ok: true, value: [ONE] });
   assert.deepEqual((await w.call('workspace.list', SID, '')).value, [{ name: 'a.txt', path: 'a.txt', dir: false }]);
   assert.deepEqual(await w.call('workspace.read', SID, 'src/a.txt'), { ok: true, value: 'hello' });
   assert.deepEqual((await w.call('git.status', SID)).value,
@@ -205,7 +208,7 @@ test('granted interfaces validate every argument and return only the documented 
   assert.deepEqual(w.calls, [], 'no backend is reached with invalid arguments');
 
   await w.call('notify', ' Build\r\ndone\u2028 ', 'line one\nline two');
-  assert.deepEqual(w.calls.at(-1), ['notify', 'octo/demo', 'Build done', 'line one line two']);
+  assert.deepEqual(w.calls.at(-1), ['notify', 'octo/demo', 'Build done', 'line one line two', '']);
 });
 
 test('backend failures do not leak paths to the plugin', async () => {
@@ -305,7 +308,7 @@ test('panel messages, commands and subscriptions', async () => {
   await w.call('sessions.watch');
   w.backends.changed();
   await new Promise(done => setImmediate(done));
-  assert.deepEqual(w.events, [{ type: 'sessions', sessions: [{ id: SID, title: 'One', agent: 'shell', status: 'online', project: 'demo' }] }]);
+  assert.deepEqual(w.events, [{ type: 'sessions', sessions: [ONE] }]);
 
   await w.call('terminal.watch', SID);
   w.backends.output('hello');
@@ -332,4 +335,139 @@ test('panel messages, commands and subscriptions', async () => {
   assert.equal(w.state.commands.size, 0);
   w.backends.output('late');
   assert.equal(w.events.length, 2);
+});
+
+test('sessions carry branch, worktree, times and a directory inside the project, and nothing else', async () => {
+  const w = world(['sessions:read']);
+  world.sessions = [
+    { id: SID, title: 'One', agent: 'claude', status: 'input', project: 'demo', branch: 'feature/x', worktree: true, since: 1700000000000,
+      created: 1600000000000, cwd: 'src/lib', base: '/Users/me/demo', token: 'secret' },
+    { id: SID, title: 'Two', agent: 'shell', status: 'running', project: 'demo', branch: 'b'.repeat(500), worktree: 'yes', since: -5, created: 1.5, cwd: '/Users/me/demo' },
+    ...['../up', 'a/../b', 'C:/x', 'a\\b', 'a//b', './a', 'a\nb', 5, null, 'x'.repeat(5000)].map(cwd => ({ id: SID, cwd }))
+  ];
+  try {
+    const list = (await w.call('sessions.list')).value;
+    assert.deepEqual(list[0], { id: SID, title: 'One', agent: 'claude', status: 'input', project: 'demo', branch: 'feature/x', worktree: true,
+      since: 1700000000000, created: 1600000000000, cwd: 'src/lib' });
+    assert.deepEqual([list[1].branch.length, list[1].worktree, list[1].since, list[1].created, list[1].cwd], [400, false, 0, 0, '']);
+    for (const item of list.slice(2)) assert.equal(item.cwd, '', 'only a plain path below the project is passed on');
+    assert.doesNotMatch(JSON.stringify(list), /Users|secret/);
+  } finally { delete world.sessions; }
+});
+
+test('navigation: needs the permission, a fresh act of the user, and spends it', async () => {
+  const w = world(['navigate']);
+  const late = { ok: false, error: '只能在用户刚操作过本插件的面板或命令之后导航。' };
+  // A plugin on its own, however often it asks, moves nothing.
+  assert.deepEqual(await w.call('sessions.focus', SID), late);
+  assert.deepEqual(await w.call('editor.open', SID, 'src/a.js', { line: 3, column: 9 }), late);
+  w.gesture();
+  assert.deepEqual(await w.call('sessions.focus', SID.toUpperCase()), { ok: true, value: true });
+  assert.deepEqual(w.calls, [['focus', 'octo/demo', SID]]);
+  // One act, one navigation.
+  assert.deepEqual(await w.call('sessions.focus', SID), late);
+  assert.deepEqual(await w.call('editor.open', SID, 'a.js'), late);
+  w.gesture();
+  w.tick(LIMITS.gesture);
+  assert.deepEqual(await w.call('editor.open', SID, 'src/a.js', { line: 3, column: 9, other: 1 }), { ok: true, value: true });
+  assert.deepEqual(w.calls.at(-1), ['open', 'octo/demo', SID, 'src/a.js', 3, 9]);
+  w.gesture();
+  w.tick(LIMITS.gesture + 1);
+  assert.deepEqual(await w.call('sessions.focus', SID), late, 'the act is too long ago');
+  // Positions that are not positive integers mean "not given".
+  for (const at of [undefined, null, {}, { line: 0 }, { line: -1, column: 1.5 }, { line: '3' }, { line: 1e9 }]) {
+    w.tick(LIMITS.navigationsWindow);
+    w.gesture();
+    assert.equal((await w.call('editor.open', SID, 'a.js', at)).ok, true);
+    assert.deepEqual(w.calls.at(-1), ['open', 'octo/demo', SID, 'a.js', 0, 0]);
+  }
+
+  // Invalid arguments reach no backend and do not spend the act.
+  w.calls.length = 0;
+  w.tick(LIMITS.navigationsWindow);
+  w.gesture();
+  const bad = [
+    ...['', 'x', SID + '0', null, undefined, 5, {}, [SID]].flatMap(id => [['sessions.focus', id], ['editor.open', id, 'a.js']]),
+    ...['/etc/passwd', '../x', 'a/../../x', 'a//b', './a', 'a\\b', 'C:/x', 'a\0b', '.git/config', 'a/.GIT/x', 'git~1/config', 'a/GIT~2/x', 'a/', '',
+      5, null, {}, ['a'], 'a/'.repeat(2100) + 'b'].map(file => ['editor.open', SID, file]),
+    ...['x', 5, [1], true].map(at => ['editor.open', SID, 'a.js', at])
+  ];
+  for (const [method, ...args] of bad) {
+    const reply = await w.call(method, ...args);
+    assert.equal(reply.ok, false, method + ' ' + JSON.stringify(args).slice(0, 80));
+    assert.notDeepEqual(reply, late);
+  }
+  assert.deepEqual(w.calls, []);
+  assert.equal((await w.call('sessions.focus', SID)).ok, true, 'the act was still there');
+
+  // A failure of the window says nothing about the file.
+  w.backends.navigate.open = () => { throw Object.assign(Error("ENOENT: '/Users/me/x'"), { code: 'ENOENT' }); };
+  w.tick(LIMITS.navigationsWindow);
+  w.gesture();
+  assert.deepEqual(await w.call('editor.open', SID, 'missing.js'), { ok: false, error: '操作失败。' });
+
+  // Without the permission an act of the user changes nothing.
+  const none = world(['sessions:read', 'terminal:write', 'workspace:read']);
+  none.gesture();
+  assert.deepEqual(await none.call('sessions.focus', SID), denied('navigate'));
+  assert.deepEqual(await none.call('editor.open', SID, 'a.js'), denied('navigate'));
+});
+
+test('navigation: a limit holds even when every message claims an act of the user', async () => {
+  const w = world(['navigate']);
+  for (let index = 0; index < LIMITS.navigations; index++) { w.gesture(); assert.equal((await w.call('sessions.focus', SID)).ok, true); }
+  w.gesture();
+  assert.deepEqual(await w.call('sessions.focus', SID), { ok: false, error: '导航过于频繁。' });
+  w.gesture();
+  assert.deepEqual(await w.call('editor.open', SID, 'a.js'), { ok: false, error: '导航过于频繁。' });
+  w.tick(LIMITS.navigationsWindow);
+  w.gesture();
+  assert.equal((await w.call('sessions.focus', SID)).ok, true);
+  assert.equal(w.calls.length, LIMITS.navigations + 1);
+});
+
+test('fill: text only, never a key and never a submission', async () => {
+  const w = world(['terminal:fill']);
+  assert.deepEqual(await w.call('terminal.fill', SID.toUpperCase(), 'npm test'), { ok: true, value: true });
+  assert.deepEqual(w.calls.at(-1), ['fill', SID, 'npm test']);
+  // The weaker permission does not type, and the stronger one may fill.
+  assert.deepEqual(await w.call('terminal.send', SID, 'ls\n'), denied('terminal:write'));
+  assert.equal((await world(['terminal:write']).call('terminal.fill', SID, 'x')).ok, true);
+  assert.deepEqual(await world(['terminal:read', 'navigate']).call('terminal.fill', SID, 'x'), denied('terminal:fill'));
+
+  const filled = async input => { const reply = await w.call('terminal.fill', SID, input); assert.equal(reply.ok, true, JSON.stringify(input)); return w.calls.at(-1)[2]; };
+  assert.equal(await filled('rm -rf build\n'), 'rm -rf build');
+  assert.equal(await filled('one\r\ntwo\rthree\n\n\r\n'), 'one\ntwo\nthree');
+  // The end of a bracketed paste, other escape sequences and control keys lose what makes them act.
+  assert.equal(await filled('a\x1b[201~\rb'), 'a [201~\nb');
+  assert.equal(await filled('x\x03\x04\x1a\x7f\x00\x08\x0c\x1b]0;t\x07y'), 'x        ]0;t y');
+  assert.equal(await filled('a\u009b201~b\u0085c\u2028d\u2029e'), 'a 201~b c d e');
+  assert.equal(await filled('tab\tkept 中文 ✓'), 'tab\tkept 中文 ✓');
+  for (const input of await Promise.all(['a\x1b', '\x1b[200~x', 'x\n', '\x1b\x1b[201~\n\x03'].map(filled)))
+    assert.doesNotMatch(input, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]|\n$/);
+
+  w.calls.length = 0;
+  for (const input of ['', '\n', '\r\n\n', ' \n ', '\x1b\x03', 5, null, undefined, ['x'], {}, 'x'.repeat(LIMITS.fill + 1)])
+    assert.equal((await w.call('terminal.fill', SID, input)).ok, false, String(JSON.stringify(input)).slice(0, 40));
+  for (const id of ['', 'x', null, SID + '0']) assert.equal((await w.call('terminal.fill', id, 'x')).ok, false);
+  assert.deepEqual(w.calls, []);
+});
+
+test('a notification names a session only for a plugin that may know sessions', async () => {
+  const w = world(['notifications']);
+  assert.deepEqual(await w.call('notify', 'Done', 'body', SID), denied('sessions:read'));
+  assert.deepEqual(w.calls, []);
+  assert.equal((await w.call('notify', 'Done', 'body')).ok, true);
+  assert.equal((await w.call('notify', 'Done', 'body', null)).ok, true);
+  const both = world(['notifications', 'sessions:read']);
+  assert.equal((await both.call('notify', 'Done', 'body', SID.toUpperCase())).ok, true);
+  assert.deepEqual(both.calls.at(-1), ['notify', 'octo/demo', 'Done', 'body', SID]);
+  both.calls.length = 0;
+  for (const session of ['', 'x', SID + '0', 5, {}, [SID], 'select:' + SID])
+    assert.equal((await both.call('notify', 'Done', 'body', session)).error, '无效的会话标识。');
+  assert.deepEqual(both.calls, []);
+  // A refused session does not use up the allowance.
+  const fresh = world(['notifications', 'sessions:read']);
+  await fresh.call('notify', 'n', '', 'not a session');
+  for (let index = 0; index < LIMITS.notifications; index++) assert.equal((await fresh.call('notify', 'n', '', SID)).ok, true);
 });
