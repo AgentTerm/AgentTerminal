@@ -513,14 +513,19 @@ async function run(win,store,sessions) {
       await waitFor(async()=>/missing_name/.test(await call('text','#editorHost .marker-widget')||await call('text','.monaco-editor .zone-widget')||''),'the message is shown');
       key('Escape');
       // A real pointer resting on the call, which sits after the emoji on its line.
-      const spot=await js(`(()=>{ const line=[...document.querySelectorAll('${'#editorHost'} .view-line')].find(node=>node.textContent.includes('use(void)'));
-        const span=line&&[...line.querySelectorAll('span span')].find(node=>node.textContent.trim()==='helper');
-        const box=span&&span.getBoundingClientRect(); return box ? {x:Math.round(box.left+box.width/2),y:Math.round(box.top+box.height/2)} : null; })()`);
-      assert.ok(spot,'the call is its own token');
+      // The name is brought into view first and looked up each time: the editor scrolled sideways to the
+      // problem, and in a narrow window the call could be left under the line numbers.
+      await place('helper(1)');
+      const spot=()=>js(`(()=>{ const line=[...document.querySelectorAll('#editorHost .view-line')].find(node=>node.textContent.includes('use(void)'));
+        const span=line&&[...line.querySelectorAll('span span')].find(node=>node.textContent.trim()==='helper'), box=span&&span.getBoundingClientRect();
+        if(!box)return null; const x=Math.round(box.left+box.width/2),y=Math.round(box.top+box.height/2); return {x,y,hit:document.elementFromPoint(x,y)===span}; })()`);
+      await waitFor(async()=>(await spot())?.hit,'the call is its own token, in view');
       const hover='.monaco-hover:not(.hidden) .hover-contents';
       await waitFor(async()=>{
-        web.sendInputEvent({type:'mouseMove',x:spot.x-1,y:spot.y});
-        web.sendInputEvent({type:'mouseMove',x:spot.x,y:spot.y});
+        const at=await spot();
+        if (!at?.hit) return false;
+        web.sendInputEvent({type:'mouseMove',x:at.x-1,y:at.y});
+        web.sendInputEvent({type:'mouseMove',x:at.x,y:at.y});
         await delay(700);
         return /helper/.test(await call('text',hover)||'');
       },'hover text from clangd',20000);
