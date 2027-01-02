@@ -177,9 +177,11 @@ async function run(win,store,sessions,plugins) {
     await web.insertText('DRAFT');
     await waitFor(()=>page('Boolean('+row('long.txt')+'.querySelector(".dot.on"))'),'the unsaved mark in the tree');
     const state=()=>page('[document.querySelector("#editStatus").textContent,document.querySelector("#editorHost .view-line").textContent,window.agentTermEditor.hasFocus(),document.querySelector("#editorHost .view-lines").textContent.includes("DRAFT")]');
+    // The mark in the tree is set at once, the editor paints the text a frame later.
+    await waitFor(async()=>(await state())[3],'the typed text in the editor');
     const held=await state();
     assert.match(held[0],/行 150，列 8/);
-    assert.ok(held[2]&&held[3]);
+    assert.ok(held[2],'the editor keeps the focus');
     await page('window.__host=document.querySelector("#editorHost")');
     for (const two of [false,true]) {
       await edge();
