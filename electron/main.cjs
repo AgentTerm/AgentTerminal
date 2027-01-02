@@ -244,7 +244,7 @@ async function launch() {
   const chrome=mac ? {titleBarStyle:'hiddenInset',trafficLightPosition:{x:17,y:17}} :
     process.platform==='win32' ? {titleBarStyle:'hidden',titleBarOverlay:{color:look.color,symbolColor:look.symbolColor,height:49}} : {};
   nativeTheme.themeSource=look.light ? 'light' : 'dark';
-  win=new BrowserWindow({title:'AgentTerm',width:1350,height:840,minWidth:890,minHeight:540,
+  win=new BrowserWindow({enableLargerThanScreen:smoke,title:'AgentTerm',width:1350,height:840,minWidth:890,minHeight:540,
     backgroundColor:look.background,show:false,...chrome,
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,webSecurity:true,backgroundThrottling:false}});

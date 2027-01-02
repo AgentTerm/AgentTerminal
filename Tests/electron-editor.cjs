@@ -515,11 +515,14 @@ async function run(win,store,sessions) {
       // A real pointer resting on the call, which sits after the emoji on its line.
       // The name is brought into view first and looked up each time: the editor scrolled sideways to the
       // problem, and in a narrow window the call could be left under the line numbers.
-      await place('helper(1)');
+      // From the start of the line to the call after it: this one then sits inside, not under the ruler at the edge.
+      await js('window.agentTermEditor.reveal(5,1)'); await delay(150);
+      await place('shared(2)');
       const spot=()=>js(`(()=>{ const line=[...document.querySelectorAll('#editorHost .view-line')].find(node=>node.textContent.includes('use(void)'));
         const span=line&&[...line.querySelectorAll('span span')].find(node=>node.textContent.trim()==='helper'), box=span&&span.getBoundingClientRect();
-        if(!box)return null; const x=Math.round(box.left+box.width/2),y=Math.round(box.top+box.height/2); return {x,y,hit:document.elementFromPoint(x,y)===span}; })()`);
-      await waitFor(async()=>(await spot())?.hit,'the call is its own token, in view');
+        if(!box)return null; const x=Math.round(box.left+box.width/2),y=Math.round(box.top+box.height/2); const top=document.elementFromPoint(x,y); return {x,y,hit:top===span,top:top&&String(top.className)+' '+top.textContent.slice(0,40)}; })()`);
+      await waitFor(async()=>(await spot())?.hit,'the call is its own token, in view')
+        .catch(async error=>{ throw Error(error.message+' '+JSON.stringify(await spot())); });
       const hover='.monaco-hover:not(.hidden) .hover-contents';
       await waitFor(async()=>{
         const at=await spot();
