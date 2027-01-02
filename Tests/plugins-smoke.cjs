@@ -84,9 +84,12 @@ async function run(win,store,sessions,plugins) {
     // assistant's prompt, through the context menu, a drag onto the pane, or the editor's menu.
     fs.mkdirSync(path.join(store.home,'chat dir'),{recursive:true});
     fs.writeFileSync(path.join(store.home,'chat-me.txt'),'one\ntwo\nthree\nfour\n');
+    fs.mkdirSync(path.join(store.home,'deep','one','two'),{recursive:true});
+    fs.writeFileSync(path.join(store.home,'deep','one','two','leaf.txt'),'leaf\n');
     const shown=()=>text('.pane:not([hidden]) .xterm-rows');
     const row=name=>'[...document.querySelectorAll("#panel .file[data-act^=\\"path:\\"]")].find(item=>item.textContent.trim()==='+JSON.stringify(name)+')';
-    if (!await has('#panel')) await click('#toolbar [data-act="inspector"]');
+    const opened=!await has('[data-act="file"]');
+    if (opened) await click('#toolbar [data-act="inspector"]');
     await waitFor(()=>has('[data-act="file"]'),'the inspector');
     await click('[data-act="file"]');
     await click('[data-act="refresh"]').catch(()=>{});
@@ -109,6 +112,38 @@ async function run(win,store,sessions,plugins) {
     await waitFor(async()=>((await shown()).match(/@chat-me\.txt /g)||[]).length>=2,'without a selection the whole file is');
     assert.ok(!/command not found|No such file/.test(await shown()),'nothing was submitted');
     console.log('PASS add to chat: tree menu, drag onto the assistant, and editor lines become references at its prompt');
+
+    // The file tree: folders that hold one folder share a row, arrow keys open and move, and a file can be located.
+    await click('[data-act="file"]');
+    const label=()=>page('document.activeElement?.querySelector?.(".clip")?.textContent||""');
+    await waitFor(()=>page('Boolean('+row('deep/one/two')+')'),'three nested folders on one row');
+    await page(row('deep/one/two')+'.focus()');
+    const press=async key=>{ web.sendInputEvent({type:'keyDown',keyCode:key}); web.sendInputEvent({type:'keyUp',keyCode:key}); await delay(150); };
+    await press('Right');
+    await waitFor(()=>page('Boolean('+row('leaf.txt')+')'),'the right arrow opens the folder');
+    assert.equal(await label(),'deep/one/two','the focus stays on the row that was opened');
+    await press('Down');
+    assert.equal(await label(),'leaf.txt');
+    await press('Left');
+    assert.equal(await label(),'deep/one/two','the left arrow on a file goes to its folder');
+    await press('Left');
+    await waitFor(async()=>!(await page('Boolean('+row('leaf.txt')+')')),'and on an open folder closes it');
+    await page(row('deep/one/two')+'.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:40,clientY:40}))');
+    await waitFor(()=>has('#menu [data-act^="treeDeep:"]'),'the folder menu');
+    assert.deepEqual(await page('[...document.querySelectorAll("#menu .item")].map(item=>item.textContent.trim())'),
+      ['展开','展开全部子目录','收起全部子目录','添加至聊天','复制相对路径','复制路径','在访达中显示']);
+    await click('#menu [data-act^="treeDeep:"]');
+    await waitFor(()=>page('Boolean('+row('leaf.txt')+')'),'everything below is opened');
+    await page(row('leaf.txt')+'.click()',true);
+    await waitFor(()=>has('#editorHost'),'the file in the editor');
+    await click('[data-act="file"]');
+    await click('[data-act="collapse"]');
+    await waitFor(async()=>!(await page('Boolean('+row('leaf.txt')+')')),'collapse all');
+    await click('[data-act="locate"]');
+    await waitFor(async()=>await label()==='leaf.txt','the open file is found again and focused');
+    // Leave the window as the following steps expect it: the terminal at full width.
+    if (opened) await click('#toolbar [data-act="inspector"]');
+    console.log('PASS file tree: merged single folders, arrow keys, folder menu, expand all below, collapse all and locate');
 
     // Theme: chosen in the search panel, applied to the page and the terminal at once, and stored.
     const before=await color('--bg');

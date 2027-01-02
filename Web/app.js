@@ -674,8 +674,10 @@ function inspector(){
   const panel=$('panel');
   if(v.tab==='file'){
     panel.innerHTML=`<div class="tools row"><strong class="clip grow" title="${esc(s.project)}">${esc(basename(s.project))}</strong>
-      ${ib('collapse','chevs','折叠所有目录')}${ib('refresh','refresh','重新读取目录')}</div>
+      ${ib('locate','radio','在文件树中定位当前打开的文件')}${ib('collapse','chevs','折叠所有目录')}${ib('refresh','refresh','重新读取目录')}</div>
       <div class="tree grow scroll" id="tree"></div>`;
+    // Coming back to the tree with another file open: its row is opened up and scrolled to, once.
+    if(v.file&&v.followed!==v.file.path){v.followed=v.file.path;for(let at=v.file.path.indexOf('/');at>0;at=v.file.path.indexOf('/',at+1))v.dirs.add(v.file.path.slice(0,at));v.reveal=v.file.path;v.hush=true}
     renderTree(s,ticket);
   }else if(v.tab==='edit'){
     editor(s);
@@ -693,41 +695,117 @@ function changeTab(tab){
   if(pair){pair='';display()}else{sizes();inspector()}
   store();
 }
+// ==== File tree: folders that only hold one folder share a row, arrow keys move, a file can be located ====
+const treeSkip=/^(node_modules|\.git)$/;
+function treeLoad(s,v,path){
+  v.loading||=new Set();
+  if(v.tree.has(path)||v.loading.has(path))return;
+  v.loading.add(path);
+  const tree=v.tree,loading=v.loading;
+  request(s,'list',{path}).then(list=>tree.set(path,list),e=>tree.set(path,message(e))).finally(()=>{
+    loading.delete(path);
+    if(tree!==v.tree)return;
+    // Many folders answer at once: one redraw when the last has, or shortly after when more are still out.
+    const draw=()=>{if(v===workspace(active())&&v.tab==='file'&&tree===v.tree)renderTree(active(),renderID)};
+    clearTimeout(v.redraw);
+    if(loading.size)v.redraw=setTimeout(draw,40);else draw();
+  });
+}
+// Everything below this folder opens as it is read. Each folder is opened once, so closing one holds.
+function treeDeep(v,node){v.deep.add(node.path);for(const at of [...v.seen])if(at===node.path||at.startsWith(node.path+'/'))v.seen.delete(at)}
+const treeNode=row=>workspace(active())?.paths?.[Number(row?.dataset.act.split(':')[1])];
 function renderTree(s,ticket){
   const v=workspace(s);
   if(ticket!==renderID||!$('tree'))return;
-  const old=$('tree').scrollTop;
+  const box=$('tree'),old=box.scrollTop,focused=!!box.contains?.(document.activeElement);
   const rows=[];
-  v.paths=[];
-  function visit(path,indent){
+  v.paths=[];v.seen||=new Set();v.deep||=new Set();
+  // What Git reports as changed, and the folders those files are in.
+  const changed=new Set(),holds=new Set();
+  for(const f of v.git?.files||[]){
+    changed.add(f.path);
+    for(let at=f.path.lastIndexOf('/');at>0;at=f.path.lastIndexOf('/',at-1))holds.add(f.path.slice(0,at));
+  }
+  // Folders looked into before they are opened, to learn which ones hold a single folder.
+  let ahead=150;
+  function visit(path,indent,parent,deep){
     const children=v.tree.get(path);
-    if(!children){
-      if(!v.loading)v.loading=new Set();
-      rows.push(smallNotice('正在读取…'));
-      if(v.loading.has(path))return;
-      v.loading.add(path);
-      const tree=v.tree,loading=v.loading;
-      request(s,'list',{path}).then(list=>tree.set(path,list),e=>tree.set(path,message(e))).finally(()=>{
-        loading.delete(path);
-        if(v===workspace(active())&&v.tab==='file'&&tree===v.tree)renderTree(active(),renderID);
-      });
-      return;
-    }
+    if(!children){treeLoad(s,v,path);rows.push(smallNotice('正在读取…'));return}
     if(typeof children==='string'){rows.push(smallNotice(children));return}
     if(!children.length){rows.push(smallNotice('此目录为空'));return}
-    for(const node of children){
-      const {dir,name,path}=node,index=v.paths.push(node)-1;
-      const isOpen=v.dirs.has(path),chosen=v.file?.path===path,draft=!dir&&drafts(v).some(f=>f.path===path);
-      rows.push(`<button class="file ${chosen?'selected':''}" style="padding-left:${7+indent*15+(dir?0:23)}px" data-act="path:${index}" draggable="true" data-drag="f:${index}" title="${esc(path)}">
+    for(let node of children){
+      const first=node.path;let label=esc(node.name);
+      // A folder whose only entry is another folder shares its row with it, the way editors show a/b/c.
+      for(let depth=0;node.dir&&!treeSkip.test(node.name)&&depth<40;depth++){
+        const inner=v.tree.get(node.path);
+        if(!inner){if(ahead-->0)treeLoad(s,v,node.path);break}
+        if(!Array.isArray(inner)||inner.length!==1||!inner[0].dir)break;
+        node=inner[0];label+='<span class="sep">/</span>'+esc(node.name);
+      }
+      const {dir,path:at}=node,index=v.paths.push({...node,first,parent})-1;
+      const under=deep||v.deep.has(at)||v.deep.has(first);
+      // "Expand all" opens each folder below once; one the user closes again stays closed.
+      if(dir&&under&&!v.seen.has(at)&&!treeSkip.test(node.name)&&v.seen.size<400){v.seen.add(at);v.dirs.add(at)}
+      const isOpen=v.dirs.has(at),chosen=v.file?.path===at,draft=!dir&&drafts(v).some(f=>f.path===at);
+      const mark=dir?holds.has(at)||holds.has(first):changed.has(at);
+      rows.push(`<button class="file ${chosen?'selected':''} ${mark?'changed':''}" style="--d:${indent};padding-left:${7+indent*15+(dir?0:23)}px" data-act="path:${index}" draggable="true" data-drag="f:${index}"
+        ${dir?'aria-expanded="'+isOpen+'"':''} title="${esc(at)}${mark?(dir?'（含未提交的更改）':'（有未提交的更改）'):''}">
         ${dir?ic(isOpen?'down':'right')+'<span class="folderIcon">'+ic('folder')+'</span>':ic('file')}
-        <span class="clip grow">${esc(name)}</span>${draft?'<span class="dot on" title="未保存"></span>':''}</button>`);
-      if(dir&&isOpen&&indent<60)visit(path,indent+1);
+        <span class="clip grow">${label}</span>${draft?'<span class="dot on" title="未保存"></span>':''}${mark&&dir?'<span class="dot mod"></span>':''}</button>`);
+      if(dir&&isOpen&&indent<60)visit(at,indent+1,at,under);
     }
   }
-  visit('',0);
-  $('tree').innerHTML=rows.join('');
-  $('tree').scrollTop=old;
+  visit('',0,'',false);
+  box.innerHTML=rows.join('');
+  box.scrollTop=old;
+  // The row of a path, which for a folder may be one it shares with the folders around it.
+  const where=path=>v.paths.findIndex(node=>node.path===path||node.dir&&node.first!==node.path&&(node.first===path||node.path.startsWith(path+'/')&&path.startsWith(node.first+'/')));
+  const rowAt=n=>n<0?null:box.querySelector?.('[data-act="path:'+n+'"]');
+  // Locating a file waits until every folder on the way has been read.
+  if(v.reveal){
+    const n=where(v.reveal),row=rowAt(n);
+    if(n>=0){
+      v.cursor=v.paths[n].path;v.reveal='';
+      row?.scrollIntoView?.({block:'nearest'});
+      if(!v.hush&&row){row.classList?.add('located');row.focus?.({preventScroll:true})}
+    }else if(!v.loading?.size){v.reveal='';if(!v.hush)notify('在文件树里没有找到这个文件（可能已被删除或被忽略）')}
+  }else if(focused&&v.cursor)rowAt(where(v.cursor))?.focus?.({preventScroll:true});
 }
+// Opens every folder on the way to `path` and brings its row into view.
+// `hush`: the tree follows the open file by itself; it then neither takes the focus nor reports a miss.
+function locate(s,path,hush=false){
+  const v=workspace(s);
+  v.hush=hush;
+  for(let at=path.indexOf('/');at>0;at=path.indexOf('/',at+1))v.dirs.add(path.slice(0,at));
+  v.reveal=path;
+  if(v.tab!=='file'||!layout.inspector)return changeTab('file');
+  renderTree(s,renderID);
+}
+document.addEventListener('focusin',e=>{const node=e.target.closest?.('#tree .file')&&treeNode(e.target.closest('#tree .file'));if(node)workspace(active()).cursor=node.path});
+// Arrow keys as in a file explorer: up and down move, right opens or steps in, left closes or steps out.
+document.addEventListener('keydown',e=>{
+  const row=e.target.closest?.('#tree .file');
+  if(!row||dialog.open||e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
+  const s=active(),v=workspace(s),rows=[...$('tree').querySelectorAll('.file')],at=rows.indexOf(row),node=treeNode(row);
+  const go=n=>rows[Math.max(0,Math.min(rows.length-1,n))]?.focus();
+  const set=open=>{v.cursor=node.path;if(open)v.dirs.add(node.path);else{v.dirs.delete(node.path);v.deep.delete(node.path);v.deep.delete(node.first)}renderTree(s,renderID)};
+  switch(e.key){
+    case 'ArrowDown':go(at+1);break;
+    case 'ArrowUp':go(at-1);break;
+    case 'Home':go(0);break;
+    case 'End':go(rows.length-1);break;
+    case 'ArrowRight':if(!node?.dir)return;if(v.dirs.has(node.path))go(at+1);else set(true);break;
+    case 'ArrowLeft':
+      if(node?.dir&&v.dirs.has(node.path))set(false);
+      else if(node?.parent)rows.find(item=>treeNode(item)?.path===node.parent)?.focus();
+      break;
+    default:return;
+  }
+  e.preventDefault();
+});
+// Alt while clicking a folder opens or closes everything below it.
+let treeAlt=false;
+document.addEventListener('click',e=>{treeAlt=e.altKey},true);
 const previewKind=path=>/\.(md|markdown|mdown|mkd)$/i.test(path)?'markdown':/\.svg$/i.test(path)?'svg':'';
 const shownFile=(v,f)=>workspace(active())===v&&v.tab==='edit'&&v.file===f&&layout.inspector;
 function endCompare(f){
@@ -1883,11 +1961,19 @@ async function dispatch(action,button){
     case 'path':{
       const node=v.paths[i];
       if(!node.dir)return readFile(s,node.path);
-      if(v.dirs.has(node.path))v.dirs.delete(node.path);else v.dirs.add(node.path);
+      v.cursor=node.path;
+      if(v.dirs.has(node.path)){v.dirs.delete(node.path);v.deep.delete(node.path);v.deep.delete(node.first);if(treeAlt)for(const at of [...v.dirs])if(at.startsWith(node.path+'/'))v.dirs.delete(at)}
+      else{v.dirs.add(node.path);if(treeAlt)treeDeep(v,node)}
       renderTree(s,renderID);return;
     }
+    case 'treeDeep':{const node=v.paths[i];if(node?.dir){v.dirs.add(node.path);treeDeep(v,node);renderTree(s,renderID)}return}
+    case 'treeShut':{const node=v.paths[i];if(node?.dir){v.deep.delete(node.path);v.deep.delete(node.first);for(const at of [...v.dirs])if(at===node.path||at.startsWith(node.path+'/'))v.dirs.delete(at);renderTree(s,renderID)}return}
+    case 'treeCopy':{const node=v.paths[i];if(node)await copy(s.project.replace(/[\\/]+$/,'')+'/'+node.path);return}
+    case 'treeCopyRel':{const node=v.paths[i];if(node)await copy(node.path,'相对路径');return}
+    case 'treeReveal':{const node=v.paths[i];if(node)await reveal(s.project.replace(/[\\/]+$/,'')+'/'+node.path).catch(error=>notify(message(error)));return}
+    case 'locate':if(v.file)locate(s,v.file.path);else notify('还没有打开文件。先在文件树或搜索里打开一个文件。');return;
     case 'chatPath':{const node=v.paths[i];if(node)share(mention(node.path,node.dir),'',s);return}
-    case 'collapse':v.dirs.clear();renderTree(s,renderID);return;
+    case 'collapse':v.dirs.clear();v.deep?.clear();v.seen?.clear();renderTree(s,renderID);return;
     case 'refresh':
       if(v.tab==='file'){v.tree=new Map();v.loading=new Set();renderTree(s,renderID)}
       else refreshGit(s,true);
@@ -1980,7 +2066,9 @@ document.addEventListener('contextmenu',e=>{
   const entry=active()&&e.target.closest('#panel .file[data-act^="path:"]'),node=entry&&workspace(active()).paths[Number(entry.dataset.act.split(':')[1])];
   if(node){
     e.preventDefault();
-    popup(node.name,[[entry.dataset.act,node.dir?'展开或收起':'打开','file'],['chatPath:'+entry.dataset.act.split(':')[1],'添加至聊天','chat']],at);
+    const n=entry.dataset.act.split(':')[1],open=node.dir&&workspace(active()).dirs.has(node.path);
+    popup(node.path,[...(node.dir?[[entry.dataset.act,open?'收起':'展开','folder'],['treeDeep:'+n,'展开全部子目录','expand'],['treeShut:'+n,'收起全部子目录','chevs']]:[[entry.dataset.act,'打开','file']]),
+      ['chatPath:'+n,'添加至聊天','chat'],null,['treeCopyRel:'+n,'复制相对路径','copy'],['treeCopy:'+n,'复制路径','copy'],['treeReveal:'+n,'在'+finder+'中显示','reveal']],at);
     return;
   }
   const anchor=e.target.closest('.srow')?.querySelector('.session[data-act^="select:"]');

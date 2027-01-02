@@ -196,6 +196,16 @@ main{display:flex;flex:1;min-height:0;overflow:hidden}
 .tree,.files{padding:0 9px 10px}
 .files{max-height:26vh;flex:none}
 .file{height:31px;padding:0 9px;justify-content:flex-start;width:100%;font-size:12.5px;gap:8px;border-radius:5px;color:color-mix(in srgb,var(--ink) 85%,var(--line));text-align:left}
+.tree .file{height:26px;position:relative;gap:6px;border-radius:4px}
+.tree .file::before{content:"";position:absolute;left:14px;top:0;bottom:0;width:calc(var(--d,0)*15px);pointer-events:none;
+  background:repeating-linear-gradient(to right,color-mix(in srgb,var(--muted) 24%,transparent) 0 1px,transparent 1px 15px)}
+.tree .file:hover{background:color-mix(in srgb,var(--line) 55%,var(--bg))}
+.tree .file:focus-visible{outline:1px solid var(--mint);outline-offset:-1px}
+.tree .file .sep{color:var(--muted);padding:0 1px}
+.tree .file.changed .clip{color:var(--amber-ink)}
+.tree .file .dot.mod{flex:none;width:6px;height:6px;border-radius:50%;background:var(--amber)}
+.tree .file.located{animation:located 1.2s ease-out}
+@keyframes located{from{background:color-mix(in srgb,var(--mint) 30%,transparent)}}
 .file.selected{background:color-mix(in srgb,var(--line) 96%,var(--bg));color:var(--strong)}
 .file .i{width:15px;height:15px;color:color-mix(in srgb,var(--muted) 94%,var(--line))}
 .file .folderIcon .i{color:light-dark(#0969da,#8ebafb)}
