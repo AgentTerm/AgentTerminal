@@ -35,15 +35,20 @@ function fakeMonaco(log) {
   };
 }
 
-async function launch({monaco=false}={}) {
+async function launch({monaco=false,layout}={}) {
   const elements=new Map(), log=[], saves=[], disk=new Map([['a.txt','a\r\nb'],['b.md','# b\n'],['c.txt','c\n']]);
   const version=text=>crypto.createHash('sha256').update(text).digest('hex');
   const node=id=>{
     if(elements.has(id))return elements.get(id);
-    const el={id,hidden:false,innerHTML:'',dataset:{},textContent:'',value:'',classList:{toggle(){}},
+    const el={id,hidden:false,innerHTML:'',dataset:{},textContent:'',value:'',classList:{toggle(){},add(){}},
       style:{setProperty(){}},disabled:false,clientWidth:1100,scrollTop:0,isConnected:true,
       append(){},remove(){},addEventListener(){},querySelector:s=>node('selector:'+s),querySelectorAll(){return []},
       focus(){},showModal(){this.open=true},close(){this.open=false}};
+    // New markup means new children: how the page tells its own panel from one another tab has drawn.
+    if(id==='panel'){
+      let html='';
+      Object.defineProperty(el,'innerHTML',{get:()=>html,set(value){html=value;el.firstElementChild={};el.drawn=(el.drawn||0)+1}});
+    }
     elements.set(id,el);
     return el;
   };
@@ -53,7 +58,7 @@ async function launch({monaco=false}={}) {
     confirms:[],answer:true,
     async api(op,args){
       switch(op){
-        case 'load':return {};
+        case 'load':return layout?{projects:[],sessions:[],layout}:{};
         case 'store':case 'terminate':return true;
         case 'openProject':return '/tmp/project';
         case 'list':return [...disk.keys()].map(name=>({name,path:name,dir:false}));
@@ -73,17 +78,17 @@ async function launch({monaco=false}={}) {
   });
   if(monaco)window.agentTermEditor=fakeMonaco(log);
   const context={document,window,alert(){},confirm:text=>{window.confirms.push(text);return window.answer},prompt:()=>'',
-    innerWidth:1280,crypto,console,Date,requestAnimationFrame:fn=>fn(),setInterval(){},setTimeout(){},clearTimeout(){}};
+    innerWidth:1280,crypto,console,Date,queueMicrotask,requestAnimationFrame:fn=>fn(),setInterval(){},setTimeout(){},clearTimeout(){}};
   vm.runInNewContext(source
     .replace('init().catch(e=>{','window.pending=init().catch(e=>{')
-    .replace(/\}\)\(\);\s*$/,'window.test={dispatch,active,workspace,checkFile,fuzzy,diffLine};})();'),context);
+    .replace(/\}\)\(\);\s*$/,'window.test={dispatch,active,workspace,checkFile,fuzzy,diffLine,editorRefresh,layout:()=>layout};})();'),context);
   await window.pending;
-  const {dispatch:go,active,workspace:view,checkFile,fuzzy,diffLine}=window.test;
+  const {dispatch:go,active,workspace:view,checkFile,fuzzy,diffLine,editorRefresh,layout:now}=window.test;
   await go('quick:3');
   node('project').value='0';
   await go('create');
   const v=()=>view(active());
-  return {go,v,node,window,disk,saves,log,fuzzy,diffLine,
+  return {go,v,node,window,disk,saves,log,fuzzy,diffLine,editorRefresh,layout:now,
     open:async name=>{await go('file');await go('path:'+v().paths.findIndex(item=>item.path===name))},
     check:file=>checkFile(active(),file,true),
     typed(text){node('text').value=text;node('text').oninput()}};
@@ -92,7 +97,7 @@ async function launch({monaco=false}={}) {
 test('textarea fallback: tabs keep separate drafts and closing asks first',async()=>{
   const t=await launch();
   await t.open('a.txt');
-  assert.ok(t.node('panel').innerHTML.includes('id="text"'),'fallback textarea is rendered without the Monaco bridge');
+  assert.ok(t.node('editorPane').innerHTML.includes('id="text"'),'fallback textarea is rendered without the Monaco bridge');
   t.typed('edited\nb');
   await t.open('c.txt');
   assert.equal(JSON.stringify(Array.from(t.v().files,f=>[f.path,f.dirty])),'[["a.txt",true],["c.txt",false]]');
@@ -144,7 +149,7 @@ test('Monaco bridge: one document per tab, save, compare, keep and discard',asyn
   await t.open('a.txt');
   await t.open('c.txt');
   assert.deepEqual(t.log.filter(item=>item.startsWith('create')),['create:a.txt','create:c.txt']);
-  assert.ok(!t.node('panel').innerHTML.includes('id="text"'),'no textarea when the bridge exists');
+  assert.ok(!t.node('editorPane').innerHTML.includes('id="text"'),'no textarea when the bridge exists');
   const [a,c]=t.v().files;
   await t.go('tab:0');
   await t.go('tab:1');
@@ -216,6 +221,106 @@ test('quick open ranks fuzzy matches and jumps to a line; review maps a hunk to 
   assert.ok(t.log.includes('show:7'),'opened at the requested line');
   const v={lastDiff:'--- a/f\n+++ b/f\n@@ -1,3 +1,3 @@\n ctx\n-old\n+new\n ctx\n@@ -40,2 +40,3 @@\n ctx\n+added'};
   assert.equal(t.diffLine(v),2);
+});
+
+const tabsOf=t=>[...t.node('tabs').innerHTML.matchAll(/class="tab ([^"]*)" data-act="(\w+)"/g)].map(m=>m[2]+(/cur/.test(m[1])?'*':'')).filter(name=>!name.startsWith('plugins'));
+const part=(t,name)=>t.node('selector:.'+name);
+const halvesOf=t=>[!part(t,'splitSide').hidden,!part(t,'splitMain').hidden];
+
+test('two columns: one tab for the tree and the editor, which stay in the page and both keep up',async()=>{
+  const t=await launch({monaco:true,layout:{right:680,inspector:true}});
+  assert.deepEqual(tabsOf(t),['file*','review','git']);
+  assert.deepEqual(halvesOf(t),[true,true]);
+  assert.match(t.node('editorPane').innerHTML,/选择文本文件/);
+  const drawn=t.node('panel').drawn,rows=t.node('tree').innerHTML;
+  t.node('tree').contains=()=>true;
+  await t.go('path:'+t.v().paths.findIndex(item=>item.path==='a.txt'));
+  assert.equal(t.v().file.path,'a.txt');
+  assert.equal(t.v().tab,'file','a click in the tree leaves the focus there');
+  assert.deepEqual(tabsOf(t),['file*','review','git']);
+  assert.equal(t.node('panel').drawn,drawn,'the panel is not built again');
+  assert.equal(t.node('tree').innerHTML,rows,'nor are the rows of the tree');
+  t.node('tree').contains=()=>false;
+  await t.go('quickOpen');
+  await new Promise(resolve=>setImmediate(resolve));
+  t.node('quickQuery').value='c.txt';t.node('quickQuery').oninput();
+  await t.go('openPath:0');
+  assert.equal(t.v().tab,'edit');
+  assert.deepEqual(tabsOf(t),['file*','review','git'],'the shared tab is marked for either half');
+  const shows=t.log.filter(item=>item==='show').length;
+  await t.go('closeTab:0');
+  assert.equal(t.log.filter(item=>item==='show').length,shows,'closing another tab does not draw the editor again');
+  // While the tree has the focus the editor still saves and follows the disk.
+  t.v().tab='file';
+  t.v().file.doc.edit('draft');
+  await t.go('save');
+  assert.equal(t.disk.get('c.txt'),'draft');
+  t.v().file.checked=0;
+  t.disk.set('c.txt','agent\n');
+  t.editorRefresh();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(t.v().file.doc.text(),'agent\n');
+  // And the tree is read again while the editor has it.
+  t.v().tab='edit';
+  t.disk.set('new.txt','n');
+  await t.go('refresh');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(t.node('tree').innerHTML,/new\.txt/);
+});
+
+test('two columns: the tree can be put away and comes back for locate and "browse files"',async()=>{
+  const t=await launch({monaco:true,layout:{right:680,inspector:true}});
+  await t.open('a.txt');
+  assert.match(t.node('treeButton').innerHTML,/data-act="treeToggle"[^>]*收起文件树/);
+  const drawn=t.node('panel').drawn,shows=t.log.length;
+  await t.go('treeToggle');
+  assert.equal(t.layout().treeOff,true);
+  assert.deepEqual(halvesOf(t),[false,true]);
+  assert.match(t.node('treeButton').innerHTML,/显示文件树/);
+  assert.deepEqual([t.node('panel').drawn,t.log.length],[drawn,shows],'the editor is left alone');
+  await t.go('review');
+  await t.go('file',{closest:selector=>selector==='#tabs'});
+  assert.deepEqual([t.layout().treeOff,t.v().tab],[true,'edit'],'the tab keeps the tree away');
+  await t.go('locate');
+  assert.deepEqual([t.layout().treeOff,t.v().tab],[false,'file']);
+  assert.deepEqual(halvesOf(t),[true,true]);
+  await t.go('treeToggle');
+  await t.go('file');
+  assert.equal(!!t.layout().treeOff,false);
+  const again=await launch({monaco:true,layout:{right:680,inspector:true,treeOff:true,tree:300}});
+  assert.deepEqual(halvesOf(again),[false,true],'the choice is kept for the next start');
+  assert.deepEqual([again.layout().treeOff,again.layout().tree],[true,300]);
+  assert.match(again.node('editorPane').innerHTML,/显示文件树/);
+});
+
+test('changing between one column and two keeps the draft, the editor and the half in use',async()=>{
+  for(const monaco of [true,false]){
+    const t=await launch({monaco});
+    await t.open('a.txt');
+    assert.deepEqual(tabsOf(t),['file','edit*','review','git']);
+    assert.deepEqual(halvesOf(t),[false,true]);
+    assert.match(t.node('treeButton').innerHTML,/data-act="locate"[^>]*返回文件树并定位当前文件/);
+    if(monaco)t.v().file.doc.edit('draft');else t.typed('draft');
+    const drawn=t.node('panel').drawn,shows=t.log.length,pane=t.node('editorPane').innerHTML;
+    t.node('editorPane').innerHTML=pane+'<!--same-->';
+    for(const wide of [true,false]){
+      await t.go('zoom');
+      await Promise.resolve();
+      assert.deepEqual(halvesOf(t),[wide,true]);
+      assert.equal(t.v().tab,'edit');
+      assert.deepEqual(tabsOf(t),wide?['file*','review','git']:['file','edit*','review','git']);
+      assert.deepEqual([t.node('panel').drawn,t.log.length],[drawn,shows],'neither the panel nor the editor is drawn again');
+      assert.ok(t.node('editorPane').innerHTML.endsWith('<!--same-->'));
+      assert.match(t.node('treeButton').innerHTML,wide?/treeToggle/:/locate/);
+    }
+    assert.equal(t.window.agentTermHasDrafts(),true);
+    await t.go('zoom');await Promise.resolve();
+    t.v().tab='file';
+    await t.go('zoom');await Promise.resolve();
+    assert.deepEqual(halvesOf(t),[true,false],'the tree stays when it was in use');
+    await t.go('edit');
+    assert.equal(monaco?t.v().file.doc.text():t.node('text').value,'draft');
+  }
 });
 
 test('files lists tracked and untracked files, honours .gitignore, and needs a repository',async t=>{

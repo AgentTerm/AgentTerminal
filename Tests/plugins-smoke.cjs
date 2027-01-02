@@ -141,9 +141,78 @@ async function run(win,store,sessions,plugins) {
     await waitFor(async()=>!(await page('Boolean('+row('leaf.txt')+')')),'collapse all');
     await click('[data-act="locate"]');
     await waitFor(async()=>await label()==='leaf.txt','the open file is found again and focused');
+    console.log('PASS file tree: merged single folders, arrow keys, folder menu, expand all below, collapse all and locate');
+
+    // Two columns: the tree beside the editor, and back to one, without losing the draft, cursor, scroll position or undo.
+    const bounds=win.getContentBounds();
+    win.setContentSize(1500,bounds.height);
+    await waitFor(()=>page('innerWidth>=1450'),'a window with room for two columns');
+    fs.writeFileSync(path.join(store.home,'long.txt'),Array.from({length:300},(_,n)=>'line '+(n+1)).join('\n')+'\n');
+    await click('[data-act="refresh"]');
+    await waitFor(()=>page('Boolean('+row('long.txt')+')'),'the long file in the tree');
+    const edge=()=>page('document.querySelector("#inspector>.grip").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))');
+    const both=()=>page('Boolean(document.querySelector("#tree")?.offsetWidth&&document.querySelector("#editorPane")?.offsetWidth)');
+    const current=()=>text('#ftabs .cur');
+    const mouse=async name=>{
+      const at=await page('(()=>{const item='+row(name)+';item.scrollIntoView({block:"nearest"});const box=item.getBoundingClientRect();return {x:Math.round(box.x+box.width/2),y:Math.round(box.y+box.height/2)}})()');
+      web.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...at});web.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...at});
+    };
+    await edge();
+    await waitFor(both,'the tree and the editor side by side');
+    assert.ok(!await has('#tabs [data-act="edit"]')&&await has('#tabs .cur[data-act="file"]'),'they share one tab');
+    await page('window.__tree=document.querySelector("#tree .file")');
+    await mouse('long.txt');
+    await waitFor(async()=>/long\.txt/.test(await current()),'a click opens the file beside the tree');
+    assert.equal(await label(),'long.txt','and leaves the focus in the tree');
+    assert.ok(await page('window.__tree.isConnected&&'+row('long.txt')+'.classList.contains("selected")'),'the rows are the same ones, with the new file selected');
+    await page(row('chat-me.txt')+'.focus()');
+    await press('Space');
+    await waitFor(async()=>/chat-me\.txt/.test(await current()),'space opens it');
+    assert.equal(await label(),'chat-me.txt');
+    await page(row('long.txt')+'.focus()');
+    await press('Return');
+    await waitFor(async()=>/long\.txt/.test(await current())&&await page('window.agentTermEditor.hasFocus()'),'return opens it and goes to the editor');
+    await page('window.agentTermEditor.reveal(150,3)');
+    await web.insertText('DRAFT');
+    await waitFor(()=>page('Boolean('+row('long.txt')+'.querySelector(".dot.on"))'),'the unsaved mark in the tree');
+    const state=()=>page('[document.querySelector("#editStatus").textContent,document.querySelector("#editorHost .view-line").textContent,window.agentTermEditor.hasFocus(),document.querySelector("#editorHost .view-lines").textContent.includes("DRAFT")]');
+    const held=await state();
+    assert.match(held[0],/行 150，列 8/);
+    assert.ok(held[2]&&held[3]);
+    await page('window.__host=document.querySelector("#editorHost")');
+    for (const two of [false,true]) {
+      await edge();
+      await waitFor(async()=>await both()===two&&await page('Boolean(document.querySelector("#editorPane").offsetWidth)'),two?'two columns again':'one column with the editor');
+      await delay(150);
+      assert.ok(await has(two?'#treeButton [data-act="treeToggle"]':'#treeButton [data-act="locate"]'));
+      assert.deepEqual(await state(),held,'same cursor, scroll position, focus and draft');
+      assert.ok(await page('window.__host.isConnected'),'in the same editor');
+    }
+    // Monaco follows the divider, and the tree can be put away.
+    const monacoFits=()=>page('(()=>{const a=document.querySelector("#editorHost").offsetWidth,b=document.querySelector("#editorHost .monaco-editor").offsetWidth;return a>0&&Math.abs(a-b)<=1})()');
+    await page('document.querySelector(".splitGrip").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))');
+    await waitFor(monacoFits,'the editor is laid out again after the divider moved');
+    await click('[data-act="treeToggle"]');
+    await waitFor(async()=>!(await both())&&await monacoFits(),'the editor takes the whole panel');
+    assert.equal((await invoke('load')).layout.treeOff,true);
+    await click('[data-act="treeToggle"]');
+    await waitFor(both,'the tree is back');
+    await page('window.agentTermEditor.focus();window.agentTermEditor.run("undo")');
+    await waitFor(async()=>!(await page('Boolean('+row('long.txt')+'.querySelector(".dot.on"))')),'undo still reaches back to the saved text');
+    // Narrowed while the tree is in use, the panel stays with the tree; the tree button finds the open file.
+    await page(row('chat-me.txt')+'.focus()');
+    await edge();
+    await waitFor(()=>page('Boolean(document.querySelector("#tree").offsetWidth)&&!document.querySelector("#editorPane").offsetWidth'),'one column with the tree');
+    await click('#tabs [data-act="edit"]');
+    await waitFor(()=>has('#editorHost .monaco-editor'),'the editor alone');
+    assert.match((await state())[0],/行 150，/);
+    await click('#treeButton [data-act="locate"]');
+    await waitFor(async()=>await label()==='long.txt','back in the tree at the open file');
+    win.setContentSize(bounds.width,bounds.height);
+    await page('document.querySelector(".splitGrip").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))');
     // Leave the window as the following steps expect it: the terminal at full width.
     if (opened) await click('#toolbar [data-act="inspector"]');
-    console.log('PASS file tree: merged single folders, arrow keys, folder menu, expand all below, collapse all and locate');
+    console.log('PASS files in two columns: tree and editor together, focus, collapse, and switching to one column and back');
 
     // Theme: chosen in the search panel, applied to the page and the terminal at once, and stored.
     const before=await color('--bg');

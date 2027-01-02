@@ -361,11 +361,10 @@ async function run(win,store,sessions) {
     key('p',['meta']);
     await waitFor(()=>call('has','dialog[open] #quickQuery'),'quick open dialog');
     // The loaded tree answers at once; the full Git index replaces it when it arrives.
-    const listed=await waitFor(async()=>{
+    await waitFor(async()=>{
       const titles=await js(`[...document.querySelectorAll('#results button')].map(button=>button.title)`);
-      return titles.includes('sub/deep/target.js')&&titles;
-    },'file index from git ls-files');
-    assert.ok(!listed.includes('ignored.log'),'ignored files are not offered: '+listed);
+      return titles.includes('sub/deep/target.js')&&!titles.includes('ignored.log')&&titles;
+    },'file index from git ls-files, without the ignored files the tree knows');
     await type('sdtarg:3');
     await waitFor(async()=>(await js(`document.querySelector('#results button')?.title`))==='sub/deep/target.js','fuzzy match');
     await shot('4-quick-open');

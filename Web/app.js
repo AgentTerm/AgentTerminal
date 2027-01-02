@@ -699,26 +699,68 @@ window.agentTermHasDrafts=()=>[...views.values()].some(v=>drafts(v).length>0);
 // only while their initiating view is still active.
 function tabs(v){
   const count=v.git?.files?.length;
-  const choices=[['file','文件','folder'],['edit','编辑器','edit'],['review','审阅','diff'],['git','Git','branch']];
+  // Two columns show the tree and the editor together, under one tab.
+  const choices=[['file','文件','folder'],...(wide?[]:[['edit','编辑器','edit']]),['review','审阅','diff'],['git','Git','branch']];
   $('tabs').innerHTML=choices.map(([id,t,i])=>btn(id,t+(id==='review'&&count?' <span class="badge">'+count+'</span>':''),
-    i,'tab '+(id===v.tab?'cur':''))).join('')+pluginTabs(v)+
+    i,'tab '+(id===v.tab||wide&&id==='file'&&v.tab==='edit'?'cur':''))).join('')+pluginTabs(v)+
     '<span class="end"></span>'+ib('zoom','expand',zoom?'还原面板':'展开面板')+ib('right','close','关闭面板');
 }
+// `v.tab` is 'file' or 'edit' in both layouts. With one column it says which half is shown; with two both
+// are, and it is the half used last, so that narrowing the panel stays there.
+const filesTab=v=>v?.tab==='file'||v?.tab==='edit';
+const treeShown=v=>!!layout.inspector&&(wide?filesTab(v)&&!layout.treeOff:v?.tab==='file');
+const editorShown=v=>!!layout.inspector&&(wide?filesTab(v):v?.tab==='edit');
+// The tree and the editor stay in the page while they belong to the shown workspace. Going between one column
+// and two only hides or shows a half: the editor keeps its cursor, scroll position, undo history and focus.
+let halves=null;
+function filesPanel(s,v,ticket){
+  const panel=$('panel'),tree=treeShown(v),edit=editorShown(v);
+  const kept=!!halves?.box&&halves.box===panel.firstElementChild&&halves.v===v;
+  if(!kept){
+    panel.innerHTML=split('tree',`<div class="tools row"><strong class="clip grow" title="${esc(s.project)}">${esc(basename(s.project))}</strong>
+      ${ib('locate','radio','在文件树中定位当前打开的文件')}${ib('collapse','chevs','折叠所有目录')}${ib('refresh','refresh','重新读取目录')}</div>
+      <div class="tree grow scroll" id="tree"></div>`,'<div class="grow col" id="editorPane"></div>');
+    halves={v,box:panel.firstElementChild,look:null};
+    $('tree').onscroll=()=>{if(treeShown(v))v.treeTop=$('tree').scrollTop};
+  }
+  const part=name=>panel.querySelector(name),again=!kept||part('.splitSide').hidden;
+  part('.splitSide').hidden=!tree;
+  part('.splitMain').hidden=!edit;
+  part('.splitGrip').hidden=!tree||!edit;
+  part('.split').classList.toggle('alone',!tree||!edit);
+  if(edit)editor(s);else{$('editorPane').innerHTML='';halves.look=null}
+  if(tree)followTree(s,v,ticket,again||!!v.reveal||halves.tree!==v.tree||halves.git!==v.git);
+}
+// The tree follows the open file: its row is opened up and scrolled to once, when another file comes up.
+function followTree(s,v,ticket,redraw){
+  const path=v.file?.path,at=redraw||!path?-1:treeAt(v,path);
+  if(path&&v.followed!==path){
+    v.followed=path;
+    if(at>=0)$('tree').querySelector('[data-act="path:'+at+'"]')?.scrollIntoView?.({block:'nearest'});
+    else{for(let n=path.indexOf('/');n>0;n=path.indexOf('/',n+1))v.dirs.add(path.slice(0,n));v.reveal=path;v.hush=redraw=true}
+  }
+  if(redraw)renderTree(s,ticket);else treeMark(v);
+}
+function treeToggle(v){
+  layout.treeOff=!layout.treeOff;
+  if(layout.treeOff&&v.file)v.tab='edit';
+  inspector();store();
+}
+// Which half is in use. Pressing counts as well: a Markdown preview takes no focus.
+function useHalf(e){
+  const v=wide&&workspace(active()),half=filesTab(v)&&e.target.closest?.('#panel .splitSide,#panel .splitMain');
+  if(half)v.tab=half.matches('.splitMain')&&v.file?'edit':'file';
+}
+document.addEventListener('focusin',useHalf);
+document.addEventListener('pointerdown',useHalf);
 function inspector(){
   const ticket=++renderID,s=active(),v=workspace(s);
   if(pluginInspector(v))return;
   if(!s||!layout.inspector)return;
   tabs(v);
   const panel=$('panel');
-  if(v.tab==='file'){
-    panel.innerHTML=`<div class="tools row"><strong class="clip grow" title="${esc(s.project)}">${esc(basename(s.project))}</strong>
-      ${ib('locate','radio','在文件树中定位当前打开的文件')}${ib('collapse','chevs','折叠所有目录')}${ib('refresh','refresh','重新读取目录')}</div>
-      <div class="tree grow scroll" id="tree"></div>`;
-    // Coming back to the tree with another file open: its row is opened up and scrolled to, once.
-    if(v.file&&v.followed!==v.file.path){v.followed=v.file.path;for(let at=v.file.path.indexOf('/');at>0;at=v.file.path.indexOf('/',at+1))v.dirs.add(v.file.path.slice(0,at));v.reveal=v.file.path;v.hush=true}
-    renderTree(s,ticket);
-  }else if(v.tab==='edit'){
-    editor(s);
+  if(filesTab(v)){
+    filesPanel(s,v,ticket);
   }else if(v.tab==='git'){
     gitPanel(s);
   }else{
@@ -744,7 +786,7 @@ function treeLoad(s,v,path){
     loading.delete(path);
     if(tree!==v.tree)return;
     // Many folders answer at once: one redraw when the last has, or shortly after when more are still out.
-    const draw=()=>{if(v===workspace(active())&&v.tab==='file'&&tree===v.tree)renderTree(active(),renderID)};
+    const draw=()=>{if(v===workspace(active())&&treeShown(v)&&tree===v.tree)renderTree(active(),renderID)};
     clearTimeout(v.redraw);
     if(loading.size)v.redraw=setTimeout(draw,40);else draw();
   });
@@ -752,10 +794,24 @@ function treeLoad(s,v,path){
 // Everything below this folder opens as it is read. Each folder is opened once, so closing one holds.
 function treeDeep(v,node){v.deep.add(node.path);for(const at of [...v.seen])if(at===node.path||at.startsWith(node.path+'/'))v.seen.delete(at)}
 const treeNode=row=>workspace(active())?.paths?.[Number(row?.dataset.act.split(':')[1])];
+// The row of a path, which for a folder may be one it shares with the folders around it.
+const treeAt=(v,path)=>v.paths?.findIndex(node=>node.path===path||node.dir&&node.first!==node.path&&(node.first===path||node.path.startsWith(path+'/')&&path.startsWith(node.first+'/')))??-1;
+// The open file and the unsaved marks, without replacing the rows: the focus and a click in progress stay.
+function treeMark(v){
+  if(!treeShown(v))return;
+  const unsaved=new Set(drafts(v).map(f=>f.path));
+  for(const row of $('tree')?.querySelectorAll('.file')||[]){
+    const node=treeNode(row),dot=row.querySelector('.dot.on'),on=!!node&&!node.dir&&unsaved.has(node.path);
+    row.classList.toggle('selected',!!node&&v.file?.path===node.path);
+    if(!on)dot?.remove();
+    else if(!dot)row.querySelector('.clip').insertAdjacentHTML('afterend','<span class="dot on" title="未保存"></span>');
+  }
+}
 function renderTree(s,ticket){
   const v=workspace(s);
   if(ticket!==renderID||!$('tree'))return;
-  const box=$('tree'),old=box.scrollTop,focused=!!box.contains?.(document.activeElement);
+  if(halves?.v===v){halves.tree=v.tree;halves.git=v.git}
+  const box=$('tree'),old=box.scrollTop||v.treeTop||0,focused=!!box.contains?.(document.activeElement);
   const rows=[];
   v.paths=[];v.seen||=new Set();v.deep||=new Set();
   // What Git reports as changed, and the folders those files are in.
@@ -796,18 +852,17 @@ function renderTree(s,ticket){
   visit('',0,'',false);
   box.innerHTML=rows.join('');
   box.scrollTop=old;
-  // The row of a path, which for a folder may be one it shares with the folders around it.
-  const where=path=>v.paths.findIndex(node=>node.path===path||node.dir&&node.first!==node.path&&(node.first===path||node.path.startsWith(path+'/')&&path.startsWith(node.first+'/')));
   const rowAt=n=>n<0?null:box.querySelector?.('[data-act="path:'+n+'"]');
   // Locating a file waits until every folder on the way has been read.
   if(v.reveal){
-    const n=where(v.reveal),row=rowAt(n);
+    const n=treeAt(v,v.reveal),row=rowAt(n);
     if(n>=0){
       v.cursor=v.paths[n].path;v.reveal='';
       row?.scrollIntoView?.({block:'nearest'});
-      if(!v.hush&&row){row.classList?.add('located');row.focus?.({preventScroll:true})}
+      if(!v.hush&&row)row.classList?.add('located');
+      if(!v.hush||focused)row?.focus?.({preventScroll:true});
     }else if(!v.loading?.size){v.reveal='';if(!v.hush)notify('在文件树里没有找到这个文件（可能已被删除或被忽略）')}
-  }else if(focused&&v.cursor)rowAt(where(v.cursor))?.focus?.({preventScroll:true});
+  }else if(focused&&v.cursor)rowAt(treeAt(v,v.cursor))?.focus?.({preventScroll:true});
 }
 // Opens every folder on the way to `path` and brings its row into view.
 // `hush`: the tree follows the open file by itself; it then neither takes the focus nor reports a miss.
@@ -815,8 +870,11 @@ function locate(s,path,hush=false){
   const v=workspace(s);
   v.hush=hush;
   for(let at=path.indexOf('/');at>0;at=path.indexOf('/',at+1))v.dirs.add(path.slice(0,at));
-  v.reveal=path;
-  if(v.tab!=='file'||!layout.inspector)return changeTab('file');
+  v.reveal=v.followed=path;
+  if(!treeShown(v)){
+    if(wide&&!hush)layout.treeOff=false;
+    return changeTab('file');
+  }
   renderTree(s,renderID);
 }
 document.addEventListener('focusin',e=>{const node=e.target.closest?.('#tree .file')&&treeNode(e.target.closest('#tree .file'));if(node)workspace(active()).cursor=node.path});
@@ -832,6 +890,8 @@ document.addEventListener('keydown',e=>{
     case 'ArrowUp':go(at-1);break;
     case 'Home':go(0);break;
     case 'End':go(rows.length-1);break;
+    // Space, like a click, opens a file and leaves the focus here to go on through the tree. Return goes to the editor.
+    case 'Enter':if(!node||node.dir)return;if(!e.repeat)readFile(s,node.path).catch(error=>notify(message(error)));break;
     case 'ArrowRight':if(!node?.dir)return;if(v.dirs.has(node.path))go(at+1);else set(true);break;
     case 'ArrowLeft':
       if(node?.dir&&v.dirs.has(node.path))set(false);
@@ -845,24 +905,26 @@ document.addEventListener('keydown',e=>{
 let treeAlt=false;
 document.addEventListener('click',e=>{treeAlt=e.altKey},true);
 const previewKind=path=>/\.(md|markdown|mdown|mkd)$/i.test(path)?'markdown':/\.svg$/i.test(path)?'svg':'';
-const shownFile=(v,f)=>workspace(active())===v&&v.tab==='edit'&&v.file===f&&layout.inspector;
+const shownFile=(v,f)=>workspace(active())===v&&editorShown(v)&&v.file===f;
 function endCompare(f){
   f.compare=false;
   if(f.zoomed){f.zoomed=false;zoom=false;sizes()}
 }
 function loadFile(f,result){
+  f.loads=(f.loads||0)+1;
   f.version=result.version;f.stale=null;f.gone='';f.checked=Date.now();
   endCompare(f);
   if(f.doc)f.doc.load(result.text);else f.base=f.text=result.text;
   f.dirty=false;
 }
-async function readFile(s,path,force=false,line=0,quiet=false,column=0){
-  const v=workspace(s),files=opened(v);
+// `stay`: opened from the tree, which keeps the focus while the editor is beside it.
+async function readFile(s,path,force=false,line=0,quiet=false,column=0,stay=false){
+  const v=workspace(s),files=opened(v),beside=()=>stay&&wide&&treeShown(v);
   let f=files.find(f=>f.path===path);
   if(f&&!force){
-    v.file=f;f.focus=true;
+    v.file=f;f.focus=!beside();
     if(line){f.line=line;f.column=column}
-    changeTab('edit');return;
+    changeTab(beside()?'file':'edit');return;
   }
   if(f?.dirty&&!quiet&&!confirm('放弃对 '+path+' 的未保存修改，并从磁盘重新读取？'))return;
   const result=await request(s,'read',{path});
@@ -870,10 +932,10 @@ async function readFile(s,path,force=false,line=0,quiet=false,column=0){
   f=files.find(f=>f.path===path);
   if(f)loadFile(f,result);
   else files.push(f={path,text:result.text,base:result.text,version:result.version,dirty:false,checked:Date.now()});
-  f.focus=true;
+  f.focus=!beside();
   if(line){f.line=line;f.column=column}
   if(workspace(active())!==v)return;
-  v.file=f;status();changeTab('edit');
+  v.file=f;status();changeTab(beside()?'file':'edit');
 }
 function closeFile(s,index){
   const v=workspace(s),files=opened(v),f=files[index];
@@ -898,6 +960,7 @@ function fileTabs(v){
       ${f.dirty?'<span class="dot on" title="未保存"></span>':''}${ib('closeTab:'+i,'close','关闭 '+esc(names[i]))}</div>`;
   }).join('');
   $('ftabs').querySelector('.cur')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  treeMark(v);
 }
 function notice(f){
   const bar=$('stale');
@@ -1039,15 +1102,35 @@ function changed(v,f){
   }
   if(was!==f.dirty)status();
 }
+// Left end of the editor toolbar: shows or hides the tree beside it, or goes back to the tree when there is one column.
+function treeButton(){
+  const box=$('treeButton'),look=!wide?'back':layout.treeOff?'show':'hide';
+  if(!box||box.dataset.look===look)return;
+  const focused=!!box.contains?.(document.activeElement);
+  box.dataset.look=look;
+  box.innerHTML=look==='back'?`<button class="linebtn" data-act="locate" title="返回文件树并定位当前文件" aria-label="返回文件树并定位当前文件">${ic('folder')}<span>文件树</span></button>`:
+    ib('treeToggle','panelL',look==='show'?'显示文件树':'收起文件树',look==='hide'?'active':'');
+  if(focused)box.querySelector('button')?.focus();
+}
 function editor(s){
-  const v=workspace(s),f=v.file,panel=$('panel'),monaco=window.agentTermEditor;
+  const v=workspace(s),f=v.file,panel=$('editorPane'),monaco=window.agentTermEditor;
+  const showing=monaco&&f?.preview&&previewKind(f.path),comparing=!!monaco&&!!f?.compare&&!!f.stale;
+  // Drawn again only for something else to show, or to take the focus or go to a line. A preview also follows the text.
+  const look=[f||(wide?layout.treeOff?'off':'wide':'narrow'),monaco||!!window.agentTermEditorLoading,showing?'='+textOf(f):'',comparing,f?.loads];
+  const same=halves.look&&look.every((item,i)=>item===halves.look[i]);
+  halves.look=look;
+  if(same&&!f?.focus&&!f?.line){
+    treeButton();
+    if(f&&$('ftabs')){fileTabs(v);notice(f);f.update?.();checkFile(s,f)}
+    return;
+  }
   if(!monaco&&window.agentTermEditorLoading){
     panel.innerHTML=empty('正在加载编辑器…','edit');
-    window.agentTermEditorLoading.then(()=>{if(workspace(active())===v&&v.tab==='edit'&&layout.inspector)inspector()});
+    window.agentTermEditorLoading.then(()=>{if(workspace(active())===v&&editorShown(v))inspector()});
     return;
   }
   if(!f){
-    panel.innerHTML=empty('选择文本文件以查看或编辑','edit',btn('file','浏览文件','folder','linebtn')+' '+btn('quickOpen','快速打开 ⌘P','search','linebtn'));
+    panel.innerHTML=empty('选择文本文件以查看或编辑','edit',(wide?layout.treeOff?btn('treeToggle','显示文件树','panelL','linebtn')+' ':'':btn('file','浏览文件','folder','linebtn')+' ')+btn('quickOpen','快速打开 ⌘P','search','linebtn'));
     return;
   }
   if(monaco&&!f.doc){
@@ -1058,16 +1141,16 @@ function editor(s){
     f.text=f.base=undefined;
     serve(s,v,f);
   }
-  const kind=monaco?previewKind(f.path):'',preview=!!kind&&!!f.preview,compare=!!monaco&&!!f.compare&&!!f.stale;
+  const kind=monaco?previewKind(f.path):'',preview=!!kind&&!!f.preview,compare=comparing,cut=f.path.lastIndexOf('/')+1;
   panel.innerHTML=`<div class="ftabs row" id="ftabs"></div>
-    <div class="tools row"><span class="clip grow" title="${esc(f.path)}">${esc(f.path)}</span>
+    <div class="tools row"><span id="treeButton" class="row"></span><span class="filePath grow" title="${esc(f.path)}"><span class="clip dim">${esc(f.path.slice(0,cut))}</span><span class="clip">${esc(f.path.slice(cut))}</span></span>
     <span id="langChip" class="row">${langChip(f)}</span>${kind?btn('preview',preview?'编辑':'预览','','linebtn'):''}
     ${ib('reload','refresh','从磁盘重新读取')}${btn('save','保存','','linebtn')}</div>
     <div class="notice row" id="stale" hidden></div>
     <div class="grow editor" id="editorHost">${monaco?'':`<div id="gutter"></div>
     <textarea class="scroll" id="text" wrap="off" aria-label="文件内容" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>`}</div>
-    <div class="row bar dim tiny"><span id="editStatus" class="clip"></span><span id="problems"></span><span class="end">⌘ S 保存 · ⌘ P 打开</span></div>`;
-  fileTabs(v);notice(f);
+    <div class="row bar dim tiny"><span id="editStatus" class="clip"></span><span id="problems"></span><span class="end editHint">⌘ S 保存 · ⌘ P 打开</span></div>`;
+  treeButton();fileTabs(v);notice(f);
   if(monaco){
     const host=$('editorHost');
     if(preview)monaco.preview(host,kind,textOf(f));
@@ -1113,6 +1196,9 @@ function editor(s){
     update();
     if(f.line){f.scroll=Math.max(0,(f.line-4)*22);f.line=0}
     field.scrollTop=f.scroll||0;
+    field.onblur=()=>{f.range=[field.selectionStart,field.selectionEnd]};
+    if(f.range)field.setSelectionRange?.(...f.range);
+    if(f.focus)field.focus({preventScroll:true});
   }
   f.focus=false;
   checkFile(s,f);
@@ -1189,7 +1275,7 @@ function compareDraft(v,f,on){
   else{
     f.compare=true;f.preview=false;
     // Side by side needs room: borrow the whole window until the comparison ends.
-    if(!zoom&&$('inspector').clientWidth<760){zoom=true;f.zoomed=true;sizes()}
+    if(!zoom&&$('editorPane').clientWidth<760){zoom=true;f.zoomed=true;sizes()}
   }
   f.focus=true;inspector();
 }
@@ -1303,6 +1389,7 @@ async function refreshGit(s,force=false){
     v.refreshing=null;
     if(workspace(active())!==v)return;
     status();tabs(v);
+    if(treeShown(v)&&JSON.stringify(oldGit)!==JSON.stringify(v.git))renderTree(active(),renderID);
     if(v.tab!=='review'||!layout.inspector||!$('panel').isConnected)return;
     const changed=JSON.stringify(oldGit)!==JSON.stringify(v.git)||oldError!==v.gitError||!!v.scope&&oldScoped!==JSON.stringify(v.scoped);
     if(force||changed||!$('diff')){
@@ -1517,7 +1604,7 @@ async function restore(s){
   }finally{
     v.busy=false;
     v.tree=new Map();v.loading=new Set();
-    if(workspace(active())===v){if(v.tab==='review')refreshGit(s,true);else if(v.tab==='file')inspector()}
+    if(workspace(active())===v){if(v.tab==='review')refreshGit(s,true);else if(treeShown(v))inspector()}
   }
 }
 
@@ -1995,10 +2082,17 @@ async function dispatch(action,button){
       sessions.unshift({id:pair,agent:'shell',title:'Shell · '+basename(s.base),project:s.project,base:s.base});
       store();layout.inspector=false;zoom=false;display();return;
     case 'pair':pair=arg;layout.inspector=false;zoom=false;display();return;
-    case 'file':case 'edit':case 'review':return changeTab(key);
+    case 'file':
+      // The tab both halves share goes back to them as they are; anything else that asks for the files wants the tree.
+      if(s&&wide&&button?.closest?.('#tabs'))return changeTab(filesTab(v)?v.tab:v.file?'edit':'file');
+      changeTab('file');
+      if(s&&wide&&layout.treeOff)treeToggle(v);
+      return;
+    case 'treeToggle':if(s&&wide)treeToggle(v);return;
+    case 'edit':case 'review':return changeTab(key);
     case 'path':{
       const node=v.paths[i];
-      if(!node.dir)return readFile(s,node.path);
+      if(!node.dir)return readFile(s,node.path,false,0,false,0,!!$('tree').contains?.(document.activeElement));
       v.cursor=node.path;
       if(v.dirs.has(node.path)){v.dirs.delete(node.path);v.deep.delete(node.path);v.deep.delete(node.first);if(treeAlt)for(const at of [...v.dirs])if(at.startsWith(node.path+'/'))v.dirs.delete(at)}
       else{v.dirs.add(node.path);if(treeAlt)treeDeep(v,node)}
@@ -2013,11 +2107,11 @@ async function dispatch(action,button){
     case 'chatPath':{const node=v.paths[i];if(node)share(mention(node.path,node.dir),'',s);return}
     case 'collapse':v.dirs.clear();v.deep?.clear();v.seen?.clear();renderTree(s,renderID);return;
     case 'refresh':
-      if(v.tab==='file'){v.tree=new Map();v.loading=new Set();renderTree(s,renderID)}
+      if(treeShown(v)){v.tree=new Map();v.loading=new Set();renderTree(s,renderID)}
       else refreshGit(s,true);
       return;
     case 'reload':if(v?.file)return readFile(s,v.file.path,true);return;
-    case 'save':if(v?.tab==='edit')return saveFile(s);return;
+    case 'save':if(editorShown(v))return saveFile(s);return;
     case 'tab':if(opened(v)[i]){v.file=opened(v)[i];v.file.focus=true;inspector()}return;
     case 'closeTab':return closeFile(s,i);
     case 'quickOpen':if(!s)return notify('请先选择会话');return quickOpen(s);
@@ -2215,7 +2309,7 @@ setInterval(activeRefresh,4500);
 // Same cadence for the visible editor tab: compare the disk version, no watcher.
 function editorRefresh(){
   const s=active(),v=workspace(s);
-  if(!document.hidden&&s&&v?.tab==='edit'&&v.file&&layout.inspector&&!dialog.open)checkFile(s,v.file);
+  if(!document.hidden&&s&&v?.file&&editorShown(v)&&!dialog.open)checkFile(s,v.file);
 }
 window.addEventListener('focus',editorRefresh);
 setInterval(editorRefresh,4500);
@@ -3583,6 +3677,8 @@ async function init(){
   if(saved.layout){
     for(const key of ['left','right'])if(Number.isFinite(saved.layout[key]))layout[key]=saved.layout[key];
     for(const key of ['sidebar','inspector'])if(typeof saved.layout[key]==='boolean')layout[key]=saved.layout[key];
+    for(const key of Object.keys(panes))if(Number.isFinite(saved.layout[key]))layout[key]=saved.layout[key];
+    for(const key of ['treeOff','listOff'])if(saved.layout[key]===true)layout[key]=true;
   }
   // Kept even while its plugin is off, so the choice returns with the plugin.
   if(typeof saved.layout?.theme==='string')layout.theme=saved.layout.theme;

@@ -437,6 +437,17 @@ button.danger:hover:not(:disabled){background:light-dark(#ffcecb,#74272f);color:
 /* Language services chip in the editor toolbar. */
 #langChip{flex:none;gap:6px}
 #langChip .linebtn{height:24px;padding:0 8px;font-size:11.5px}
+/* File tree and editor: side by side, or one of them alone. Short of room, the folders of a path go first
+   (they count as no width and take what is left), then the language chip, the file name last. */
+.split.alone>.splitSide{flex-grow:1}
+#editorPane{container-type:inline-size}
+#treeButton{flex:none}#treeButton .linebtn{height:26px;padding:0 9px;font-size:12px;color:var(--mint)}#treeButton .linebtn .i{width:14px;height:14px}
+.filePath{display:flex;flex:1 1 auto;min-width:64px;margin:0 3px}.filePath .clip:first-child{flex:1 1 0;width:0;max-width:max-content}.filePath .clip:last-child{flex:0 1 auto}
+#editorPane .tools>.linebtn{flex:none}
+#editorPane #langChip{flex:0 1000000 auto;min-width:76px}#editorPane #langChip:empty{display:none}#editorPane #langChip>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+.editHint{flex:none;white-space:nowrap}
+@container(max-width:400px){#treeButton .linebtn span{display:none}#treeButton .linebtn{padding:0 7px}}
+@container(max-width:500px){.editHint{display:none}}
 /* Install instructions offered by a plugin: beside a session whose CLI is missing, and beside a server that is not installed. */
 .heading .linebtn,dialog .item .linebtn{height:26px;padding:0 9px;font-size:12px;flex:none;white-space:nowrap}dialog .item .linebtn,#langChip .linebtn+.linebtn,#langChip span+.linebtn{margin-left:8px}
 #langChip .langOn{color:var(--mint);border-color:color-mix(in srgb,var(--mint) 26.67%,transparent)}
