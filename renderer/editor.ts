@@ -98,6 +98,8 @@ export interface Assist {
 }
 export interface AgentTermEditor {
   oncursor?: ()=>void;
+  /** The user asked to add the shown file to a chat: the selected lines (1-based), or 0, 0 for the whole file. */
+  onmention?: (from: number, to: number)=>void;
   create(path: string, text: string): EditorDocument;
   show(host: HTMLElement, doc: EditorDocument, line?: number, column?: number): void;
   /** Moves the cursor of the document on screen. */
@@ -315,6 +317,17 @@ monaco.editor.registerLinkOpener({ open: ()=>true });
 // Go to definition is an editor action rather than Monaco's own: that one wants a model for every
 // target, while here another file is opened by app.js through the project's normal file reading.
 const defineKeys: (()=>void)[] = [];
+// "Add to chat" in the context menu: the application turns the file and the selected lines into a
+// reference in an assistant's input. A selection that ends at the start of a line stops on the line before.
+function addMention(target: monaco.editor.IStandaloneCodeEditor) {
+  target.addAction({ id: 'agentterm.mention', label: '添加至聊天', contextMenuGroupId: 'navigation', contextMenuOrder: 0,
+    run: ()=>{
+      const at = target.getSelection();
+      if (!at || at.isEmpty()) return api.onmention?.(0, 0);
+      const last = at.endColumn === 1 && at.endLineNumber > at.startLineNumber ? at.endLineNumber - 1 : at.endLineNumber;
+      api.onmention?.(at.startLineNumber, last);
+    } });
+}
 function addDefine(target: monaco.editor.IStandaloneCodeEditor) {
   const offered = target.createContextKey<boolean>('agenttermDefine', false);
   const sync = ()=>{ const model = target.getModel(); offered.set(!!model && !!assists.get(model)?.define); };
@@ -610,6 +623,7 @@ function place(host: HTMLElement) {
     editor = monaco.editor.create(single, { ...options, model: null });
     editor.onDidChangeCursorPosition(cursorMoved);
     addDefine(editor);
+    addMention(editor);
   }
   // Moving the node keeps the editor instance, its models and undo stacks
   // while the surrounding panel is re-rendered by app.js.
@@ -647,6 +661,7 @@ const api: AgentTermEditor = {
         renderOverviewRuler: false, hideUnchangedRegions: { enabled: true } });
       diff.getModifiedEditor().onDidChangeCursorPosition(cursorMoved);
       addDefine(diff.getModifiedEditor());
+      addMention(diff.getModifiedEditor());
     }
     const model = (doc as Doc).model;
     if (diff.getModel()?.modified !== model || original?.getValue() !== text) {

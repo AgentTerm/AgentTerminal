@@ -428,12 +428,19 @@ function start(s){
   try{item.term=window.mountTerminal(item.host,s,exited,hooks)}
   catch(e){exited(1);item.host.innerHTML=empty(message(e),'alert')}
 }
+// Add to chat: a file, a folder or some lines become a reference in an assistant's input. `@path` is what
+// assistant CLIs read as a file; the lines follow as #L. Like everything put there, it is not submitted.
+function mention(path,dir=false,from=0,to=0){
+  const name=path+(dir&&!path.endsWith('/')?'/':''),lines=from>0?'#L'+from+(to>from?'-'+to:''):'';
+  return '@'+(/[\s"]/.test(name)?'"'+name.replace(/"/g,'\\"')+'"':name)+lines+' ';
+}
 // Block output becomes a draft in an assistant's input. It is never submitted for the user.
-function share(text,id){
-  const list=sessions.filter(o=>o.agent!=='shell'&&live(o.id)&&running.get(o.id).term);
+// `from`: the session the text refers to by path, so only assistants in the same directory can take it.
+function share(text,id,from){
+  const list=sessions.filter(o=>o.agent!=='shell'&&live(o.id)&&running.get(o.id).term&&(!from||o.project===from.project));
   const target=id?list.find(o=>o.id===id):list.length===1?list[0]:list.find(o=>o.id===current||o.id===pair);
   if(typeof text!=='string'||!text)return;
-  if(!list.length)return notify('没有正在运行的助手会话。请先打开一个助手会话，再发送输出。');
+  if(!list.length)return notify(from?'这个目录下没有正在运行的助手会话。请先在这里打开一个助手会话。':'没有正在运行的助手会话。请先打开一个助手会话，再发送输出。');
   if(!target){
     form.share=text;
     return show('发送到哪个助手会话？','<p class="tiny dim">输出会填入所选会话的输入区，不会自动回车。</p>'+
@@ -711,7 +718,7 @@ function renderTree(s,ticket){
     for(const node of children){
       const {dir,name,path}=node,index=v.paths.push(node)-1;
       const isOpen=v.dirs.has(path),chosen=v.file?.path===path,draft=!dir&&drafts(v).some(f=>f.path===path);
-      rows.push(`<button class="file ${chosen?'selected':''}" style="padding-left:${7+indent*15+(dir?0:23)}px" data-act="path:${index}" title="${esc(path)}">
+      rows.push(`<button class="file ${chosen?'selected':''}" style="padding-left:${7+indent*15+(dir?0:23)}px" data-act="path:${index}" draggable="true" data-drag="f:${index}" title="${esc(path)}">
         ${dir?ic(isOpen?'down':'right')+'<span class="folderIcon">'+ic('folder')+'</span>':ic('file')}
         <span class="clip grow">${esc(name)}</span>${draft?'<span class="dot on" title="未保存"></span>':''}</button>`);
       if(dir&&isOpen&&indent<60)visit(path,indent+1);
@@ -964,6 +971,7 @@ function editor(s){
       }
     };
     monaco.oncursor=()=>{if(shownFile(v,f))f.update()};
+    monaco.onmention=(from,to)=>{const now=active(),file=now&&workspace(now).file;if(file)share(mention(file.path,false,from,to),'',now)};
     f.update();
     if(f.focus&&!preview)monaco.focus();
   }else{
@@ -1878,6 +1886,7 @@ async function dispatch(action,button){
       if(v.dirs.has(node.path))v.dirs.delete(node.path);else v.dirs.add(node.path);
       renderTree(s,renderID);return;
     }
+    case 'chatPath':{const node=v.paths[i];if(node)share(mention(node.path,node.dir),'',s);return}
     case 'collapse':v.dirs.clear();renderTree(s,renderID);return;
     case 'refresh':
       if(v.tab==='file'){v.tree=new Map();v.loading=new Set();renderTree(s,renderID)}
@@ -1968,6 +1977,12 @@ document.addEventListener('contextmenu',e=>{
     return;
   }
   if(e.target.closest('.crumbs')&&active()){e.preventDefault();run('crumbMenu',at);return}
+  const entry=active()&&e.target.closest('#panel .file[data-act^="path:"]'),node=entry&&workspace(active()).paths[Number(entry.dataset.act.split(':')[1])];
+  if(node){
+    e.preventDefault();
+    popup(node.name,[[entry.dataset.act,node.dir?'展开或收起':'打开','file'],['chatPath:'+entry.dataset.act.split(':')[1],'添加至聊天','chat']],at);
+    return;
+  }
   const anchor=e.target.closest('.srow')?.querySelector('.session[data-act^="select:"]');
   const target=anchor&&session(anchor.dataset.act.split(':')[1]);
   if(!target)return;
@@ -1998,13 +2013,22 @@ document.addEventListener('dragstart',e=>{
   const row=e.target.closest?.('[data-drag]');
   if(!row)return;
   drag=row.dataset.drag;closeMenu();
-  e.dataTransfer.effectAllowed='move';
+  e.dataTransfer.effectAllowed=drag.startsWith('f:')?'copy':'move';
   // Dropping onto a terminal or another app must not paste a path.
   e.dataTransfer.setData('text/plain','');
 });
 const dropSide=(e,row)=>{const box=row.getBoundingClientRect();return e.clientY>box.top+box.height/2};
-function clearDrop(){for(const row of document.querySelectorAll('.dropBefore,.dropAfter'))row.classList.remove('dropBefore','dropAfter')}
+function clearDrop(){for(const row of document.querySelectorAll('.dropBefore,.dropAfter,.dropChat'))row.classList.remove('dropBefore','dropAfter','dropChat')}
+// A file or folder dragged from the tree onto a running assistant becomes a reference in its input.
+function chatDrop(e){
+  if(!drag.startsWith('f:')||!active())return null;
+  const node=workspace(active()).paths[Number(drag.slice(2))];
+  const target=node&&sessions.find(o=>o.agent!=='shell'&&o.project===active().project&&live(o.id)&&running.get(o.id).term&&running.get(o.id).el?.contains(e.target));
+  return target?{node,target}:null;
+}
 document.addEventListener('dragover',e=>{
+  const chat=chatDrop(e);
+  if(chat){clearDrop();e.preventDefault();e.dataTransfer.dropEffect='copy';running.get(chat.target.id).el.classList.add('dropChat');return}
   const row=drag&&e.target.closest?.('[data-drag]');
   clearDrop();
   if(!row||!droppable(drag,row.dataset.drag))return;
@@ -2012,6 +2036,8 @@ document.addEventListener('dragover',e=>{
   row.classList.add(dropSide(e,row)?'dropAfter':'dropBefore');
 });
 document.addEventListener('drop',e=>{
+  const chat=chatDrop(e);
+  if(chat){e.preventDefault();const from=active();drag='';clearDrop();return share(mention(chat.node.path,chat.node.dir),chat.target.id,from)}
   const row=drag&&e.target.closest?.('[data-drag]');
   if(row&&droppable(drag,row.dataset.drag)){e.preventDefault();reorder(drag,row.dataset.drag,dropSide(e,row))}
   drag='';clearDrop();

@@ -80,6 +80,36 @@ async function run(win,store,sessions,plugins) {
     await assert.rejects(invoke('start',{id:'11111111-1111-4111-8111-111111111111',token:'t',project,agent:'Smoke/Fixture:other',plugin:{commands:['sh'],args:[]},cols:80,rows:24}),/已停用或已卸载/);
     console.log('PASS plugin assistant starts from the dialog with the arguments of its manifest');
 
+    // Add to chat: a file or folder of the tree, or lines of the editor, become a reference at the
+    // assistant's prompt, through the context menu, a drag onto the pane, or the editor's menu.
+    fs.mkdirSync(path.join(store.home,'chat dir'),{recursive:true});
+    fs.writeFileSync(path.join(store.home,'chat-me.txt'),'one\ntwo\nthree\nfour\n');
+    const shown=()=>text('.pane:not([hidden]) .xterm-rows');
+    const row=name=>'[...document.querySelectorAll("#panel .file[data-act^=\\"path:\\"]")].find(item=>item.textContent.trim()==='+JSON.stringify(name)+')';
+    if (!await has('#panel')) await click('#toolbar [data-act="inspector"]');
+    await waitFor(()=>has('[data-act="file"]'),'the inspector');
+    await click('[data-act="file"]');
+    await click('[data-act="refresh"]').catch(()=>{});
+    await waitFor(()=>page('Boolean('+row('chat-me.txt')+'&&'+row('chat dir')+')'),'the file and the folder in the tree');
+    await page(row('chat-me.txt')+'.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:40,clientY:40}))');
+    await waitFor(()=>has('#menu [data-act^="chatPath:"]'),'the tree menu offers to add to the chat');
+    await click('#menu [data-act^="chatPath:"]');
+    await waitFor(async()=>(await shown()).includes('@chat-me.txt'),'the file is referenced at the prompt');
+    await page(`(()=>{const from=${row('chat dir')},to=document.querySelector('.pane:not([hidden]) .xterm'),data=new DataTransfer();
+      const fire=(node,type)=>node.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:data}));
+      fire(from,'dragstart');const over=fire(to,'dragover');window.__chatOver=!over&&document.querySelector('.pane.dropChat')!==null;fire(to,'drop');fire(from,'dragend')})()`);
+    assert.equal(await page('window.__chatOver'),true,'the pane accepts the drag and shows it');
+    await waitFor(async()=>(await shown()).includes('@"chat dir/"'),'the dragged folder is referenced, quoted for its space');
+    assert.equal(await has('.dropChat'),false,'the mark is gone after the drop');
+    await page(row('chat-me.txt')+'.click()',true);
+    await waitFor(()=>page('typeof window.agentTermEditor?.onmention==="function"'),'the editor with the file');
+    await page('window.agentTermEditor.onmention(2,3)');
+    await waitFor(async()=>(await shown()).includes('@chat-me.txt#L2-3'),'the selected lines are referenced');
+    await page('window.agentTermEditor.onmention(0,0)');
+    await waitFor(async()=>((await shown()).match(/@chat-me\.txt /g)||[]).length>=2,'without a selection the whole file is');
+    assert.ok(!/command not found|No such file/.test(await shown()),'nothing was submitted');
+    console.log('PASS add to chat: tree menu, drag onto the assistant, and editor lines become references at its prompt');
+
     // Theme: chosen in the search panel, applied to the page and the terminal at once, and stored.
     const before=await color('--bg');
     await click('#toolbar [data-act="search"]');
