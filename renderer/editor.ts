@@ -328,11 +328,17 @@ function hex(value: unknown) {
   if (typeof value !== 'string' || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)) return '';
   return value.length === 4 ? '#' + [...value.slice(1)].map(digit=>digit + digit).join('') : value;
 }
+const family: Record<string,string> = {
+  comment: 'comment', keyword: 'keyword', string: 'string', regexp: 'string', number: 'number',
+  type: 'type', class: 'type', interface: 'type', enum: 'type', struct: 'type', typeParameter: 'type', namespace: 'type',
+  function: 'function', method: 'function', macro: 'function', decorator: 'function',
+  variable: 'variable', parameter: 'variable', property: 'variable', enumMember: 'variable', event: 'variable'
+};
 function applyTheme(theme: PluginTheme | null) {
   // Editors created later name their theme in the options, which would switch it back.
   options.theme = theme ? 'agentterm-plugin' : 'agentterm';
   if (!theme) return monaco.editor.setTheme('agentterm');
-  const colors = { ...themeBase.colors }, rules = [...themeBase.rules];
+  const colors = { ...themeBase.colors };
   const paint = (value: unknown, ...names: string[])=>{ const color = hex(value); if (color) for (const name of names) colors[name] = color; };
   paint(theme.terminal?.background ?? theme.colors?.bg, 'editor.background', 'editorGutter.background');
   paint(theme.terminal?.foreground ?? theme.colors?.ink, 'editor.foreground');
@@ -340,12 +346,24 @@ function applyTheme(theme: PluginTheme | null) {
   paint(theme.colors?.tile, 'editorWidget.background', 'editorSuggestWidget.background', 'editorHoverWidget.background', 'menu.background', 'input.background');
   paint(theme.colors?.line, 'editorWidget.border', 'menu.border', 'input.border', 'editorIndentGuide.background1');
   paint(theme.colors?.muted, 'editorLineNumber.foreground');
-  const tokens: Record<string,string[]> = { comment: ['comment'], keyword: ['keyword'], string: ['string'], number: ['number'],
-    type: ['type'], function: ['function', 'method'], variable: ['variable'] };
-  for (const [name, list] of Object.entries(tokens)) {
-    const color = hex(theme.editor?.[name]);
-    if (color) for (const token of list) rules.push({ token, foreground: color.slice(1) });
-  }
+  paint(theme.colors?.ink, 'editorLineNumber.activeForeground', 'menu.foreground');
+  paint(theme.colors?.tile, 'editor.lineHighlightBackground');
+  paint(theme.colors?.accent, 'focusBorder', 'editorBracketMatch.border');
+  // Translucent ones: the theme's colour with the built-in theme's opacity.
+  const tint = (value: unknown, alpha: string, ...names: string[])=>{ const color = hex(value); if (color) paint(color.slice(0, 7) + alpha, ...names); };
+  tint(theme.colors?.line, 'cc', 'editor.selectionBackground', 'menu.selectionBackground');
+  tint(theme.colors?.line, '77', 'editor.inactiveSelectionBackground');
+  tint(theme.colors?.line, '99', 'scrollbarSlider.background');
+  tint(theme.colors?.muted, '99', 'scrollbarSlider.hoverBackground', 'scrollbarSlider.activeBackground');
+  tint(theme.colors?.accent, '55', 'editor.findMatchBackground');
+  tint(theme.colors?.accent, '26', 'editor.findMatchHighlightBackground');
+  tint(theme.colors?.accent, '1c', 'editorBracketMatch.background');
+  // A theme names seven colours; every other token follows the nearest of them (a class is a type,
+  // a parameter is a variable) and keeps its own italic or bold.
+  const rules = themeBase.rules.map(rule=>{
+    const color = hex(theme.editor?.[family[rule.token.split('.')[0]]]);
+    return color ? { ...rule, foreground: color.slice(1) } : rule;
+  });
   monaco.editor.defineTheme('agentterm-plugin', { base: 'vs-dark', inherit: true, rules, colors });
   monaco.editor.setTheme('agentterm-plugin');
 }

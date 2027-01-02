@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 1,
+  "id": "AgentTerm/agentterm-theme-one-dark",
+  "name": "One Dark theme",
+  "version": "1.0.0",
+  "description": "The One Dark palette for the interface, the terminal and the editor: slate surfaces, soft syntax colours, blue accent.",
+  "author": "AgentTerm contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/AgentTerm/agentterm-theme-one-dark",
+  "engines": { "agentterm": ">=0.3.0" },
+  "contributes": {
+    "themes": [
+      {
+        "id": "one-dark",
+        "name": "One Dark",
+        "appearance": "dark",
+        "colors": {
+          "bg": "#282c34", "side": "#21252b", "panel": "#23272e", "tile": "#2c313a", "line": "#3e4451",
+          "muted": "#9da5b4", "ink": "#d7dae0", "accent": "#61afef", "red": "#e06c75", "green": "#98c379"
+        },
+        "terminal": {
+          "background": "#282c34", "foreground": "#abb2bf", "cursor": "#528bff",
+          "ansi": [
+            "#3f4451", "#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2", "#d7dae0",
+            "#7f848e", "#ff7a85", "#a9d98c", "#f0d197", "#7fc1ff", "#d78ef0", "#6fd0dc", "#ffffff"
+          ]
+        },
+        "editor": {
+          "comment": "#7f848e", "keyword": "#c678dd", "string": "#98c379", "number": "#d19a66",
+          "type": "#e5c07b", "function": "#61afef", "variable": "#e06c75"
+        }
+      }
+    ]
+  }
+}
