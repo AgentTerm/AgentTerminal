@@ -416,7 +416,8 @@ async function run(win,store,sessions) {
     const distinct=await waitFor(async()=>{
       const p={person:await paint('person'),local:await paint('local'),other:await paint('other'),Greeter:await paint('Greeter'),
         Speaker:await paint('Speaker'),greet:await paint('greet'),Tone:await paint('Tone'),prefix:await paint('prefix')};
-      return p.person&&p.local&&p.person!==p.local&&p.Greeter!==p.Speaker ? p : null;
+      // Two words may already differ while the tokens are still arriving; the italic parameter says they are in.
+      return p.person&&p.local&&p.person!==p.local&&p.Greeter!==p.Speaker&&/italic/.test(p.person) ? p : null;
     },'semantic tokens from the TypeScript worker',30000);
     assert.notEqual(distinct.person,distinct.local,'parameter vs local variable');
     assert.notEqual(distinct.local,distinct.other,'const vs let (readonly modifier)');
@@ -425,6 +426,8 @@ async function run(win,store,sessions) {
     assert.notEqual(distinct.greet,distinct.local,'function vs variable');
     assert.notEqual(distinct.prefix,distinct.local,'property vs variable');
     assert.match(distinct.person,/italic/,'parameters are italic');
+    // The context menu is drawn in a shadow root beside the editor: the theme's colours must reach its host.
+    assert.match(await js(`getComputedStyle(document.querySelector('.monacoHost>div')).getPropertyValue('--vscode-menu-background')`),/#[0-9a-f]{6}/i,'menu colours are defined where the context menu is hosted');
     await delay(1500);
     assert.equal(await call('has','#editorHost .squiggly-error'),false,'unresolved imports and types are not reported');
     await shot('5-semantic');

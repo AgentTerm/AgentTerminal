@@ -602,6 +602,10 @@ function place(host: HTMLElement) {
     container.className = 'monacoHost';
     single = container.appendChild(document.createElement('div'));
     double = container.appendChild(document.createElement('div'));
+    // The context menu is drawn in a shadow root beside the editor, not inside it, where the theme's
+    // colour variables are not defined: it came out without a background, in black. Monaco defines
+    // them on this class too, and custom properties are inherited into a shadow tree from its host.
+    single.className = double.className = 'monaco-component';
     double.hidden = true;
     editor = monaco.editor.create(single, { ...options, model: null });
     editor.onDidChangeCursorPosition(cursorMoved);
