@@ -8,7 +8,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect, readEntries } from './lib.mjs';
 
-export const MARKER = '<!-- agentterm-plugin-review -->';
 const RISK = {
   'terminal:read': 'sees everything printed in the terminal, which may include secrets',
   'terminal:write': 'types into a session like the user does, so it can run any command',
@@ -56,7 +55,7 @@ export function describe(result) {
 
 // entries: from readEntries. Returns { report, failed }.
 export async function review({ entries, fetch, token }) {
-  const lines = [MARKER, '## Plugin submission check', ''];
+  const lines = ['## Plugin submission check', ''];
   let failed = 0;
   if (!entries.length) lines.push('No entry file under `plugins/` was added or changed.', '');
   for (const item of entries) {

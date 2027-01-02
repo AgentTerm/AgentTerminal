@@ -94,7 +94,7 @@ Open a pull request on `https://github.com/AgentTerm/agentterm-plugins` that add
 }
 ```
 
-A bot checks the latest release and comments with the contributions, commands and permissions. A maintainer reviews it. Only submit once; later releases are picked up within the hour.
+The "Review submission" check reads the latest release and lists the contributions, commands and permissions on its summary page. A maintainer reviews it. Only submit once; later releases are picked up within the hour.
 
 ## 7. Update
 
