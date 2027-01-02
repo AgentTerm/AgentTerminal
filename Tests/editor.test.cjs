@@ -81,14 +81,14 @@ async function launch({monaco=false,layout}={}) {
     innerWidth:1280,crypto,console,Date,queueMicrotask,requestAnimationFrame:fn=>fn(),setInterval(){},setTimeout(){},clearTimeout(){}};
   vm.runInNewContext(source
     .replace('init().catch(e=>{','window.pending=init().catch(e=>{')
-    .replace(/\}\)\(\);\s*$/,'window.test={dispatch,active,workspace,checkFile,fuzzy,diffLine,editorRefresh,layout:()=>layout};})();'),context);
+    .replace(/\}\)\(\);\s*$/,'window.test={dispatch,active,workspace,checkFile,fuzzy,diffLine,diffParse,editorRefresh,layout:()=>layout};})();'),context);
   await window.pending;
-  const {dispatch:go,active,workspace:view,checkFile,fuzzy,diffLine,editorRefresh,layout:now}=window.test;
+  const {dispatch:go,active,workspace:view,checkFile,fuzzy,diffLine,diffParse,editorRefresh,layout:now}=window.test;
   await go('quick:3');
   node('project').value='0';
   await go('create');
   const v=()=>view(active());
-  return {go,v,node,window,disk,saves,log,fuzzy,diffLine,editorRefresh,layout:now,
+  return {go,v,node,window,disk,saves,log,fuzzy,diffLine,diffParse,editorRefresh,layout:now,
     open:async name=>{await go('file');await go('path:'+v().paths.findIndex(item=>item.path===name))},
     check:file=>checkFile(active(),file,true),
     typed(text){node('text').value=text;node('text').oninput()}};
@@ -219,8 +219,13 @@ test('quick open ranks fuzzy matches and jumps to a line; review maps a hunk to 
   await t.go('openPath:0');
   assert.equal(t.v().file.path,'c.txt');
   assert.ok(t.log.includes('show:7'),'opened at the requested line');
-  const v={lastDiff:'--- a/f\n+++ b/f\n@@ -1,3 +1,3 @@\n ctx\n-old\n+new\n ctx\n@@ -40,2 +40,3 @@\n ctx\n+added'};
-  assert.equal(t.diffLine(v),2);
+  const text='--- a/f\n+++ b/f\n@@ -1,3 +1,3 @@\n ctx\n-old\n+new\n ctx\n@@ -40,2 +40,3 @@\n ctx\n+added';
+  const item={top:0,data:t.diffParse({text})},flow={box:{scrollTop:0,clientHeight:60}};
+  assert.equal(t.diffLine(flow,item),2);
+  flow.box.scrollTop=140;
+  assert.equal(t.diffLine(flow,item),41,'the hunk that has reached the top');
+  item.top=400;
+  assert.equal(t.diffLine(flow,item),2,'a file further down starts at its first change');
 });
 
 const tabsOf=t=>[...t.node('tabs').innerHTML.matchAll(/class="tab ([^"]*)" data-act="(\w+)"/g)].map(m=>m[2]+(/cur/.test(m[1])?'*':'')).filter(name=>!name.startsWith('plugins'));

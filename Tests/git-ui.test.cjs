@@ -31,7 +31,7 @@ async function launch(handlers={}) {
     const el={id:key,hidden:false,innerHTML:'',dataset:{},textContent:'',value:'',classList:{toggle(){}},
       style:{setProperty(){}},disabled:false,clientWidth:1100,clientHeight:500,scrollHeight:500,scrollTop:0,isConnected:true,
       append(){},remove(){},addEventListener(){},querySelector:s=>node('selector:'+s),querySelectorAll(){return []},
-      focus(){},select(){},showModal(){this.open=true},close(){this.open=false}};
+      before(){},focus(){},select(){},showModal(){this.open=true},close(){this.open=false}};
     elements.set(key,el);
     return el;
   };
@@ -263,14 +263,16 @@ test('history: graph, scopes, filters, paging and a read-only commit view',async
   assert.deepEqual(t.last('gitShow'),{project:base,oid:A});
   const html=t.panel.innerHTML;
   assert.ok(html.includes('标题 &lt;img')&&!html.includes('<img'));
-  assert.ok(html.includes('相对第一个父提交的改动 · 2')&&html.includes('尚未推送')&&html.includes('二进制'));
+  assert.ok(html.includes('相对第一个父提交的改动 · 2')&&html.includes('尚未推送')&&t.node('flowList').innerHTML.includes('二进制'));
   assert.ok(html.includes('data-act="gitParent:1"'));
-  assert.deepEqual(t.last('gitShowDiff'),{project:base,oid:A,path:'src/'+hostile+'.js'});
-  const diff=t.node('gitDiff').innerHTML;
+  const read=t.calls.filter(([op])=>op==='gitShowDiff').map(([,args])=>args);
+  assert.deepEqual(read[0],{project:base,oid:A,path:'src/'+hostile+'.js'});
+  assert.equal(read.length,2,'the next file is read ahead');
+  const files=t.workspace(t.active()).g.detail.flow.items,diff=files[0].el.innerHTML;
   assert.ok(diff.includes('class="line del"')&&diff.includes('class="line add"')&&diff.includes('-old &lt;img'));
-  assert.ok(!diff.includes('data-act'),'the commit diff is read-only: no staging or comment buttons');
-  await t.act('gitFile:1');
-  assert.ok(t.node('gitDiff').innerHTML.includes('无可展示的文本差异'));
+  assert.ok(!/data-act="(?!flowFold:)/.test(files.map(item=>item.el.innerHTML).join('')),'the commit diff is read-only: no staging or comment buttons');
+  await t.act('diff:1');
+  assert.ok(files[1].el.innerHTML.includes('无可展示的文本差异'));
   await t.act('gitParent:1');
   assert.deepEqual(t.last('gitShow'),{project:base,oid:C});
   await t.act('gitBack');
@@ -453,8 +455,8 @@ test('pull: fast-forward by default; a diverged branch offers rebase or merge; c
     {ok:false,reason:'stopped',state:{name:'merge',label:'合并'},message:'冲突',output:''},{ok:true,message:'拉取完成。',output:'',head}];
   const t=await launch({gitPull:()=>outcomes.shift()});
   await t.act('review');
-  assert.match(t.panel.innerHTML,/data-act="gitPull"[\s\S]*data-act="gitPush"[\s\S]*data-act="gitCommitDlg"/,'the review branch row has sync buttons');
-  assert.match(t.panel.innerHTML,/id="gitRowInfo"[^>]*>[^\n]*↑2[^\n]*↓1/,'ahead and behind next to the branch name');
+  assert.match(t.node('reviewTop').innerHTML,/data-act="gitPull"[\s\S]*data-act="gitPush"[\s\S]*data-act="gitCommitDlg"/,'the review branch row has sync buttons');
+  assert.match(t.node('reviewTop').innerHTML,/id="gitRowInfo"[^>]*>[^\n]*↑2[^\n]*↓1/,'ahead and behind next to the branch name');
   await t.act('gitPull');
   assert.deepEqual(t.last('gitPull'),{project:base,mode:'ff'});
   assert.ok(t.dialog.open&&t.dialog.innerHTML.includes('data-act="gitPull:rebase"')&&t.dialog.innerHTML.includes('data-act="gitPull:merge"'));

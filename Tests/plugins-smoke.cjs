@@ -73,7 +73,7 @@ async function run(win,store,sessions,plugins) {
     await click('#dialog [data-act="create"]');
     await waitFor(async()=>/PLUGIN-AGENT-42/.test(await text('.pane:not([hidden]) .xterm-rows')),'the plugin assistant to run');
     await waitFor(()=>has('.pane:not([hidden]) .heading .tag.s-online'),'plugin assistant shown as online');
-    await waitFor(async()=>(await stored()).length===1,'the session to be stored');
+    await waitFor(async()=>(await stored()).length===1,'the session to be stored').catch(async error=>{throw Error(error.message+': '+JSON.stringify(await stored())+' '+await text('#toast'))});
     const echo=(await stored())[0];
     assert.equal(echo.agent,agent);
     // The window cannot substitute its own command line for the plugin's.
@@ -160,7 +160,8 @@ async function run(win,store,sessions,plugins) {
     await edge();
     await waitFor(both,'the tree and the editor side by side');
     assert.ok(!await has('#tabs [data-act="edit"]')&&await has('#tabs .cur[data-act="file"]'),'they share one tab');
-    await page('window.__tree=document.querySelector("#tree .file")');
+    // The folders are still being read again after the refresh above, and each one may change the rows.
+    await waitFor(async()=>{await page('window.__tree=document.querySelector("#tree .file")');await delay(400);return page('window.__tree.isConnected')},'the tree to settle');
     await mouse('long.txt');
     await waitFor(async()=>/long\.txt/.test(await current()),'a click opens the file beside the tree');
     assert.equal(await label(),'long.txt','and leaves the focus in the tree');
@@ -309,7 +310,7 @@ async function run(win,store,sessions,plugins) {
     await click('#dialog [data-act="create"]');
     await waitFor(()=>has('.pane:not([hidden]) .heading [data-act^="agentGuide:"]'),'the install instructions offered in the heading');
     assert.equal((await text('.pane:not([hidden]) .heading [data-act^="agentGuide:"]')).trim(),'安装说明 · example.com','the button says where the page is');
-    assert.match(await text('.pane:not([hidden]) .term'),/未找到 agentterm-no-such-cli 或 agentterm-nor-this-one CLI/);
+    await waitFor(async()=>/未找到 agentterm-no-such-cli 或 agentterm-nor-this-one CLI/.test(await text('.pane:not([hidden]) .term')),'the terminal naming the missing commands');
     await click('.pane:not([hidden]) .heading [data-act^="agentGuide:"]');
     await waitFor(()=>(global.pluginOpened||[]).includes('https://example.com/ghost/install'),'the install instructions opening in the browser');
     await assert.rejects(invoke('pluginGuide',{key:agent}),/没有提供安装说明/);

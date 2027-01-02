@@ -447,7 +447,7 @@ async function run(win,store,sessions) {
     assert.ok(tinted.text.some(line=>line.startsWith('+')&&line.includes('line 250 changed')),'tinted line keeps its sign and text');
     assert.equal(tinted.other,0,'only spans inside tinted diff lines');
     console.log('PASS review diff lines are syntax coloured without changing their text');
-    await click('[data-act="editDiff"]');
+    await click('[data-act^="editDiff:"]');
     await waitFor(async()=>(await tab('long.txt'))?.current,'opened from review');
     await waitFor(async()=>/^行 250，/.test(await call('status')),'cursor on the changed line');
     assert.ok(await shows('line 250 changed')());

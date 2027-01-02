@@ -51,7 +51,7 @@ The initial test platform is Apple Silicon macOS. Windows and Linux are unverifi
 1. **Open a repository.** Choose **打开本地项目**, select the root of a Git repository you trust, and confirm the path. A regular folder works for terminal and file operations.
 2. **Start a shell.** Choose **Shell → 当前目录 → 启动会话**. Run `git status` and `export AT_DEMO=hello`. Press **⌘D** and choose **新建并排 Shell**. The panes share files and have separate shell environments.
 3. **Edit a file.** Press **⇧⌘E** or **⌘P**, open UTF-8 text files up to 2 MiB in tabs, and save with **⌘S**. When another program changes a file, a tab without a draft updates in place. A tab with a draft shows a bar where you can compare side by side, keep the draft or reload.
-4. **Review the diff.** Press **⇧⌘G**, select a file and choose **暂存** to stage it. Check the full list before confirming a local commit. It includes files staged outside AgentTerm. Committing does not push. Pushing is a separate step in the **Git** tab.
+4. **Review the diff.** Press **⇧⌘G**. The diffs of all changed files follow one another in a single view, so you can keep scrolling from one file into the next. Choose **暂存** in a file's header to stage it. Check the full list before confirming a local commit. It includes files staged outside AgentTerm. Committing does not push. Pushing is a separate step in the **Git** tab.
 5. **Reconnect.** Quit with **⌘Q**, reopen AgentTerm and select the original session. Run `echo "$AT_DEMO"`. A live shell prints `hello`. If the process ended, selecting the session starts a new process.
 
 To stop a session, right-click it or use its **⋯** button, then choose **停止并移除**. Closing a window or quitting the app leaves live sessions running.
@@ -71,6 +71,7 @@ Install and sign in to each CLI separately. AgentTerm launches the executable di
 - **Ask about a line.** In an agent session, use the comment button on a diff line. AgentTerm inserts the file path, line number and question into the terminal. Review the text before pressing Return.
 - **Separate parallel changes.** Select **新 Worktree** when creating a session in a repository with at least one commit. This checks out the current HEAD in a separate directory with a detached HEAD. You can name a branch in the same dialog. When you remove the session, AgentTerm shows uncommitted items and commits that no branch or tag refers to. It offers to delete the worktree only when nothing would be lost, and never forces a removal. **管理工作树** in the ⌘K palette lists worktrees left by earlier sessions.
 - **Stage part of a file.** Each hunk in the review panel has its own stage or unstage button. Unstaged hunks can also be discarded.
+- **Move between files.** The file list follows your scrolling, and selecting a file jumps to it. With the diff focused, `]` and `[` (or ⌥↓ and ⌥↑) go to the next and previous file. The list sits beside the diff in a wide panel and above it in a narrow one, and can be put away. Up to 8,000 diff lines are shown per file.
 - **Go back.** AgentTerm saves a checkpoint each time an agent starts a turn, and you can create one yourself. The review scope can switch to the changes since the last turn or since any checkpoint, and the checkpoint timeline restores files to a checkpoint. A new checkpoint is saved before every restore or discard. Checkpoints live under `refs/agentterm/checkpoints/` in the repository and never touch HEAD, the index or the working tree.
 - **Know which session needs you.** Sessions that need you carry a text badge in the sidebar: 待审批 (approval), 未读 (unread), 有通知 (notification) or 异常 (failed). The toolbar counts them and opens a list sorted by how long each has waited. A system notification appears when a session you aren't looking at needs you. The table below lists every state. AgentTerm passes its hooks on the command line for that session only and does not edit `~/.claude` or your project. The CLI controls its own prompts, approvals, model choice, account and billing.
 
@@ -115,7 +116,7 @@ The editor is Monaco, bundled for offline use. About 80 languages get syntax hig
 Open the **Git** tab in the inspector, or click the branch name in the status bar.
 
 - **Branches**: list local branches, remote branches and tags. Create, switch, rename, delete and set upstream.
-- **History**: commits with a graph, filtered by message, author or path. Open a commit for its files and diff. Create a branch from a commit, revert it, cherry-pick it or reset to it.
+- **History**: commits with a graph, filtered by message, author or path. Open a commit for its files and diffs, laid out like the review panel. Create a branch from a commit, revert it, cherry-pick it or reset to it.
 - **Commit**: multi-line messages, amend, and push after commit.
 - **Sync**: fetch, pull and push with progress and cancel. Pull is fast-forward only by default and asks for rebase or merge when branches have diverged.
 

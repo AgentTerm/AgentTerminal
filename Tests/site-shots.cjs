@@ -365,9 +365,7 @@ async function run(win, store, sessions, out) {
     await widen(700);
     await click('#tabs [data-act="review"]');
     await click('.files .file[title="src/auth/session.ts"]');
-    await waitFor(async () => (await text('.bar .clip')) === 'session.ts' && await has('#diff .line.add > .code'), 'coloured diff');
-    // Start at the first hunk rather than at the file header.
-    await page('(()=>{const diff=document.getElementById("diff");diff.scrollTop=diff.querySelector(".hunk").offsetTop-diff.offsetTop})()');
+    await waitFor(async () => (await text('.flowFile.cur .name')) === 'session.ts' && await has('.flowFile.cur .line.add > .code'), 'coloured diff');
     rest();
     await shot('review');
     await click('.scope [data-act="checkpoint"]');

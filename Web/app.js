@@ -729,7 +729,7 @@ function filesPanel(s,v,ticket){
   part('.splitGrip').hidden=!tree||!edit;
   part('.split').classList.toggle('alone',!tree||!edit);
   if(edit)editor(s);else{$('editorPane').innerHTML='';halves.look=null}
-  if(tree)followTree(s,v,ticket,again||!!v.reveal||halves.tree!==v.tree||halves.git!==v.git);
+  if(tree)followTree(s,v,ticket,again||!!v.reveal||halves.tree!==v.tree||halves.git!==(v.git||null));
 }
 // The tree follows the open file: its row is opened up and scrolled to once, when another file comes up.
 function followTree(s,v,ticket,redraw){
@@ -764,7 +764,7 @@ function inspector(){
   }else if(v.tab==='git'){
     gitPanel(s);
   }else{
-    panel.innerHTML=empty('正在读取 Git 状态…','branch');
+    if(v.flow&&v.git)review(s);else panel.innerHTML=empty('正在读取 Git 状态…','branch');
     refreshGit(s,true);
   }
 }
@@ -810,7 +810,7 @@ function treeMark(v){
 function renderTree(s,ticket){
   const v=workspace(s);
   if(ticket!==renderID||!$('tree'))return;
-  if(halves?.v===v){halves.tree=v.tree;halves.git=v.git}
+  if(halves?.v===v){halves.tree=v.tree;halves.git=v.git||null}
   const box=$('tree'),old=box.scrollTop||v.treeTop||0,focused=!!box.contains?.(document.activeElement);
   const rows=[];
   v.paths=[];v.seen||=new Set();v.deep||=new Set();
@@ -850,7 +850,8 @@ function renderTree(s,ticket){
     }
   }
   visit('',0,'',false);
-  box.innerHTML=rows.join('');
+  // Rows that came out the same stay in place: replacing them between press and release would lose a click.
+  put(box,rows.join(''));treeMark(v);
   box.scrollTop=old;
   const rowAt=n=>n<0?null:box.querySelector?.('[data-act="path:'+n+'"]');
   // Locating a file waits until every folder on the way has been read.
@@ -1290,25 +1291,18 @@ function keepDraft(v,f){
   f.stale=null;endCompare(f);
   f.focus=true;status();inspector();
 }
-// First changed line of the hunk at the top of the visible diff.
-function diffLine(v){
-  const panel=$('diff'),rows=[...(panel?.querySelectorAll?.('.line.hunk')||[])];
-  let index=0,hunk=-1,to=0;
-  if(rows.length){
-    const limit=panel.getBoundingClientRect().top+panel.clientHeight/3;
-    rows.forEach((row,n)=>{if(row.getBoundingClientRect().top<=limit)index=n});
+// First changed line of the hunk shown at the top of the visible diff; the first hunk of a file further down.
+function diffLine(flow,item){
+  const rows=item.data?.rows||[],limit=Math.floor((flow.box.scrollTop-item.top-headH+(flow.box.clientHeight||0)/3)/rowH);
+  let at=-1;
+  rows.forEach((row,n)=>{if(row.hunk!=null&&(at<0||n<=limit))at=n});
+  for(let n=at+1,to=rows[at]?.to;at>=0;n++){
+    const row=rows[n];
+    if(!row||row.hunk!=null)return Math.max(1,to);
+    if(row.cls)return Math.max(1,row.cls==='add'?row.num:to);
+    if(row.num)to=row.num+1;
   }
-  for(const line of (v.lastDiff||'').split('\n')){
-    const match=line.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
-    if(match){
-      if(hunk===index)return to;
-      hunk++;to=Number(match[1]);
-    }else if(hunk>=0){
-      if(hunk===index&&(line[0]==='+'||line[0]==='-'))return Math.max(1,to);
-      if(line[0]==='+'||line[0]===' ')to++;
-    }
-  }
-  return hunk===index?Math.max(1,to):0;
+  return 0;
 }
 function fuzzy(query,path){
   const base=path.lastIndexOf('/')+1,inName=path.indexOf(query,base);
@@ -1379,7 +1373,8 @@ async function refreshGit(s,force=false){
       if(v.refreshing!==token)return;
       v.scoped={...scoped,session:s.id};
     }
-    v.git=data;v.gitError='';
+    // The same state keeps its object, so a later look at it by identity sees no change.
+    v.git=JSON.stringify(oldGit)===JSON.stringify(data)?oldGit:data;v.gitError='';
   }catch(error){
     if(v.refreshing!==token)return;
     v.git=null;v.gitError=message(error);
@@ -1389,14 +1384,12 @@ async function refreshGit(s,force=false){
     v.refreshing=null;
     if(workspace(active())!==v)return;
     status();tabs(v);
-    if(treeShown(v)&&JSON.stringify(oldGit)!==JSON.stringify(v.git))renderTree(active(),renderID);
+    if(treeShown(v)&&(oldGit||null)!==(v.git||null))renderTree(active(),renderID);
     if(v.tab!=='review'||!layout.inspector||!$('panel').isConnected)return;
     const changed=JSON.stringify(oldGit)!==JSON.stringify(v.git)||oldError!==v.gitError||!!v.scope&&oldScoped!==JSON.stringify(v.scoped);
-    if(force||changed||!$('diff')){
-      const focused=document.activeElement?.id==='commit';
-      if(focused&&!force)return;
-      review(active());
-    }else if(v.pick)showDiff(active(),true);
+    // Diffs already shown stay until their new text is known to differ.
+    if(v.flow)v.flow.round++;
+    if(force||changed||!flowShown(v.flow))review(active());else flowPump(v.flow);
   }
 }
 const reasons={prompt:'提交提示时',resume:'继续运行时',manual:'手动创建',restore:'恢复前自动保存',discard:'丢弃差异块前自动保存'};
@@ -1414,141 +1407,359 @@ function scopeBar(v){
     ${seg('timeline',v.scope?.seq?'检查点 #'+v.scope.seq:'指定检查点…',!!v.scope?.seq,'自某个检查点以来的改动')}
     <span class="grow"></span>${ib('checkpoint','pin','创建检查点')}${ib('timeline','history','检查点时间线与恢复')}</div>`;
 }
+// ==== Diff stream: the differences of every listed file, one below the other in a single scroll box ====
+// Used by the review panel (v.flow) and by a commit's detail in the Git tab (g.detail.flow).
+// Every height is known in advance (a fixed header, fixed rows), so positions are computed and not
+// measured: a file that is not loaded yet is an empty box of an estimated height, and the scroll offset
+// is corrected whenever a height above it turns out different. Only files near the view are read and drawn.
+const headH=34,rowH=22,noteH=52,diffLimit=8000,diffReads=3,tintRows=800;
+let flowSerial=0;
+const flowNew=(boxId,key,ask)=>({boxId,key,ask,items:[],pick:null,want:null,at:null,hold:NaN,last:0,up:false,round:0,busy:0});
+const flowOf=v=>v?.tab==='git'?v.g?.detail?.flow:v?.tab==='review'?v.flow:null;
+const flowItem=(flow,id)=>flow?.items.find(item=>item.id===Number(id));
+const flowSize=item=>headH+(item.folded?0:item.height);
+// On screen: answers that arrive after the user went elsewhere are kept or dropped, but never drawn.
+const flowShown=flow=>!!flow&&flow.ticket===renderID&&layout.inspector&&flowOf(workspace(active()))===flow&&flow.box===$(flow.boxId)&&flow.box.isConnected;
+// Replaces markup only when it differs, so a refresh does not disturb hover, focus or selection.
+const put=(el,html)=>{if(el&&el.drawnHtml!==html)el.innerHTML=el.drawnHtml=html};
+const flowWatch=window.ResizeObserver?new ResizeObserver(()=>flowPump(flowOf(workspace(active())))):null;
+
+// Git's text as rows. The file header is left out (the title above the rows says the same), a mode change stays.
+function diffParse({text,version,hunks=0}){
+  const all=text.split('\n'),data={text,version,hunks,rows:[],add:0,del:0,cut:false,note:''};
+  if(all.at(-1)==='')all.pop();
+  const first=all.findIndex(line=>/^@@ -\d/.test(line)),mode=text.match(/^old mode (\d+)\nnew mode (\d+)$/m);
+  if(first<0){
+    data.note=/^(Binary files |GIT binary patch)/m.test(text)?'二进制文件，无可展示的文本差异':mode?'只有文件模式变化（'+mode[1]+' → '+mode[2]+'），无可展示的文本差异':
+      all.every(line=>/^(diff --git |index |new file mode |deleted file mode )/.test(line))?(all.length?'空文件，':'')+'无可展示的文本差异':'';
+    if(!data.note){data.rows=all.slice(0,diffLimit).map(line=>({text:line,cls:'',num:0}));data.cut=all.length>diffLimit}
+    return data;
+  }
+  let hunk=0,from=0,to=0,inside=false;
+  for(const line of [...all.slice(0,first).filter(line=>/^(old|new) mode /.test(line)),...all.slice(first)]){
+    const row={text:line,cls:'',num:0},match=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+    if(match){from=Number(match[1]);to=Number(match[2]);inside=true;row.cls='hunk';row.hunk=hunk++;row.to=to}
+    else if(line.startsWith('diff --git '))inside=false;
+    else if(inside&&line[0]==='+'){row.cls='add';row.num=to++;data.add++}
+    else if(inside&&line[0]==='-'){row.cls='del';row.num=from++;data.del++}
+    else if(inside&&line[0]===' '){row.num=to++;from++}
+    if(data.rows.length<diffLimit)data.rows.push(row);else data.cut=true;
+  }
+  return data;
+}
+function flowBody(flow,item){
+  const f=item.f,data=item.data,id=item.id;
+  if(!data)return '<div class="fileNote">正在读取差异…</div>';
+  if(data.error)return `<div class="fileNote"><span class="red">${esc(data.error)}</span> ${btn('flowRetry:'+id,'重试','refresh','linebtn')}</div>`;
+  if(!data.rows.length)return `<div class="fileNote">${esc(data.note)}</div>`;
+  return data.rows.map((row,n)=>{
+    let tools='';
+    // Discarding reverts the hunk on disk: unstaged, tracked files only.
+    if(row.hunk!=null){if(f.group!=null&&row.hunk<data.hunks)tools='<span class="hunkTools">'+btn('hunk:'+id+'-'+row.hunk,f.group?'取消暂存此块':'暂存此块',f.group?'minus':'plus','hunkBtn')+
+      (f.group||f.kind==='?'?'':btn('discard:'+id+'-'+row.hunk,'丢弃此块','undo','hunkBtn danger'))+'</span>'}
+    else if(row.num&&flow.quote)tools=ib('comment:'+id+'-'+n,'chat','将行内评论引用到终端','ref primary');
+    return `<div class="line ${row.cls}"><span class="num">${row.num||''}</span>${esc(row.text.length>5000?row.text.slice(0,5000)+' …（此行过长，已截断）':row.text)}${tools}</div>`;
+  }).join('')+(data.cut?'<div class="line"><span class="num"></span>仅显示前 '+diffLimit+' 行</div>':'');
+}
+// File name first, directory after it: in a narrow panel the directory is what gives way.
+function fileLabel(path){
+  const cut=path.lastIndexOf('/')+1;
+  return `<span class="fileName row grow"><span class="clip name">${esc(path.slice(cut))}</span><span class="clip dir">${esc(path.slice(0,Math.max(0,cut-1)))}</span></span>`;
+}
+const plusMinus=(add,del)=>add==null?'':`<span class="mono tiny counts"><span class="green">+${add}</span> <span class="red">-${del}</span></span>`;
+function flowDraw(flow,item){
+  const f=item.f,data=item.data,id=item.id,known=data?.rows?.length;
+  item.drawn=true;
+  item.el.innerHTML=`<div class="fileHead row"><button class="icon fold" data-act="flowFold:${id}" title="折叠或展开此文件" aria-label="折叠或展开此文件">${ic('down')}</button>
+    <span class="row grow" title="${esc(f.path)}">${fileLabel(f.path)}</span>${f.group?'<span class="fileTag">已暂存</span>':''}${plusMinus(known?data.add:f.add,known?data.del:f.del)}
+    ${(f.group!=null||f.scope)&&f.kind!=='D'?ib('editDiff:'+id,'file','在编辑器中打开'):''}
+    ${f.group!=null?`<button class="linebtn" data-act="stage:${id}" title="${f.group?'取消暂存此文件':'暂存此文件'}">${ic(f.group?'minus':'plus')}<span>${f.group?'取消暂存':'暂存'}</span></button>`:''}</div>
+    <div class="fileBody">${flowBody(flow,item)}</div>`;
+  if(known)tint(item,data).catch(()=>{});
+}
+// Syntax colours for one file on screen. The editor bundle tokenizes the new side (context and
+// added lines) and the old side (context and removed lines) separately, so each side reads as
+// continuous code. Without the bundle, or when the file changed or was unloaded meanwhile, the plain text stays.
+async function tint(item,data){
+  const editor=window.agentTermEditor,path=item.f.path;
+  if(!editor?.colorize||!item.el.querySelectorAll)return;
+  const rows=[...item.el.querySelectorAll('.line:not(.hunk)')].map(row=>({row,node:row.childNodes[1]}))
+    .filter(line=>line.row.firstChild?.textContent&&line.node?.nodeType===3&&'+- '.includes(line.node.nodeValue[0]));
+  // In slices with a pause between them, so a file with thousands of lines does not stop the scrolling.
+  for(let from=0;from<rows.length;from+=tintRows){
+    if(from)await new Promise(done=>setTimeout(done,20));
+    const part=rows.slice(from,from+tintRows),side=skip=>part.filter(line=>line.node.nodeValue[0]!==skip);
+    const current=()=>!item.gone&&item.data===data&&item.el.contains(part[0].row);
+    if(!current())return;
+    const fresh=side('-'),old=side('+'),text=list=>list.map(line=>line.node.nodeValue.slice(1)).join('\n');
+    // A new or deleted file has one side only; colouring no lines would still answer with one.
+    const [next,past]=await Promise.all([fresh,old].map(list=>list.length?editor.colorize(text(list),path):[]));
+    if(!current()||next.length!==fresh.length||past.length!==old.length)return;
+    const html=new Map();
+    old.forEach((line,i)=>html.set(line,past[i]));
+    fresh.forEach((line,i)=>html.set(line,next[i]));
+    for(const line of part){
+      if(line.node.parentNode!==line.row)continue;
+      const span=document.createElement('span');
+      span.className='code';
+      span.innerHTML=esc(line.node.nodeValue[0])+html.get(line);
+      line.row.replaceChild(span,line.node);
+    }
+  }
+}
+function flowMeasure(flow){
+  let top=0;
+  for(const item of flow.items){
+    const size=flowSize(item);
+    item.top=top;top+=size;
+    if(item.px!==size){item.px=size;item.el.style.height=size+'px'}
+    item.el.classList.toggle('folded',!!item.folded);
+  }
+}
+// What is at the top of the view: the file, how far into it, and how much of it is left below.
+function flowAt(flow){
+  const y=flow.box.scrollTop;
+  let item=flow.items[0];
+  for(const next of flow.items){if(next.top>y)break;item=next}
+  return {item,at:y-item.top,end:item.top+flowSize(item)-y,known:item.known};
+}
+// Puts that place back after heights changed. A file the user jumped to stays at the top until they scroll.
+function flowPlace(flow,p){
+  const item=p.item,size=flowSize(item);
+  const y=flow.want?flow.want.top:!p.known&&item.known&&flow.up?item.top+size-p.end:item.top+Math.min(p.at,Math.max(0,size-headH));
+  flow.box.scrollTop=Math.max(0,y);
+  // Read back: the browser limits and rounds it. The scroll event for this offset is ours, not the user's.
+  flow.hold=flow.last=flow.box.scrollTop;
+  flow.at=flowAt(flow);
+}
+const flowEnd=({box})=>box.scrollTop>0&&box.scrollTop+box.clientHeight>=box.scrollHeight-1;
+// Takes note of a scroll by the user. Asked before every correction too: the scroll event is delivered
+// later than the scroll, and a file read in between must not pull the view back to where it was.
+function flowMoved(flow){
+  const box=flow.box,y=box.scrollTop;
+  if(Math.abs(y-flow.hold)<=1||y===flow.last)return;
+  flow.up=y<flow.last;flow.hold=NaN;flow.want=null;flow.last=y;flow.at=flowAt(flow);
+  // The last files may be too short to ever reach the top: the end of the box belongs to the last one.
+  flow.pick=flowEnd(flow)?flow.items.at(-1):flow.at.item;
+  flowMark(flow);
+}
+function flowScroll(flow){
+  if(!flowShown(flow))return;
+  flowMoved(flow);flowPump(flow);
+}
+// Draws and reads what is near the view, and empties what is far from it (its height stays).
+function flowPump(flow){
+  if(!flowShown(flow))return;
+  const box=flow.box,y=box.scrollTop,h=box.clientHeight||600,wait=[];
+  let held=false;
+  for(const item of flow.items){
+    const end=item.top+flowSize(item),gap=Math.max(0,y-end,item.top-y-h);
+    if(gap<=3*h){if(!item.drawn)flowDraw(flow,item)}
+    else if(item.drawn){
+      // The box keeps the width it had, otherwise a sideways scroll offset would jump.
+      if(!held){held=true;flow.wrap.style.minWidth=(flow.wrap.offsetWidth||0)+'px'}
+      item.el.innerHTML='';item.drawn=false;item.data=null;
+    }
+    if(!item.loading&&!item.folded&&(item.data?end>y&&item.top<y+h&&item.round!==flow.round:gap<=h))wait.push([gap,item]);
+  }
+  wait.sort((a,b)=>a[0]-b[0]);
+  while(flow.busy<diffReads&&wait.length)flowLoad(flow,wait.shift()[1]);
+}
+async function flowLoad(flow,item){
+  const round=flow.round;
+  let data;
+  item.loading=true;flow.busy++;
+  // Electron answers {text,version,hunks}; the Swift host answers with plain text and gets no hunk buttons.
+  try{const answer=await flow.ask(item.f);data=diffParse(typeof answer==='string'?{text:answer}:answer)}
+  catch(error){data={error:message(error),rows:[]}}
+  item.loading=false;flow.busy--;
+  if(!item.gone){
+    item.round=round;
+    const old=item.data;
+    if(!old||old.text!==data.text||old.version!==data.version||old.error!==data.error)flowFill(flow,item,data);
+  }
+  flowPump(flow);
+}
+function flowFill(flow,item,data){
+  const old=item.data,shown=flowShown(flow);
+  if(shown)flowMoved(flow);
+  const p=shown&&flowAt(flow);
+  // Lines may have come or gone above the one being read: follow its text, not its index.
+  if(p&&p.item===item&&old?.rows.length&&data.rows.length&&p.at>=rowH){
+    const row=Math.floor(p.at/rowH),text=old.rows[row]?.text;
+    for(let d=0;d<data.rows.length+row;d++){
+      const at=[row-d,row+d].find(n=>data.rows[n]?.text===text);
+      if(at!=null){p.at+=(at-row)*rowH;break}
+    }
+  }
+  Object.assign(item,{data,known:true,drawn:false,height:data.rows.length?(data.rows.length+(data.cut?1:0))*rowH:noteH});
+  if(!shown)return;
+  flowMeasure(flow);flowDraw(flow,item);flowPlace(flow,p);
+  // A file shorter than estimated can bring the end into view, and the browser reports no scroll for that.
+  if(!flow.want&&flowEnd(flow)&&flow.pick!==flow.items.at(-1)){flow.pick=flow.items.at(-1);flowMark(flow)}
+}
+// Takes a new list of files. Files that stay keep their element, content, fold and place.
+function flowSet(flow,files){
+  const was=flow.items,old=new Map(was.map(item=>[item.key,item])),shown=flowShown(flow);
+  if(shown)flowMoved(flow);
+  let at=shown?flowAt(flow):flow.at;
+  const items=files.map(f=>{
+    const key=(f.group?'staged':'')+'\0'+f.path,item=old.get(key);
+    if(item){old.delete(key);if(item.f.kind!==f.kind)item.drawn=false;item.f=f;return item}
+    const el=document.createElement('section');
+    el.className='flowFile';
+    const lines=f.add==null?12:Math.min(diffLimit,f.add+f.del+8);
+    return {id:++flowSerial,key,f,el,height:lines*rowH,known:false,drawn:false,loading:false,folded:false,data:null,round:0,top:0};
+  });
+  const focused=shown&&[...old.values()].some(item=>item.el.contains?.(document.activeElement));
+  for(const item of old.values()){item.gone=true;item.el.remove()}
+  // A file that left the list (staged, committed) hands over to the next one of its group.
+  const heir=item=>{
+    if(!item?.gone)return item;
+    const near=step=>{for(let n=was.indexOf(item);was[n];n+=step)if(!was[n].gone&&was[n].f.group===item.f.group)return was[n]};
+    return near(1)||near(-1)||items.find(other=>other.f.path===item.f.path)||items[0];
+  };
+  if(at?.item.gone)at={item:heir(at.item),at:0,end:0,known:true};
+  Object.assign(flow,{items,at,pick:heir(flow.pick)||items[0],want:heir(flow.want)});
+  if(!shown)return;
+  let next=flow.wrap.firstElementChild;
+  for(const {el} of items){
+    if(el===next)next=next.nextElementSibling;
+    else if(next)next.before(el);
+    else flow.wrap.append(el);
+  }
+  flowList(flow);flowMeasure(flow);flowPlace(flow,at);flowMark(flow);flowPump(flow);
+  if(focused)flow.box.focus({preventScroll:true});
+}
+function flowList(flow){
+  const mark=f=>`<span class="mono kind ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span>`;
+  const sum=flag=>flow.items.filter(item=>item.f.group===flag).length;
+  put($('flowList'),flow.items.map(({id,f},i)=>(f.group!=null&&f.group!==flow.items[i-1]?.f.group?`<div class="groupLabel">${f.group?'已暂存':'未暂存'} · ${sum(f.group)}</div>`:'')+
+    `<button class="file" id="flowRow${id}" data-act="diff:${i}" title="${esc(f.path)}">${ic('file')}${fileLabel(f.path)}${f.add!==undefined?f.add===null?'<span class="dim tiny">二进制</span>':plusMinus(f.add,f.del):''}${mark(f)}</button>`).join(''));
+}
+function flowMark(flow){
+  const item=flow.pick,n=flow.items.indexOf(item),all=flow.items.length;
+  put($('flowBar'),`${ib('flowList',layout.listOff?'right':wide?'panelL':'down',layout.listOff?'展开文件列表':'收起文件列表')}<span class="dim pos">第 ${n+1} / 共 ${all} 个</span>
+    ${layout.listOff?`<span class="row grow" title="${esc(item.f.path)}">${fileLabel(item.f.path)}</span>`:'<span class="grow"></span>'}
+    ${ib('flowPrev','up','上一个文件  [')}${ib('flowNext','arrowDown','下一个文件  ]')}`);
+  const row=$('flowRow'+item.id),list=$('flowList');
+  row?.classList.toggle('selected',true);
+  if(flow.marked===item)return;
+  if(flow.marked){$('flowRow'+flow.marked.id)?.classList.toggle('selected',false);flow.marked.el.classList.toggle('cur',false)}
+  flow.marked=item;item.el.classList.toggle('cur',true);
+  const a=row?.getBoundingClientRect?.(),b=list?.getBoundingClientRect?.();
+  if(a&&b?.height&&(a.top<b.top||a.bottom>b.bottom))list.scrollTop+=a.top<b.top?a.top-b.top-28:a.bottom-b.bottom+8;
+}
+// The list and the stream. Two columns when the panel is wide, one above the other when it is not;
+// with the list put away one line says which file this is. `foot` goes below the list, or below everything.
+function flowShell(flow,foot=''){
+  const list='<div id="flowBar" class="flowBar row"></div><div class="files scroll" id="flowList"></div>';
+  const main=`<div class="lines scroll grow flowBox" id="${flow.boxId}" tabindex="0" role="region" aria-label="差异内容"></div>`;
+  return layout.listOff?'<div id="flowBar" class="flowBar row"></div>'+main+foot:wide?split('list',list+foot,main):split('rows',list,main)+foot;
+}
+// Fills the markup of flowShell. The files keep their elements, so coming back redraws nothing that is still loaded.
+function flowMount(flow,s){
+  const quote=flow.boxId==='diff'&&s.agent!=='shell'&&live(s.id);
+  if(flow.quote!==quote){flow.quote=quote;for(const item of flow.items)item.drawn=false}
+  const box=flow.box=$(flow.boxId);
+  flow.ticket=renderID;flow.wrap=document.createElement('div');flow.wrap.className='flow';
+  flow.wrap.append(...flow.items.map(item=>item.el));
+  box.textContent='';box.append(flow.wrap);
+  flow.marked?.el.classList.toggle('cur',false);flow.marked=null;
+  flowList(flow);flowMeasure(flow);
+  flowPlace(flow,flow.at||{item:flow.items[0],at:0,end:0,known:true});
+  flowMark(flow);
+  box.onscroll=()=>flowScroll(flow);
+  flowWatch?.disconnect();flowWatch?.observe(box);
+  flowPump(flow);
+}
+function flowGo(flow,item,open){
+  if(!item||!flowShown(flow))return;
+  if(open)item.folded=false;
+  flow.pick=flow.want=item;
+  flowMeasure(flow);flowPlace(flow,flowAt(flow));flowMark(flow);flowPump(flow);
+}
+const flowStep=(flow,by)=>flowGo(flow,flow?.items[flow.items.indexOf(flow.pick)+by]);
+function flowFold(flow,item){
+  if(!item||!flowShown(flow))return;
+  flowMoved(flow);
+  const p=flowAt(flow);
+  item.folded=!item.folded;
+  if(p.item===item)p.at=0;
+  if(flow.want!==item)flow.want=null;
+  flowMeasure(flow);flowPlace(flow,p);flowPump(flow);
+}
+document.addEventListener('keydown',e=>{
+  const by=e.metaKey||e.ctrlKey?0:e.altKey?({ArrowDown:1,ArrowUp:-1})[e.key]:({']':1,'[':-1})[e.key];
+  if(!by||e.isComposing||dialog.open||!e.target.closest?.('.flowBox,.files,.flowBar')||e.target.closest('input,textarea,select'))return;
+  const flow=flowOf(workspace(active()));
+  if(flowShown(flow)){e.preventDefault();flowStep(flow,by)}
+});
+// ==== end of diff stream ====
 function review(s){
-  const v=workspace(s),git=v.git;
-  const panel=$('panel');
-  if(!git){panel.innerHTML=empty(v.gitError||'无法读取仓库','branch',btn('refresh','重试','refresh','linebtn'));return}
-  const refresh=gitRow(s,git)+scopeBar(v);
+  const v=workspace(s),git=v.git,panel=$('panel');
+  const blank=html=>{v.flow=null;panel.innerHTML=html};
+  if(!git)return blank(empty(v.gitError||'无法读取仓库','branch',btn('refresh','重试','refresh','linebtn')));
+  let top=gitRow(s,git)+scopeBar(v),files,ready=0;
   if(v.scope){
     // Read-only: no staging, no commit. Inline comments still go to the terminal.
     const data=v.scoped?.session===s.id?v.scoped:null;
-    if(!data||data.error){
-      v.list=[];v.pick=null;
-      panel.innerHTML=refresh+empty(data?data.error:'正在比较检查点…','history',btn('checkpoint','创建检查点','pin','linebtn'));return
-    }
-    v.list=data.files.map(f=>({...f,scope:true}));
-    v.pick=v.list.find(f=>f.path===v.pick?.path)||v.list[0];
-    const label=`<div class="groupLabel">自检查点 #${data.seq}（${stamp(data.time)} · ${reasons[data.reason]||''}）以来 · ${v.list.length}</div>`+
-      (data.skipped?`<div class="groupLabel">另有 ${data.skipped} 个过大或属于嵌套仓库的未跟踪文件不在比较范围内</div>`:'');
-    if(!v.list.length){panel.innerHTML=refresh+label+empty('自此检查点以来没有文件改动','tick');return}
-    panel.innerHTML=refresh+`<div class="files scroll">${label}${v.list.map((f,i)=>`<button class="file ${v.pick===f?'selected':''}" data-act="diff:${i}" title="${esc(f.path)}">
-      ${ic('file')}<span class="clip grow">${esc(f.path)}</span><span class="mono ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span></button>`).join('')}</div>
-    <div class="bar row"><span class="clip grow" title="${esc(v.pick.path)}">${esc(basename(v.pick.path))}</span>
-      ${v.pick.kind!=='D'?ib('editDiff','file','在编辑器中打开'):''}${btn('restoreAsk:'+data.seq,'恢复到此检查点…','undo','linebtn')}</div>
-    <div class="lines scroll grow" id="diff"></div>`;
-    showDiff(s);
-    return;
+    if(!data||data.error)return blank(top+empty(data?data.error:'正在比较检查点…','history',btn('checkpoint','创建检查点','pin','linebtn')));
+    files=data.files.map(f=>({...f,scope:true}));
+    top+=`<div class="sinceBar row"><span class="grow">自检查点 #${data.seq}（${stamp(data.time)} · ${reasons[data.reason]||''}）以来 · ${files.length}${
+      data.skipped?`<br>另有 ${data.skipped} 个过大或属于嵌套仓库的未跟踪文件不在比较范围内`:''}</span>${files.length?btn('restoreAsk:'+data.seq,'恢复到此检查点…','undo','linebtn'):''}</div>`;
+    if(!files.length)return blank(top+empty('自此检查点以来没有文件改动','tick'));
+  }else{
+    files=[false,true].flatMap(flag=>git.files.filter(f=>flag?f.staged:f.unstaged).map(f=>({...f,group:flag})));
+    ready=files.filter(f=>f.group).length;
+    if(!files.length)return blank(top+empty('工作区没有更改','tick'));
   }
-  const files=git.files;
-  const groups=[false,true].map(flag=>files.filter(f=>flag?f.staged:f.unstaged).map(f=>({...f,group:flag})));
-  v.list=groups.flat();
-  v.pick=v.list.find(f=>f.path===v.pick?.path&&f.group===v.pick.group)||v.list.find(f=>f.path===v.pick?.path)||v.list[0];
-  if(!files.length){panel.innerHTML=refresh+empty('工作区没有更改','tick');return}
-  const list=groups.map((group,i)=>group.length?
-    `<div class="groupLabel">${i?'已暂存':'未暂存'} · ${group.length}</div>`+
-    group.map(f=>`<button class="file ${v.pick===f?'selected':''}" data-act="diff:${v.list.indexOf(f)}" title="${esc(f.path)}">
-      ${ic('file')}<span class="clip grow">${esc(f.path)}</span><span class="mono ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span></button>`).join(''):'').join('');
-  panel.innerHTML=refresh+`<div class="files scroll">${list}</div>
-    <div class="bar row"><span class="clip grow" title="${esc(v.pick.path)}">${esc(basename(v.pick.path))}</span>
-      ${v.pick.kind!=='D'?ib('editDiff','file','在编辑器中打开'):''}
-      ${btn('stage',v.pick.group?'取消暂存':'暂存',v.pick.group?'minus':'plus','linebtn')}</div>
-    <div class="lines scroll grow" id="diff"></div>
-    <div class="commit col"><input class="field" aria-label="提交信息" id="commit" placeholder="输入提交信息" maxlength="1000">
-      <button class="primary" data-act="commit" ${groups[1].length?'':'disabled'}>${ic('check')}${groups[1].length?'提交已暂存更改 ('+groups[1].length+')':'请先暂存文件'}</button></div>`;
-  $('commit').value=v.commit;
-  $('commit').oninput=e=>v.commit=e.target.value;
-  showDiff(s);
-}
-async function showDiff(s,soft=false){
-  const v=workspace(s),f=v.pick,panel=$('diff');
-  if(!panel||!f)return;
-  if(!soft)panel.textContent='  正在读取差异…';
-  let diff,detail={};
-  try{
-    // Electron answers {text,version,hunks}; the Swift host answers with plain text and gets no hunk buttons.
-    const data=f.scope?await request(s,'checkpointDiff',{session:s.id,seq:v.scope?.seq,path:f.path}):
-      await request(s,'diff',{path:f.path,staged:f.group,detail:true});
-    if(typeof data==='string')diff=data;else{detail=data;diff=data.text}
-  }catch(error){diff=message(error)}
-  if(!panel.isConnected||v.pick!==f||soft&&v.lastDiff===diff&&v.diffVersion===detail.version)return;
-  v.lastDiff=diff;v.diffVersion=detail.version;
-  let hunk=0;
-  const position=panel.scrollTop;
-  let from=0,to=0;
-  const lines=diff.split('\n');
-  v.lines=[];
-  const showLimit=8000;
-  const html=lines.slice(0,showLimit).map(line=>{
-    let cls='',num='',ref='';
-    const match=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
-    if(match){
-      from=Number(match[1]);to=Number(match[2]);cls='hunk';
-      // Discarding reverts the hunk on disk: unstaged, tracked files only.
-      if(detail.hunks&&!f.scope)ref=btn('hunk:'+hunk,f.group?'取消暂存此块':'暂存此块',f.group?'minus':'plus','hunkBtn')+
-        (f.group||f.kind==='?'?'':btn('discard:'+hunk,'丢弃此块','undo','hunkBtn danger'));
-      hunk++;
+  const seq=v.scope?.seq,key=v.scope?'checkpoint '+s.id+' '+seq:'work';
+  if(v.flow?.key!==key)v.flow=flowNew('diff',key,v.scope?f=>request(s,'checkpointDiff',{session:s.id,seq,path:f.path}):
+    f=>request(s,'diff',{path:f.path,staged:f.group,detail:true}));
+  const flow=v.flow,shape=[wide,!!layout.listOff].join();
+  flowSet(flow,files);
+  const keep=flowShown(flow)&&flow.shape===shape,field=!keep&&document.activeElement?.id==='commit'?document.activeElement:null;
+  if(!keep){
+    const caret=field&&[field.selectionStart,field.selectionEnd];
+    flow.shape=shape;
+    panel.innerHTML='<div id="reviewTop"></div>'+flowShell(flow,v.scope?'':`<div class="commit ${wide&&!layout.listOff?'col':'flat'}">
+      <input class="field" aria-label="提交信息" id="commit" placeholder="输入提交信息" maxlength="1000"><button class="primary" data-act="commit" id="commitGo"></button></div>`);
+    if(!v.scope){
+      $('commit').value=v.commit;
+      $('commit').oninput=e=>v.commit=e.target.value;
+      if(field){$('commit').focus();$('commit').setSelectionRange?.(...caret)}
     }
-    else if((from||to)&&['+','-',' '].includes(line[0])){
-      if(line[0]==='+'){cls='add';num=to++}
-      else if(line[0]==='-'){cls='del';num=from++}
-      else{num=to++;from++}
-      if(s.agent!=='shell'&&live(s.id)){
-        const index=v.lines.push({num,old:cls==='del',path:f.path})-1;
-        ref=ib('comment:'+index,'chat','将行内评论引用到终端','ref primary');
-      }
-    }
-    return `<div class="line ${cls}"><span class="num">${num}</span>${esc(line)}${ref}</div>`;
-  }).join('');
-  panel.innerHTML=diff?'<div style="min-width:max-content">'+html+(lines.length>showLimit?'仅显示前 8000 行':'')+'</div>':'  无可展示的文本差异';
-  panel.scrollTop=position;
-  tint(panel,v,diff,f.path).catch(()=>{});
-}
-// Syntax colours for the diff on screen. The editor bundle tokenizes the new side (context and
-// added lines) and the old side (context and removed lines) separately, so each side reads as
-// continuous code. Without the bundle, or when the diff changed meanwhile, the plain text stays.
-async function tint(panel,v,diff,path){
-  const editor=window.agentTermEditor;
-  if(!editor?.colorize||!panel.querySelectorAll)return;
-  const rows=[...panel.querySelectorAll('.line:not(.hunk)')].map(row=>({row,node:row.childNodes[1]}))
-    .filter(item=>item.row.firstChild?.textContent&&item.node?.nodeType===3&&'+- '.includes(item.node.nodeValue[0]));
-  if(!rows.length)return;
-  const side=skip=>rows.filter(item=>item.node.nodeValue[0]!==skip);
-  const fresh=side('-'),old=side('+'),text=list=>list.map(item=>item.node.nodeValue.slice(1)).join('\n');
-  const [next,past]=await Promise.all([editor.colorize(text(fresh),path),editor.colorize(text(old),path)]);
-  if(!panel.isConnected||v.lastDiff!==diff||next.length!==fresh.length||past.length!==old.length)return;
-  const html=new Map();
-  old.forEach((item,i)=>html.set(item,past[i]));
-  fresh.forEach((item,i)=>html.set(item,next[i]));
-  for(const item of rows){
-    if(item.node.parentNode!==item.row)continue;
-    const span=document.createElement('span');
-    span.className='code';
-    span.innerHTML=esc(item.node.nodeValue[0])+html.get(item);
-    item.row.replaceChild(span,item.node);
   }
+  put($('reviewTop'),top);
+  if(!v.scope){
+    if($('commit').value!==v.commit)$('commit').value=v.commit;
+    put($('commitGo'),ic('check')+(ready?'提交已暂存更改 ('+ready+')':'请先暂存文件'));$('commitGo').disabled=!ready;
+  }
+  if(!keep)flowMount(flow,s);
 }
-async function mutateGit(s,op,hunk){
-  const v=workspace(s);
-  if(v.busy||!v.pick||v.scope)return;
+// `id` names the file by its place in the stream, never by what is selected: several files are on
+// screen at once, and one path can be listed both as unstaged and as staged.
+async function mutateGit(s,op,id,hunk){
+  const v=workspace(s),item=flowItem(v?.flow,id),f=item?.f;
+  if(!v||v.busy||v.scope||op!=='commit'&&!f)return;
   // A hunk is named by position plus the digest of the diff on screen. The main
   // process rebuilds the patch and refuses when that digest no longer matches.
-  const args=op==='commit'?{message:v.commit.trim(),stagedVersion:v.git.stagedVersion}:
-    op==='hunk'?{path:v.pick.path,staged:v.pick.group,hunk,version:v.diffVersion}:
-    op==='discard'?{path:v.pick.path,hunk,version:v.diffVersion,session:s.id}:{path:v.pick.path};
+  const version=item?.data?.version,args=op==='commit'?{message:v.commit.trim(),stagedVersion:v.git.stagedVersion}:
+    op==='hunk'?{path:f.path,staged:f.group,hunk,version}:
+    op==='discard'?{path:f.path,hunk,version,session:s.id}:{path:f.path};
   if(op==='hunk'||op==='discard'){
-    if(!args.version||!Number.isInteger(hunk))return;
-    if(op==='discard'&&(v.pick.group||v.pick.kind==='?'||!confirm('丢弃此差异块？\n\n'+v.pick.path+' 中这一块未暂存的修改将从工作区撤销。\n丢弃前会自动创建检查点，可在检查点时间线中恢复。')))return;
+    if(!version||!Number.isInteger(hunk)||hunk<0||hunk>=item.data.hunks)return;
+    if(op==='discard'&&(f.group||f.kind==='?'||!confirm('丢弃此差异块？\n\n'+f.path+' 中这一块未暂存的修改将从工作区撤销。\n丢弃前会自动创建检查点，可在检查点时间线中恢复。')))return;
   }else if(op==='commit'){
     if(!args.message)return notify('请填写提交信息');
     if(!confirm('提交下列已暂存文件？\n\n'+v.git.files.filter(f=>f.staged).map(f=>f.path).join('\n')+'\n\n'+args.message))return;
-  }else op=v.pick.group?'unstage':'stage';
+  }else op=f.group?'unstage':'stage';
   v.busy=true;
   try{
     const result=await request(s,op,args);
     if(op==='commit'){v.commit='';notify('已提交至本地仓库')}
     if(op==='discard')notify('已丢弃此差异块。丢弃前的状态保存在检查点 #'+result.checkpoint);
-    if(op==='stage')v.pick.group=true;
-    if(op==='unstage')v.pick.group=false;
   }finally{
     v.busy=false;
     refreshGit(s,true);
@@ -2124,19 +2335,19 @@ async function dispatch(action,button){
     case 'compare':if(v?.file?.stale)return compareDraft(v,v.file,!v.file.compare);return;
     case 'keepDraft':if(v?.file)return keepDraft(v,v.file);return;
     case 'discardDraft':if(v?.file)return readFile(s,v.file.path,true,0,true);return;
-    case 'diff':{
-      v.pick=v.list[i];
-      const y=document.querySelector('.files').scrollTop;
-      review(s);
-      document.querySelector('.files').scrollTop=y;return;
-    }
-    case 'editDiff':return readFile(s,v.pick.path,false,i||diffLine(v));
-    case 'stage':case 'commit':return mutateGit(s,key);
-    case 'hunk':case 'discard':return mutateGit(s,key,i);
+    case 'diff':return flowGo(flowOf(v),flowOf(v)?.items[i],true);
+    case 'flowPrev':case 'flowNext':return flowStep(flowOf(v),key==='flowNext'?1:-1);
+    case 'flowFold':return flowFold(flowOf(v),flowItem(flowOf(v),arg));
+    case 'flowRetry':{const item=flowItem(flowOf(v),arg);if(item){item.data=null;item.drawn=false;flowPump(flowOf(v))}return}
+    case 'flowList':layout.listOff=!layout.listOff;store();if(v?.tab==='git')gitRender(s);else if(v?.tab==='review')review(s);return;
+    case 'editDiff':{const item=flowItem(flowOf(v),arg);return item&&readFile(s,item.f.path,false,diffLine(flowOf(v),item))}
+    case 'commit':return mutateGit(s,key);
+    case 'stage':return mutateGit(s,key,arg);
+    case 'hunk':case 'discard':{const [id,hunk]=String(arg).split('-');return mutateGit(s,key,id,hunk?Number(hunk):NaN)}
     case 'scope':
       if(!s)return notify('请先选择会话');
       v.scope=arg==='work'?null:{seq:arg==='last'?0:i};
-      v.scoped=null;v.lastDiff=null;
+      v.scoped=null;
       if(v.tab!=='review'||!layout.inspector)return changeTab('review');
       if(v.scope)review(s);
       return refreshGit(s,true);
@@ -2164,7 +2375,9 @@ async function dispatch(action,button){
     }
     case 'comment':{
       if(!s||s.agent==='shell'||!live(s.id))return;
-      const {num,old,path}=v.lines[i];
+      const [id,at]=String(arg).split('-'),file=flowItem(flowOf(v),id),row=file?.data?.rows?.[at];
+      if(!row?.num)return;
+      const num=row.num,old=row.cls==='del',path=file.f.path;
       const text=(await ask(path+':'+num+' · 添加评论到当前终端（不回车）',''))?.trim();
       if(!text||current!==s.id||!live(s.id))return;
       const line=('请检查 '+path+':'+num+(old?'（删除前）':'')+'，'+text).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu,' ');
@@ -2404,6 +2617,7 @@ function gitRender(s){
   panel.innerHTML=gitHead(g)+`<div class="gitSeg row">${[['branches','分支'],['history','历史'],['sync','同步']].map(([id,t])=>btn('gitView:'+id,t,'',g.view===id?'cur':'')).join('')}</div>`+
     (g.view==='branches'?gitBranchesHtml(g):g.view==='history'?(g.detail?gitDetailHtml(g):gitHistoryHtml(g)):gitSyncHtml(g));
   gitWire(s);
+  if(g.view==='history'&&g.detail?.flow)flowMount(g.detail.flow,s);
   if($('gitScroll'))$('gitScroll').scrollTop=keep;
   if(['gitFilter','gitQuery'].includes(focus)){const field=$(focus);field.focus();field.setSelectionRange?.(field.value.length,field.value.length)}
 }
@@ -2597,12 +2811,15 @@ async function gitLogLoad(s,reset){
   L.token=null;paint();
 }
 async function gitOpen(s,commit){
-  const v=workspace(s),g=gitState(v),d=g.detail={oid:commit.oid,subject:commit.subject,info:null,error:'',pick:0};
+  const v=workspace(s),g=gitState(v),d=g.detail={oid:commit.oid,subject:commit.subject,info:null,error:'',flow:null};
   g.view='history';gitRender(s);
   try{d.info=await request(s,'gitShow',{oid:commit.oid})}catch(error){d.error=message(error)}
   if(g.detail!==d)return;
+  if(d.info?.files.length){
+    d.flow=flowNew('gitDiff',d.oid,f=>request(s,'gitShowDiff',{oid:d.oid,path:f.path}));
+    flowSet(d.flow,d.info.files);
+  }
   gitRender(s);
-  if(d.info?.files.length)gitFileDiff(s,0);
 }
 function gitDetailHtml(g){
   const d=g.detail,c=d.info;
@@ -2613,38 +2830,8 @@ function gitDetailHtml(g){
     <div class="row wrap">${gitRefs(c.refs)}${c.pushed?'<span class="dim tiny">已在远程分支上</span>':'<span class="dim tiny">尚未推送</span>'}</div>
     <div class="tiny dim selectable">${esc(c.author)} &lt;${esc(c.email)}&gt; · ${esc(when)}${c.committer!==c.author?' · 提交者 '+esc(c.committer):''}</div>
     <div class="tiny dim row wrap"><span class="mono selectable">${esc(c.oid)}</span>${c.parents.map((p,n)=>btn('gitParent:'+n,(c.parents.length>1?'父提交 '+(n+1)+' ':'父提交 ')+esc(gitShort(p)),'','gitLink mono')).join('')}</div></div>
-    <div class="groupLabel">${c.parents.length>1?'相对第一个父提交的改动':'改动的文件'} · ${c.total}${c.total>c.files.length?'（仅列出前 '+c.files.length+' 个）':''}</div>
-    <div class="files scroll" id="gitFiles">${c.files.map((f,i)=>`<button class="file ${d.pick===i?'selected':''}" data-act="gitFile:${i}" title="${esc(f.path)}">
-      ${ic('file')}<span class="clip grow">${esc(f.path)}</span><span class="mono tiny">${f.add==null?'<span class="dim">二进制</span>':'<span class="green">+'+f.add+'</span> <span class="red">-'+f.del+'</span>'}</span>
-      <span class="mono ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span></button>`).join('')||smallNotice('此提交没有改动文件')}</div>
-    <div class="lines scroll grow" id="gitDiff"></div>`;
-}
-function gitDiffHtml(text){
-  const lines=text.split('\n');
-  if(lines.at(-1)==='')lines.pop();
-  if(!lines.some(line=>line.startsWith('@@ ')))return '  无可展示的文本差异（二进制文件，或只有文件模式变化）';
-  let from=0,to=0;
-  return '<div style="min-width:max-content">'+lines.slice(0,8000).map(line=>{
-    let cls='',num='';
-    const match=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
-    if(match){from=Number(match[1]);to=Number(match[2]);cls='hunk'}
-    else if((from||to)&&['+','-',' '].includes(line[0])){
-      if(line[0]==='+'){cls='add';num=to++}else if(line[0]==='-'){cls='del';num=from++}else{num=to++;from++}
-    }
-    return `<div class="line ${cls}"><span class="num">${num}</span>${esc(line)}</div>`;
-  }).join('')+(lines.length>8000?'仅显示前 8000 行':'')+'</div>';
-}
-async function gitFileDiff(s,i){
-  const v=workspace(s),g=gitState(v),d=g.detail,file=d?.info?.files[i];
-  if(!file)return;
-  const y=$('gitFiles')?.scrollTop||0;
-  d.pick=i;gitRender(s);
-  if($('gitFiles'))$('gitFiles').scrollTop=y;
-  $('gitDiff').textContent='  正在读取差异…';
-  let html;
-  try{html=gitDiffHtml((await request(s,'gitShowDiff',{oid:d.oid,path:file.path})).text)}
-  catch(error){html='  '+esc(message(error))}
-  if(g.detail===d&&d.pick===i&&gitShown(s,v))$('gitDiff').innerHTML=html;
+    <div class="groupLabel">${c.parents.length>1?'相对第一个父提交的改动':'改动的文件'} · ${c.total}${c.total>c.files.length?'（仅列出前 '+c.files.length+' 个）':''}</div>`+
+    (d.flow?flowShell(d.flow):smallNotice('此提交没有改动文件'));
 }
 function gitCopy(text,label){
   const field=document.createElement('textarea');
@@ -2948,7 +3135,6 @@ async function gitDispatch(key,arg,s,v){
     case 'gitOpen':return g.log.commits[i]&&gitOpen(s,g.log.commits[i]);
     case 'gitParent':return g.detail?.info?.parents[i]&&gitOpen(s,{oid:g.detail.info.parents[i]});
     case 'gitBack':g.detail=null;gitRender(s);if(!g.log.commits.length&&!g.log.token)gitLogLoad(s,true);return;
-    case 'gitFile':return gitFileDiff(s,i);
     case 'gitCopy':{const oid=it?.oid||g.detail?.oid;return oid&&gitCopy(oid,gitShort(oid))}
     case 'gitActs':return gitActs(s);
     case 'gitRevert':case 'gitPick':return it?.oid&&gitSequence(s,key==='gitPick'?'gitCherryPick':'gitRevert');
