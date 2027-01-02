@@ -9,13 +9,13 @@
 
 左边让编程助手改代码，右边跑测试。改完后直接打开文件、查看差异，把具体行号和问题发回助手的输入框，再选择要暂存和提交的文件。
 
-**0.3 Electron 预览版** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
+**0.4 Electron 预览版** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
 
 工作台界面目前使用简体中文。只使用 Shell 时，无须注册账号或安装编程助手。
 
 ## 下载安装
 
-0.3 预览版提供五种安装包，也可以到[官网](https://agentterm.github.io/AgentTerminal/zh/#download)按设备自动选择。
+0.4 预览版提供五种安装包，也可以到[官网](https://agentterm.github.io/AgentTerminal/zh/#download)按设备自动选择。
 
 | 系统 | 安装包 |
 | --- | --- |

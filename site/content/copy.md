@@ -92,9 +92,9 @@
 
 - 截图：`editor.png`，`language-server.png`，辅图 `language-dialog.png`
 - 中文标题：编辑器和三层高亮
-- 中文说明：编辑器是 Monaco，随应用离线提供，可以同时打开多个标签。约 80 种语言有语法高亮。TypeScript 和 JavaScript 另有语义高亮，能区分参数、局部变量、类、接口、枚举、属性和方法。C、C++、Objective-C、Swift、Go、Rust 和 Python 可以通过本机已安装的语言服务器获得语义高亮。语言服务器会读取项目的构建配置，所以默认关闭，按项目开启。目前只接了语义高亮，跳转定义、悬停和诊断尚未接入。
+- 中文说明：编辑器是 Monaco，随应用离线提供，可以同时打开多个标签。约 80 种语言有语法高亮。TypeScript 和 JavaScript 另有语义高亮，能区分参数、局部变量、类、接口、枚举、属性和方法。C、C++、Objective-C、Swift、Go、Rust 和 Python 可以通过本机已安装的语言服务器获得语义高亮。语言服务器会读取项目的构建配置，所以默认关闭，按项目开启。语言服务器还提供诊断、悬停说明和跳转定义，各自按服务器是否支持来启用。补全、格式化和重命名尚未接入。
 - English title: An editor with three levels of highlighting
-- English: The editor is Monaco, bundled for offline use, with tabs for several files. About 80 languages get syntax highlighting. TypeScript and JavaScript also get semantic highlighting that tells parameters, locals, classes, interfaces, enums, properties and methods apart. C, C++, Objective-C, Swift, Go, Rust and Python get semantic highlighting from a language server already installed on your machine. A language server reads the project's build configuration, so this is off by default and turned on per project. Only semantic highlighting is connected so far. Go to definition, hover and diagnostics are not.
+- English: The editor is Monaco, bundled for offline use, with tabs for several files. About 80 languages get syntax highlighting. TypeScript and JavaScript also get semantic highlighting that tells parameters, locals, classes, interfaces, enums, properties and methods apart. C, C++, Objective-C, Swift, Go, Rust and Python get semantic highlighting from a language server already installed on your machine. A language server reads the project's build configuration, so this is off by default and turned on per project. From a language server the editor also shows diagnostics, hover text and go to definition, each when the server offers it. Completion, formatting and rename are not connected.
 
 ### 3.5 审阅差异
 
@@ -218,7 +218,7 @@ npm start
   - 开发和日常使用的平台是 macOS Apple Silicon。五个安装包都在对应系统上构建，并从打包后的应用里启动、重连、停止过一个 Shell；Windows 和 Linux 版还没有人工试用过。
   - 助手状态与通知目前只用脚本模拟的助手测试过，尚未用真实助手会话验收。
   - Git 同步只用本地仓库测试过，尚未对真实的 SSH 或 HTTPS 远端验收。
-  - 语言服务器的语义高亮用本机的 clangd、gopls 和 SourceKit-LSP 测试过，rust-analyzer 和 Python 的服务器尚未实测。
+  - 语言服务器的语义高亮、诊断、悬停和跳转定义用本机的 clangd、gopls 和 SourceKit-LSP 测试过，rust-analyzer 和 Python 的服务器尚未实测。
   - 在应用内审批助手请求仍在规划中。现在看到「待审批」后，需要在该会话的终端里批准或拒绝。
 - English:
   - AgentTerm is a **0.2 preview**, built on Electron.
@@ -227,7 +227,7 @@ npm start
   - It is developed and used daily on Apple Silicon macOS. All five installers are built on their own system, and each starts a shell from the packed app, reconnects to it and stops it; the Windows and Linux builds have had no hands-on testing.
   - Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions.
   - Git sync has been tested against local repositories, not yet against real SSH or HTTPS remotes.
-  - Language-server highlighting has been tested with the local clangd, gopls and SourceKit-LSP, not yet with rust-analyzer or a Python server.
+  - Language-server highlighting, diagnostics, hover and go to definition have been tested with the local clangd, gopls and SourceKit-LSP, not yet with rust-analyzer or a Python server.
   - Approving agent requests inside the app is still planned. For now, when a session shows "approval", you approve or deny in that session's terminal.
 
 ---

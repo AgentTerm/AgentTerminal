@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AgentTerm — 面向开发者的 AI 智能体终端</title>
-<meta name="description" content="AgentTerm 是开源的 macOS 终端工作台。并排运行编程助手和 Shell，重连仍在运行的会话，在同一个窗口里编辑文件、审阅差异、管理 Git。Apache-2.0，目前是 0.3 预览版。">
+<meta name="description" content="AgentTerm 是开源的 macOS 终端工作台。并排运行编程助手和 Shell，重连仍在运行的会话，在同一个窗口里编辑文件、审阅差异、管理 Git。Apache-2.0，目前是 0.4 预览版。">
 <meta name="theme-color" content="#071E24">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://agentterm.github.io/AgentTerminal/zh/">
@@ -68,7 +68,7 @@
 
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-copy">
-    <p class="eyebrow">0.3 预览版 · 开源 · Apache-2.0</p>
+    <p class="eyebrow">0.4 预览版 · 开源 · Apache-2.0</p>
     <img class="hero-wordmark" src="../assets/brand/wordmark-on-dark.svg" width="246" height="43" alt="AgentTerm">
     <h1 id="hero-title">一条指令，多手协作。</h1>
     <p class="hero-intro">面向开发者的 AI 智能体终端。</p>
@@ -78,7 +78,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg></a>
       <a class="btn btn--ghost" href="https://github.com/AgentTerm/AgentTerminal" rel="noopener">在 GitHub 查看</a>
     </div>
-    <p class="hero-facts" data-download-hint>macOS · Windows · Linux · 0.3 预览版，安装包未签名 · 界面目前为简体中文</p>
+    <p class="hero-facts" data-download-hint>macOS · Windows · Linux · 0.4 预览版，安装包未签名 · 界面目前为简体中文</p>
   </div>
   <div class="scene">
     <picture>
@@ -231,12 +231,12 @@
           <div class="feature-intro">
             <p class="feature-num">04</p>
             <h3><span class="nb">编辑器和</span><span class="nb">三层高亮</span></h3>
-            <p>编辑器是 Monaco，随应用离线提供，可以同时打开多个标签。目前只接了语义高亮，跳转定义、悬停和诊断尚未接入。</p>
+            <p>编辑器是 Monaco，随应用离线提供，可以同时打开多个标签。语言服务器还提供诊断、悬停说明和跳转定义，各自按服务器是否支持来启用。补全、格式化和重命名尚未接入。</p>
           </div>
           <dl class="deflist deflist--one">
             <div><dt>语法高亮</dt><dd>约 80 种语言有语法高亮。</dd></div>
             <div><dt>语义高亮：TypeScript 和 JavaScript</dt><dd>能区分参数、局部变量、类、接口、枚举、属性和方法。</dd></div>
-            <div><dt>语义高亮：语言服务器</dt><dd>C、C++、Objective-C、Swift、Go、Rust 和 Python 可以通过本机已安装的语言服务器获得语义高亮。语言服务器会读取项目的构建配置，所以默认关闭，按项目开启。</dd></div>
+            <div><dt>语义高亮：语言服务器</dt><dd>C、C++、Objective-C、Swift、Go、Rust 和 Python 可以通过本机已安装的语言服务器获得语义高亮，以及诊断、悬停说明和跳转定义。语言服务器会读取项目的构建配置，所以默认关闭，按项目开启。</dd></div>
           </dl>
         </div>
         <div class="gallery gallery--flip">
@@ -413,7 +413,7 @@
     <div class="section-head reveal">
       <p class="kicker">下载</p>
       <h2 id="download-title">下载安装包</h2>
-      <p>0.3 预览版。安装包没有签名和公证，所以首次打开时系统会要求你确认，各系统的步骤写在对应卡片里。</p>
+      <p>0.4 预览版。安装包没有签名和公证，所以首次打开时系统会要求你确认，各系统的步骤写在对应卡片里。</p>
     </div>
     <div class="downloads reveal" data-yours="你的设备">
       <article class="dl" data-os="mac">
@@ -497,7 +497,7 @@ npm start"><span class="l">git clone https://github.com/AgentTerm/AgentTerminal.
     <div class="section-head reveal">
       <p class="kicker">当前状态</p>
       <h2 id="status-title">现在做到哪一步</h2>
-      <p>AgentTerm 目前是 0.3 预览版，基于 Electron。界面目前只有简体中文。</p>
+      <p>AgentTerm 目前是 0.4 预览版，基于 Electron。界面目前只有简体中文。</p>
     </div>
     <div class="status reveal">
       <div class="status-col">
@@ -505,7 +505,7 @@ npm start"><span class="l">git clone https://github.com/AgentTerm/AgentTerminal.
         <ul>
           <li><b>macOS Apple Silicon</b> 是开发和日常使用的平台。</li>
           <li><b>五个安装包</b>都在对应系统上构建，并从打包后的应用里启动、重连、停止过一个 Shell。</li>
-          <li><b>语言服务器的语义高亮</b>：用本机的 clangd、gopls 和 SourceKit-LSP 测试过。</li>
+          <li><b>语言服务器的语义高亮、诊断、悬停和跳转定义</b>：用本机的 clangd、gopls 和 SourceKit-LSP 测试过。</li>
           <li><b>Git 同步</b>：用本地仓库测试过。</li>
           <li><b>助手状态与通知</b>：用脚本模拟的助手测试过。</li>
           <li><b>插件</b>：五个官方示例从发布、收录到在应用里安装、运行、卸载都走通过。<a href="plugins/index.html">了解插件</a></li>
