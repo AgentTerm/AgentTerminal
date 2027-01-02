@@ -42,7 +42,7 @@ To try it before a release, open the Plugins panel in AgentTerm, go to "按地�
 | --- | --- | --- |
 | Assistant | `contributes.agents` | Adds a CLI the user has installed to the list of assistants |
 | Language server | `contributes.languageServers` | Semantic highlighting, diagnostics, hover and go to definition from a language server the user has installed |
-| Theme | `contributes.themes` | Colours for the interface, terminal and editor (dark only) |
+| Theme | `contributes.themes` | Colours for the interface, terminal and editor (dark or light) |
 | Snippet | `contributes.snippets` | A command, or a prompt for an assistant, in the search panel. Filled in at the prompt and not run for you |
 | Session template | `contributes.templates` | Opens up to four sessions together |
 | Code | `main`, `panels`, `permissions` | Script in a sandboxed window, with panels and permissions the user grants |

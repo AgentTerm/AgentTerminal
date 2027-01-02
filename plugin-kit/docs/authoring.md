@@ -96,7 +96,7 @@ A plugin assistant reports three states: online, notification (terminal bell) an
 }
 ```
 
-`appearance` must be `dark`. Keys: `colors` has `bg`, `side`, `panel`, `tile`, `line`, `muted`, `ink`, `accent`, `red`, `green`; `terminal` has `background`, `foreground`, `cursor` and `ansi` (16 colours); `editor` has `comment`, `keyword`, `string`, `number`, `type`, `function`, `variable`. Values are `#rgb`, `#rrggbb` or `#rrggbbaa` only: no CSS, no `url()`, no fonts. A key you leave out keeps the built-in colour.
+`appearance` is `dark` or `light`. A light theme also switches the colours the app keeps for itself (warning amber, diff red and green, shadows, scrollbars, the editor's and the terminal's defaults) to a set made for light surfaces, so you only need to name the colours you want to change. For a light theme keep `muted` at 6:1 or more against `bg`: much of the secondary text is `muted` mixed towards `line`. Keys: `colors` has `bg`, `side`, `panel`, `tile`, `line`, `muted`, `ink`, `accent`, `red`, `green`; `terminal` has `background`, `foreground`, `cursor` and `ansi` (16 colours); `editor` has `comment`, `keyword`, `string`, `number`, `type`, `function`, `variable`. Values are `#rgb`, `#rrggbb` or `#rrggbbaa` only: no CSS, no `url()`, no fonts. A key you leave out keeps the built-in colour of that appearance. Light themes need AgentTerm 0.4.0 or later: set `engines.agentterm` to `>=0.4.0`. [theme-github-light](../examples/theme-github-light) is a complete light example.
 
 ### Snippet
 

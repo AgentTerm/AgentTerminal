@@ -160,7 +160,8 @@ test('themes accept hex colours only', () => {
     editor: { comment: '#739897', keyword: '#abc', string: '#AABBCC', number: '#aabbccdd', type: '#111', function: '#222', variable: '#333' } };
   assert.deepEqual(ok(theme(full)).contributes.themes[0], { id: 'dawn', name: 'Dawn', ...full });
   assert.equal(ok(theme()).contributes.themes[0].appearance, 'dark');
-  bad(theme({ appearance: 'light' }), 'contributes.themes[0].appearance');
+  assert.equal(ok(theme({ appearance: 'light' })).contributes.themes[0].appearance, 'light');
+  for (const value of ['sepia', 'auto', '', 'Light', 1, null]) bad(theme({ appearance: value }), 'contributes.themes[0].appearance');
   for (const value of ['red', 'rgb(0,0,0)', '#12', '#12345', '#gggggg', 'url(https://x/y.png)', '#fff;background:url(x)', '#fff}body{display:none', 'var(--x)', 5, ''])
     bad(theme({ colors: { bg: value } }), 'contributes.themes[0].colors.bg');
   bad(theme({ colors: { font: '#fff' } }), 'contributes.themes[0].colors.font');

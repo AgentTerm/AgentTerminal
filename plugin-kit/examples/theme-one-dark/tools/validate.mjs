@@ -193,7 +193,7 @@ export function validateManifest(manifest) {
 
     each('themes', ['id', 'name', 'appearance', 'colors', 'terminal', 'editor'], (item, field) => {
       label(item.name, field + '.name');
-      if (item.appearance !== 'dark') fail(field + '.appearance', 'must be "dark"');
+      if (item.appearance !== 'dark' && item.appearance !== 'light') fail(field + '.appearance', 'must be "dark" or "light"');
       if ('colors' in item) colors(item.colors, field + '.colors', THEME_COLORS);
       if ('editor' in item) colors(item.editor, field + '.editor', THEME_EDITOR);
       if ('terminal' in item) {

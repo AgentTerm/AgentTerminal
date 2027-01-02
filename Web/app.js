@@ -95,10 +95,14 @@ function applyTheme(){
   const theme=plugged.themes.find(item=>item.key===layout.theme)||null,colors=theme?.colors||{};
   // An empty value removes the override, so the stylesheet's own colour shows again.
   for(const [name,property] of Object.entries(themeVars))document.documentElement.style.setProperty(property,hexColor(colors[name]));
-  const clean=theme&&{colors:theme.colors||{},terminal:theme.terminal||{},editor:theme.editor||{}};
+  // The stylesheet keys its light values (colour scheme, warning and danger colours, shadows) on this.
+  const light=theme?.appearance==='light';
+  if(light)document.documentElement.dataset.appearance='light';else delete document.documentElement.dataset.appearance;
+  const clean=theme&&{appearance:light?'light':'dark',colors:theme.colors||{},terminal:theme.terminal||{},editor:theme.editor||{}};
   // The editor loads later than this file and reads the state when it arrives.
   window.agentTermPluginState={theme:clean,languages:plugged.languageServers.flatMap(item=>Array.isArray(item.languages)?item.languages:[])};
-  window.agentTermTerminalTheme?.(clean?.terminal);
+  // A light theme that leaves the terminal out still needs dark text on its light surface.
+  window.agentTermTerminalTheme?.(light?{background:hexColor(colors.bg),foreground:hexColor(colors.ink),cursor:hexColor(colors.accent),...clean.terminal}:clean?.terminal,light);
   window.agentTermEditor?.theme?.(clean);
   window.agentTermEditor?.serveLanguages?.(window.agentTermPluginState.languages);
 }

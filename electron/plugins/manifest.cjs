@@ -129,8 +129,8 @@ function server(c, item, at) {
 
 function theme(c, item, at) {
   if (!c.object(item, at, ['id', 'name', 'appearance', 'colors', 'terminal', 'editor'])) return;
-  const out = { id: item.id, name: c.text(item.name, at + '.name', 60), appearance: 'dark' };
-  if (item.appearance !== undefined && item.appearance !== 'dark') c.fail(at + '.appearance', '目前只能是 dark');
+  const out = { id: item.id, name: c.text(item.name, at + '.name', 60), appearance: item.appearance === 'light' ? 'light' : 'dark' };
+  if (item.appearance !== undefined && item.appearance !== 'dark' && item.appearance !== 'light') c.fail(at + '.appearance', '只能是 dark 或 light');
   const colors = (value, where, known) => {
     if (value === undefined || !c.object(value, where, known)) return;
     const set = {};

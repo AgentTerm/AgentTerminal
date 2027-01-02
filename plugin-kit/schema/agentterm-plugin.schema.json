@@ -96,7 +96,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/itemId" },
         "name": { "$ref": "#/$defs/label" },
-        "appearance": { "const": "dark" },
+        "appearance": { "enum": ["dark", "light"] },
         "colors": {
           "type": "object", "additionalProperties": false,
           "properties": { "bg": { "$ref": "#/$defs/color" }, "side": { "$ref": "#/$defs/color" }, "panel": { "$ref": "#/$defs/color" }, "tile": { "$ref": "#/$defs/color" }, "line": { "$ref": "#/$defs/color" }, "muted": { "$ref": "#/$defs/color" }, "ink": { "$ref": "#/$defs/color" }, "accent": { "$ref": "#/$defs/color" }, "red": { "$ref": "#/$defs/color" }, "green": { "$ref": "#/$defs/color" } }

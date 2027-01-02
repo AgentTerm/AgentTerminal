@@ -16,6 +16,7 @@ const {GitService} = require('./git.cjs');
 const {Plugins} = require('./plugins/registry.cjs');
 const {wire} = require('./plugins/wire.cjs');
 const {registerScheme} = require('./plugins/host.cjs');
+const appearance = require('./plugins/appearance.cjs');
 
 const mac = process.platform==='darwin';
 // Website screenshots (npm run shots) use the same isolated profile, silent alerts and recorded reveals as the smoke test.
@@ -95,6 +96,19 @@ function watch() {
     emit:(id,status)=>{ wired?.changed(); if (win && !win.isDestroyed()) win.webContents.send('status',id,status); }});
 }
 
+// The native parts of the window follow the chosen theme: its light or dark appearance (native menus,
+// the Linux frame, prefers-color-scheme in plugin panels), the colour behind the page and, on
+// Windows, the caption buttons. A theme whose plugin is off or gone counts as the built-in look.
+let themeKey='', look=appearance.chrome();
+function dress(key=themeKey) {
+  themeKey=typeof key==='string' ? key : '';
+  look=appearance.chrome(themeKey && plugins.contributions().themes.find(theme=>theme.key===themeKey));
+  nativeTheme.themeSource=look.light ? 'light' : 'dark';
+  if (!win || win.isDestroyed()) return;
+  win.setBackgroundColor(look.background);
+  if (process.platform==='win32') win.setTitleBarOverlay({color:look.color,symbolColor:look.symbolColor});
+}
+
 function installIPC() {
   ipcMain.on('ack',(event,id,token)=>{if(valid(event)) sessions.ack(id,token);});
   ipcMain.handle('workspace',async (event,op,args)=>{
@@ -116,6 +130,7 @@ function installIPC() {
         for (const old of before) if (!args.state.sessions.some(s=>s?.id===old.id))
           queued('checkpointClear',{project:old.base,session:old.id}).catch(()=>{});
         wired.changed();
+        dress(args.state.layout?.theme);
         return result;
       }
       case 'start': case 'input': case 'resize': case 'terminate':
@@ -207,6 +222,7 @@ async function launch() {
   plugins.on('change',()=>{
     languages.prune().catch(()=>{});
     if (win && !win.isDestroyed()) win.webContents.send('plugins');
+    dress();
   });
   watch();
   wired=wire({electron:require('electron'),home,store,plugins,sessions,watcher,queued,resolveFile,quiet:smoke,
@@ -222,13 +238,14 @@ async function launch() {
   session.defaultSession.setPermissionCheckHandler(()=>false);
   installIPC();
   menu();
+  dress(store.load().layout?.theme);
   // The toolbar doubles as the title bar: macOS keeps only the traffic lights, inset into it, and
   // Windows draws its window buttons over its right end. Linux keeps the native frame, in dark.
   const chrome=mac ? {titleBarStyle:'hiddenInset',trafficLightPosition:{x:17,y:17}} :
-    process.platform==='win32' ? {titleBarStyle:'hidden',titleBarOverlay:{color:'#0d242a',symbolColor:'#e3f0eb',height:49}} : {};
-  nativeTheme.themeSource='dark';
+    process.platform==='win32' ? {titleBarStyle:'hidden',titleBarOverlay:{color:look.color,symbolColor:look.symbolColor,height:49}} : {};
+  nativeTheme.themeSource=look.light ? 'light' : 'dark';
   win=new BrowserWindow({title:'AgentTerm',width:1350,height:840,minWidth:890,minHeight:540,
-    backgroundColor:'#071e24',show:false,...chrome,
+    backgroundColor:look.background,show:false,...chrome,
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,webSecurity:true,backgroundThrottling:false}});
   const web=win.webContents;

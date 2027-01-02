@@ -21,7 +21,8 @@ const manifest={manifestVersion:1,id,name:'冒烟夹具',version:'1.0.0',descrip
   contributes:{
     agents:[{id:'echo',name:'夹具助手',commands:['agentterm-no-such-cli','sh'],args:['-c','echo PLUGIN-AGENT-$((40+2)); exec sleep 600'],icon:'M4 4h16v16H4z'},
       {id:'ghost',name:'缺席助手',commands:['agentterm-no-such-cli','agentterm-nor-this-one'],install:'https://example.com/ghost/install'}],
-    themes:[{id:'plum',name:'Plum',colors:{bg:'#2a1030',accent:'#ffcc00'},terminal:{background:'#2a1030',foreground:'#f0e0f0'},editor:{comment:'#998899'}}],
+    themes:[{id:'plum',name:'Plum',colors:{bg:'#2a1030',accent:'#ffcc00'},terminal:{background:'#2a1030',foreground:'#f0e0f0'},editor:{comment:'#998899'}},
+      {id:'paper',name:'Paper',appearance:'light',colors:{bg:'#fdf6e3',ink:'#073642'}}],
     snippets:[{id:'sum',title:'夹具片段',command:'echo SNIP-$((6*7))'},
       {id:'many',title:'多行片段',group:'夹具',target:'any',text:' && echo MULTI-$((2*4))\necho SECOND-$((3*3))\n'},
       {id:'ask',title:'带参数的片段',description:'问一个数',command:' && echo PARAM-$(({{n}}+1))',params:[{name:'n',label:'数字',default:'1'}]}]}};
@@ -92,6 +93,29 @@ async function run(win,store,sessions,plugins) {
     await waitFor(()=>page('Boolean(window.agentTermEditor)'),'the editor chunk');
     assert.deepEqual(await page('window.agentTermPluginState.theme.editor'),{comment:'#998899'});
     console.log('PASS plugin theme switches the page and the terminal and is stored');
+
+    // A light theme: the page, its fixed warning colours, the terminal, the editor and the native parts turn light, and back.
+    const {nativeTheme}=require('electron');
+    const probe=name=>page('(()=>{const node=document.createElement("i");node.style.color="var('+name+')";document.body.append(node);const value=getComputedStyle(node).color;node.remove();return value})()');
+    const scheme=()=>page('getComputedStyle(document.documentElement).colorScheme');
+    assert.deepEqual([await scheme(),await probe('--amber'),nativeTheme.themeSource],['dark','rgb(255, 211, 122)','dark']);
+    await click('#toolbar [data-act="search"]');
+    await waitFor(()=>has('#results [data-act="theme:1"]'),'themes in the search panel');
+    await click('#results [data-act="theme:1"]');
+    await waitFor(async()=>await color('--bg')==='#fdf6e3','light theme colours on the page');
+    assert.deepEqual([await page('document.documentElement.dataset.appearance'),await scheme(),await probe('--amber'),await probe('--muted')],
+      ['light','light','rgb(125, 78, 0)','rgb(87, 96, 106)']);
+    await waitFor(()=>page('[...document.querySelectorAll(".pane:not([hidden]) .xterm, .pane:not([hidden]) .xterm *")].some(node=>getComputedStyle(node).backgroundColor==="rgb(253, 246, 227)")'),'the light background in the terminal');
+    assert.equal(await page('window.agentTermPluginState.theme.appearance'),'light');
+    await waitFor(()=>nativeTheme.themeSource==='light','the native appearance to follow');
+    assert.equal(win.getBackgroundColor().toLowerCase(),'#fdf6e3');
+    await click('#toolbar [data-act="search"]');
+    await waitFor(()=>has('#results [data-act="theme:0"]'),'themes in the search panel');
+    await click('#results [data-act="theme:0"]');
+    await waitFor(async()=>await color('--bg')==='#2a1030','the dark theme again');
+    assert.deepEqual([await page('document.documentElement.dataset.appearance ?? null'),await scheme(),await probe('--amber')],[null,'dark','rgb(255, 211, 122)']);
+    await waitFor(()=>nativeTheme.themeSource==='dark','the native appearance to return');
+    console.log('PASS a light plugin theme turns the page, the terminal and the native parts light, and a dark one turns them back');
 
     // Snippet: typed at the prompt of a shell session, not run.
     await click('.pane:not([hidden]) .heading [data-act^="new:"]');

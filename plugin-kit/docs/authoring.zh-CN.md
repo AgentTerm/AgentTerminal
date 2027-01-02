@@ -96,7 +96,7 @@
 }
 ```
 
-`appearance` 目前只能是 `dark`。可用的键：`colors` 有 `bg`、`side`、`panel`、`tile`、`line`、`muted`、`ink`、`accent`、`red`、`green`；`terminal` 有 `background`、`foreground`、`cursor` 和 `ansi`（16 项）；`editor` 有 `comment`、`keyword`、`string`、`number`、`type`、`function`、`variable`。值只接受 `#rgb`、`#rrggbb`、`#rrggbbaa`，不接受 CSS 文本、`url()` 或字体。没写的键沿用内置主题。
+`appearance` 是 `dark` 或 `light`。浅色主题生效时，应用自己保留的颜色（警告的琥珀色、差异的红绿底色、阴影、滚动条、编辑器和终端的默认色）也会换成适合浅底的一组，所以只需要写你想改的颜色。浅色主题的 `muted` 建议对 `bg` 不低于 6:1：界面里不少次要文字是 `muted` 再向 `line` 混合得到的。可用的键：`colors` 有 `bg`、`side`、`panel`、`tile`、`line`、`muted`、`ink`、`accent`、`red`、`green`；`terminal` 有 `background`、`foreground`、`cursor` 和 `ansi`（16 项）；`editor` 有 `comment`、`keyword`、`string`、`number`、`type`、`function`、`variable`。值只接受 `#rgb`、`#rrggbb`、`#rrggbbaa`，不接受 CSS 文本、`url()` 或字体。没写的键沿用该外观的内置颜色。浅色主题需要 AgentTerm 0.4.0 或更高版本：把 `engines.agentterm` 写成 `>=0.4.0`。完整的浅色示例见 [theme-github-light](../examples/theme-github-light)。
 
 ### 命令片段
 

@@ -7,7 +7,7 @@
   "author": "AgentTerm contributors",
   "license": "MIT",
   "homepage": "https://github.com/AgentTerm/agentterm-agent-example",
-  "engines": { "agentterm": ">=0.3.3" },
+  "engines": { "agentterm": ">=0.4.0" },
   "contributes": {
     "agents": [
       { "id": "aider", "name": "Aider", "commands": ["aider"], "args": [], "icon": "M12 3 21 12 12 21 3 12Z M12 8 16 12 12 16 8 12Z",

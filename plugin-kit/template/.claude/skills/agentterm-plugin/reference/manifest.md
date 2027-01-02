@@ -67,7 +67,7 @@ The server speaks LSP over standard input and output. AgentTerm uses it for sema
               "type": "#88cbff", "function": "#50f9bf", "variable": "#e3f0eb" } }
 ```
 
-- `appearance` must be `"dark"`.
+- `appearance` is `"dark"` or `"light"`. A light theme needs `engines.agentterm` of `>=0.4.0`; keys it leaves out get light defaults.
 - `colors` keys: `bg`, `side`, `panel`, `tile`, `line`, `muted`, `ink`, `accent`, `red`, `green`.
 - `terminal` keys: `background`, `foreground`, `cursor`, `ansi` (exactly 16 colours: the 8 normal ones, then the 8 bright ones).
 - `editor` keys: `comment`, `keyword`, `string`, `number`, `type`, `function`, `variable`.

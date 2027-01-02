@@ -113,7 +113,7 @@ export interface AgentTermEditor {
   /** Languages that plugin language servers serve. */
   serveLanguages(languages: string[]): void;
 }
-export type PluginTheme = { colors?: Record<string,string>; terminal?: Record<string,unknown>; editor?: Record<string,string> };
+export type PluginTheme = { appearance?: string; colors?: Record<string,string>; terminal?: Record<string,unknown>; editor?: Record<string,string> };
 declare global {
   interface Window {
     agentTermEditor?: AgentTermEditor; MonacoEnvironment?: monaco.Environment;
@@ -392,6 +392,47 @@ const themeBase: monaco.editor.IStandaloneThemeData = {
   }
 };
 monaco.editor.defineTheme('agentterm', themeBase);
+// What a light plugin theme starts from. The same tokens as above, every one at 4.5:1 or more on white.
+const lightBase: monaco.editor.IStandaloneThemeData = {
+  base: 'vs', inherit: true,
+  rules: [
+    { token: 'comment', foreground: '6e7781' }, { token: 'keyword', foreground: 'cf222e' },
+    { token: 'string', foreground: '0a3069' }, { token: 'number', foreground: '0550ae' },
+    { token: 'tag', foreground: '116329' }, { token: 'attribute.name', foreground: '0550ae' },
+    { token: 'delimiter', foreground: '57606a' }, { token: 'regexp', foreground: '116329' },
+    { token: 'type', foreground: '953800' }, { token: 'class', foreground: '953800' },
+    { token: 'interface', foreground: '953800', fontStyle: 'italic' }, { token: 'enum', foreground: '953800' },
+    { token: 'enumMember', foreground: '0550ae' }, { token: 'namespace', foreground: '953800' },
+    { token: 'typeParameter', foreground: '953800', fontStyle: 'italic' },
+    { token: 'parameter', foreground: '24292f', fontStyle: 'italic' },
+    { token: 'variable', foreground: '24292f' }, { token: 'variable.readonly', foreground: '0550ae' },
+    { token: 'property', foreground: '0550ae' }, { token: 'property.readonly', foreground: '0550ae' },
+    { token: 'function', foreground: '8250df' }, { token: 'method', foreground: '8250df' },
+    { token: 'function.async', foreground: '8250df', fontStyle: 'underline' },
+    { token: 'method.static', foreground: '8250df', fontStyle: 'bold' }, { token: 'property.static', foreground: '0550ae', fontStyle: 'bold' },
+    { token: 'struct', foreground: '953800' }, { token: 'macro', foreground: '8250df' },
+    { token: 'event', foreground: '0550ae' }, { token: 'decorator', foreground: '8250df' }
+  ],
+  colors: {
+    'editor.background': '#ffffff', 'editor.foreground': '#1f2328',
+    'editorLineNumber.foreground': '#8c959f', 'editorLineNumber.activeForeground': '#1f2328',
+    'editorCursor.foreground': '#0969da', 'editor.selectionBackground': '#0969da33',
+    'editor.inactiveSelectionBackground': '#0969da1a', 'editor.lineHighlightBackground': '#eaeef280',
+    'editor.lineHighlightBorder': '#00000000', 'editorGutter.background': '#ffffff',
+    'editorWidget.background': '#f6f8fa', 'editorWidget.border': '#d0d7de',
+    'editorSuggestWidget.background': '#f6f8fa', 'editorHoverWidget.background': '#f6f8fa',
+    'input.background': '#ffffff', 'input.border': '#d0d7de', 'focusBorder': '#0969da',
+    'editor.findMatchBackground': '#bf8700aa', 'editor.findMatchHighlightBackground': '#fae17d80',
+    'editorIndentGuide.background1': '#eaeef2', 'editorIndentGuide.activeBackground1': '#d0d7de',
+    'scrollbarSlider.background': '#8c959f33', 'scrollbarSlider.hoverBackground': '#8c959f66',
+    'scrollbarSlider.activeBackground': '#8c959f99', 'editorOverviewRuler.border': '#00000000',
+    'diffEditor.insertedTextBackground': '#1a7f3740', 'diffEditor.removedTextBackground': '#cf222e38',
+    'diffEditor.insertedLineBackground': '#1a7f371f', 'diffEditor.removedLineBackground': '#cf222e1a',
+    'menu.background': '#f6f8fa', 'menu.foreground': '#1f2328', 'menu.selectionBackground': '#0969da26',
+    'menu.selectionForeground': '#1f2328', 'menu.border': '#d0d7de',
+    'editorBracketMatch.border': '#0969da', 'editorBracketMatch.background': '#0969da1c'
+  }
+};
 // A plugin theme is the built-in one with some colours replaced. Only hex colours are accepted,
 // written out in full because token rules take six or eight digits without the hash.
 function hex(value: unknown) {
@@ -408,7 +449,8 @@ function applyTheme(theme: PluginTheme | null) {
   // Editors created later name their theme in the options, which would switch it back.
   options.theme = theme ? 'agentterm-plugin' : 'agentterm';
   if (!theme) return monaco.editor.setTheme('agentterm');
-  const colors = { ...themeBase.colors };
+  const light = theme.appearance === 'light', base = light ? lightBase : themeBase;
+  const colors = { ...base.colors };
   const paint = (value: unknown, ...names: string[])=>{ const color = hex(value); if (color) for (const name of names) colors[name] = color; };
   paint(theme.terminal?.background ?? theme.colors?.bg, 'editor.background', 'editorGutter.background');
   paint(theme.terminal?.foreground ?? theme.colors?.ink, 'editor.foreground');
@@ -421,20 +463,35 @@ function applyTheme(theme: PluginTheme | null) {
   paint(theme.colors?.accent, 'focusBorder', 'editorBracketMatch.border');
   // Translucent ones: the theme's colour with the built-in theme's opacity.
   const tint = (value: unknown, alpha: string, ...names: string[])=>{ const color = hex(value); if (color) paint(color.slice(0, 7) + alpha, ...names); };
-  tint(theme.colors?.line, 'cc', 'editor.selectionBackground', 'menu.selectionBackground');
-  tint(theme.colors?.line, '77', 'editor.inactiveSelectionBackground');
-  tint(theme.colors?.line, '99', 'scrollbarSlider.background');
-  tint(theme.colors?.muted, '99', 'scrollbarSlider.hoverBackground', 'scrollbarSlider.activeBackground');
-  tint(theme.colors?.accent, '55', 'editor.findMatchBackground');
-  tint(theme.colors?.accent, '26', 'editor.findMatchHighlightBackground');
+  if (light) {
+    // On a light surface the border colour is too pale to mark a selection, so the accent does it;
+    // the find highlight stays amber so that it cannot be taken for the selection.
+    tint(theme.colors?.accent, '33', 'editor.selectionBackground');
+    tint(theme.colors?.accent, '26', 'menu.selectionBackground');
+    tint(theme.colors?.accent, '1a', 'editor.inactiveSelectionBackground');
+    tint(theme.colors?.muted, '40', 'scrollbarSlider.background');
+    tint(theme.colors?.muted, '73', 'scrollbarSlider.hoverBackground');
+    tint(theme.colors?.muted, 'a6', 'scrollbarSlider.activeBackground');
+    tint(theme.colors?.line, '80', 'editor.lineHighlightBackground');
+    paint(theme.colors?.line, 'editorIndentGuide.activeBackground1');
+    tint(theme.colors?.line, '80', 'editorIndentGuide.background1');
+    paint(theme.colors?.ink, 'menu.selectionForeground');
+  } else {
+    tint(theme.colors?.line, 'cc', 'editor.selectionBackground', 'menu.selectionBackground');
+    tint(theme.colors?.line, '77', 'editor.inactiveSelectionBackground');
+    tint(theme.colors?.line, '99', 'scrollbarSlider.background');
+    tint(theme.colors?.muted, '99', 'scrollbarSlider.hoverBackground', 'scrollbarSlider.activeBackground');
+    tint(theme.colors?.accent, '55', 'editor.findMatchBackground');
+    tint(theme.colors?.accent, '26', 'editor.findMatchHighlightBackground');
+  }
   tint(theme.colors?.accent, '1c', 'editorBracketMatch.background');
   // A theme names seven colours; every other token follows the nearest of them (a class is a type,
   // a parameter is a variable) and keeps its own italic or bold.
-  const rules = themeBase.rules.map(rule=>{
+  const rules = base.rules.map(rule=>{
     const color = hex(theme.editor?.[family[rule.token.split('.')[0]]]);
     return color ? { ...rule, foreground: color.slice(1) } : rule;
   });
-  monaco.editor.defineTheme('agentterm-plugin', { base: 'vs-dark', inherit: true, rules, colors });
+  monaco.editor.defineTheme('agentterm-plugin', { base: base.base, inherit: true, rules, colors });
   monaco.editor.setTheme('agentterm-plugin');
 }
 

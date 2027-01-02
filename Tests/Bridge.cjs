@@ -54,4 +54,14 @@ ctx.agentTermReceive(tokens[0],{exit:23});
 views[0].dispose(); views[1].dispose();views[1].dispose();
 assert.equal(calls.filter(c=>c.op==='terminate').length,1);
 assert.deepEqual(exits,[[0,23]]);
+// A light theme: colours it does not name come from the light set, and pale program colours are darkened.
+const lit=ctx.mountTerminal(host,{id:randomUUID(),project:'/tmp',agent:'shell'},()=>{});
+assert.deepEqual([terminals[2].options.theme.foreground,terminals[2].options.minimumContrastRatio],['#deeee7',1]);
+ctx.agentTermTerminalTheme({background:'#fdf6e3',foreground:'',cursor:'red'},true);
+const light=terminals[2].options.theme;
+assert.deepEqual([light.background,light.foreground,light.cursor,light.yellow,light.brightWhite,terminals[2].options.minimumContrastRatio],
+  ['#fdf6e3','#1f2328','#0969da','#7d4e00','#8c959f',4.5]);
+ctx.agentTermTerminalTheme(undefined);
+assert.deepEqual([terminals[2].options.theme.foreground,terminals[2].options.theme.yellow,terminals[2].options.minimumContrastRatio],['#deeee7','#e9c176',1]);
+lit.dispose();
 console.log('PASS JS bridge: fit, resize, queued input, UTF-8 chunks, isolation, paste, disposal');

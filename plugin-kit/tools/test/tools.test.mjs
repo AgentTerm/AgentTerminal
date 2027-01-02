@@ -147,7 +147,8 @@ test('themes', () => {
   const theme = change => contribute('themes', Object.assign({ id: 'dawn', name: 'Dawn', appearance: 'dark' }, change));
   accepts(theme({}));
   accepts(theme({ colors: { bg: '#071e24', accent: '#5f9', red: '#ff938bcc' }, terminal: { background: '#000', ansi }, editor: { comment: '#739897' } }));
-  rejects(theme({ appearance: 'light' }), 'contributes.themes[0].appearance');
+  accepts(theme({ appearance: 'light' }));
+  for (const value of ['sepia', 'auto', '', 'Light', 1, null]) rejects(theme({ appearance: value }), 'contributes.themes[0].appearance', String(value));
   rejects(theme({ name: ' ' }), 'contributes.themes[0].name');
   for (const value of ['red', 'rgb(0,0,0)', '#12', '#12345', '#gggggg', 'url(x)', 'var(--x)', 7]) rejects(theme({ colors: { bg: value } }), 'contributes.themes[0].colors.bg', String(value));
   rejects(theme({ colors: { font: '#000' } }), 'contributes.themes[0].colors.font');

@@ -94,7 +94,9 @@
   "editor": { "comment": "#739897", "keyword": "#...", "string": "#...", "number": "#...", "type": "#...", "function": "#...", "variable": "#..." } }
 ```
 
-所有值只接受 `#rgb`、`#rrggbb`、`#rrggbbaa`。不接受 CSS 文本、`url()` 或字体。缺省的键沿用内置主题。`appearance` 目前只能是 `dark`。
+所有值只接受 `#rgb`、`#rrggbb`、`#rrggbbaa`。不接受 CSS 文本、`url()` 或字体。`appearance` 是 `dark` 或 `light`，省略时按 `dark`。缺省的键沿用该外观的内置颜色：深色是内置主题，浅色是一组白底深字的默认值（`bg #ffffff`、`ink #1f2328`、`accent #0969da` 等，终端 16 色和编辑器语法色同样另有一组浅色默认值）。
+
+浅色主题生效时，除了十个界面色，应用还会：把页面的 `color-scheme` 切到 `light`（滚动条、原生控件跟随）；把表示含义的固定颜色（警告的琥珀色、提示的蓝色、危险的红色、差异的红绿底色、阴影和遮罩）换成适合浅底的一组；编辑器改以 Monaco 的 `vs` 为底；终端没写的颜色取浅色默认值，并对程序自选的过浅文字自动加深（xterm 的最低对比度 4.5）；窗口底色、原生菜单和 Windows 标题栏按钮跟随主题。写浅色主题时 `muted` 建议对 `bg` 不低于 6:1，因为界面里不少次要文字是 `muted` 再向 `line` 混合得到的。
 
 ### 3.4 `snippets` 命令片段
 
@@ -288,6 +290,7 @@
 - **宿主停用条件。** 超过约 10 秒无响应立即停用；崩溃自动重启，5 分钟内重启 3 次后再崩溃才停用。停用原因显示在插件列表里。
 - **宿主接口的细节。** 会话对象的字段是 `id`、`title`、`agent`、`status`、`project`（项目显示名，不是路径）；`terminal.tail` 和 `terminal.onOutput` 给出去掉转义序列的文本，只覆盖窗口里已连接的会话；`workspace.write` 可新建文件（不覆盖同时出现的文件），改已有文件时走与编辑器相同的保存路径；`storage` 的值按 JSON 保存；`network:<主机>` 不接受 IP 和单标签主机名。
 - **插件详情页。** 点击「已安装」或「浏览」里的任一条目进入详情页，依次是简介（含标识、版本、作者、下载量）、访问权限、贡献的内容、仓库的 README，并有「在 GitHub 打开」按钮。README 和下载量由主进程从 `api.github.com` 的公开接口读取（IPC 操作 `pluginDetails`，不带凭证，结果缓存 15 分钟），同样遵守联网询问：没同意联网时只显示一个读取按钮。README 是不可信文本，只渲染成固定的几种元素，链接只显示不可点击，图片和 HTML 丢弃。下载量是各版本插件包 `download_count` 之和。打开仓库用 `pluginOpen`，地址由主进程根据校验过的标识拼出。README 标题旁有「用 Google 翻译」（`pluginTranslate`）：主进程把它自己读到的 README 去掉标记后填进 `translate.google.com` 的地址（目标语言简体中文），用系统浏览器打开；过长的说明只填开头部分并提示。窗口只给出插件标识，不传文本或地址。
+- **浅色主题。** `Web/app.js` 的 `applyTheme()` 在根元素上写 `data-appearance="light"`（深色时去掉）。`Web/app.css` 里固定含义的颜色都写成 `light-dark(浅色值, 深色值)`，其中深色值就是原来的内置外观，常用的几组收成变量（`--amber`、`--blue`、`--red-bg`、`--hover`、`--strong`、`--edge` 等）；`:root[data-appearance="light"]` 把 `color-scheme` 设为 `light` 并给出十个界面色的浅色默认值。助手图标、提交图和品牌标记的颜色写在 SVG 属性里，浅色值由同一处的属性选择器规则覆盖。编辑器（`renderer/editor.ts`）浅色时以 `lightBase`（底为 `vs`）代替 `themeBase`，选区用强调色而不是边线色；终端（`Web/bridge.js`）浅色时从 `lightBase` 起步，主题没有 `terminal` 时背景、前景、光标取 `colors` 的 `bg`、`ink`、`accent`，并把 `minimumContrastRatio` 设为 4.5。主进程（`electron/plugins/appearance.cjs`，`main.cjs` 的 `dress()`）在启动、保存布局和插件变化时按所选主题设置 `nativeTheme.themeSource`、窗口底色和 Windows 的 `titleBarOverlay`（颜色与工具栏相同，深色主题也一样）；主题的插件被停用或卸载时回到内置外观。
 - **命令片段的形状。** `contributions.snippets` 的每一项是 `{ key, plugin, id, title, command 或 text, target?, description?, group?, params? }`，`target` 为 `shell` 时省略。窗口把片段交给终端的草稿写入（`Web/bridge.js` 的 `write`）：单行内容里的控制字符换成空格；多行内容只在 `term.modes.bracketedPasteMode` 为真时保留换行和制表符，由 `term.paste` 包成一次括号粘贴。窗口在写入前先用 `pastes()` 查询这个模式，未开启就拒绝多行片段。替换参数后的内容上限 16000 字符，单个参数值上限 1000 字符。
 - **安装说明。** `install` 的地址留在主进程：`contributions` 里只有 `install: true`，窗口用 `pluginGuide` 报出贡献的 `key`，主进程从校验过的清单里取出地址，确认是 `https://` 后交给系统浏览器。终端工作进程找不到 CLI 时在退出消息里带上 `missing: true`，窗口据此在会话标题栏显示入口；内置助手没有这个入口。
 - **查找命令的目录。** 助手与语言服务器共用一份目录清单（`electron/paths.cjs` 的 `tools()`），接在用户自己的 `PATH` 之后：原有的 `~/.local/bin`、Homebrew、`/usr/local/bin`、npm-global、pnpm、Volta、Bun、`~/bin`、nvm 各版本保持原来的顺序；其后只补上存在的目录，包括 Go（`~/go/bin`、`/usr/local/go/bin`）、Cargo、.NET 工具、Dart pub、Deno、ghcup、Cabal、Coursier、Composer、pnpm（Linux）、Yarn、mise／asdf／proto／pyenv／rbenv／nodenv 的 shims、`~/.opencode/bin`、MacPorts、Nix、Linuxbrew、Snap。清单写在应用里，插件不能声明目录。
@@ -300,4 +303,4 @@
   - 悬停和跳转定义各自只保留最新的一次请求：新请求发出时对上一个发 `$/cancelRequest`；悬停 5 秒、定义 10 秒无应答即放弃。
   - 定义的目标（Location、Location 数组、LocationLink 数组）在主进程解析真实路径后与项目目录比较：在项目内且是不经链接可达的普通文件，才以相对路径交给窗口，窗口用平常的 `read` 打开；其余（标准库、依赖缓存、指向项目外的链接、非 `file:` 地址）只给出文件名，界面提示「定义在项目目录之外」而不打开。
   - 只用脚本化的假服务器和本机的 clangd、gopls、SourceKit-LSP 测过。插件贡献的真实语言服务器（含只出诊断的 bash-language-server、yaml-language-server 一类）尚未实测。
-- **暂未实现。** 预发布版本无法安装（「最新 Release」不含预发布）；清单里不能写 `$schema`（编辑器关联用 `.vscode/settings.json`）；主题不覆盖少数表示含义的固定颜色（警告的琥珀色、差异的红绿底色等）和 Windows 标题栏按钮区。编辑器里主题只给七种颜色，其余语义着色（类、参数、属性等）跟随其中最接近的一种。
+- **暂未实现。** 预发布版本无法安装（「最新 Release」不含预发布）；清单里不能写 `$schema`（编辑器关联用 `.vscode/settings.json`）；主题不能改表示含义的固定颜色（警告的琥珀色、差异的红绿底色等），它们只随 `appearance` 在深浅两组之间切换。编辑器里主题只给七种颜色，其余语义着色（类、参数、属性等）跟随其中最接近的一种。

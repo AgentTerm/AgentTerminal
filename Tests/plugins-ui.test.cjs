@@ -183,6 +183,32 @@ test('themes: checked colours become CSS variables, terminal and editor follow, 
     '--left':r.styles.get('--left'),'--right':r.styles.get('--right')});
 });
 
+test('a light theme marks the page, tells the editor and gives the terminal dark text even when it names no terminal colours',async()=>{
+  const paper={key:'Octo/Demo:paper',plugin:'Octo/Demo',id:'paper',name:'Paper',appearance:'light',colors:{bg:'#FFFFFF',ink:'#1f2328',accent:'#0969da'}};
+  const full={...paper,key:'Octo/Demo:full',id:'full',terminal:{background:'#fdf6e3'}};
+  const t=await launch({projects:[base],sessions:[],layout:{theme:'Octo/Demo:paper'}},data({themes:[paper,full,data().contributions.themes[0]]}));
+  const html=t.node('html'), terminal=[];
+  // Copied out of the page's realm, so that plain comparison works.
+  t.window.agentTermTerminalTheme=(theme,light)=>terminal.push([theme&&{...theme},light]);
+  assert.equal(html.dataset.appearance,'light');
+  assert.equal(t.themes.editor.at(-1).appearance,'light');
+  // The window's own colours stand in for the terminal's, and the terminal's own win over those.
+  t.window.agentTermPlugins(data({themes:[paper,full,data().contributions.themes[0]]}));
+  assert.deepEqual(terminal.at(-1),[{background:'#ffffff',foreground:'#1f2328',cursor:'#0969da'},true]);
+  await t.dispatch('search');
+  await t.dispatch('theme:1');
+  assert.deepEqual(terminal.at(-1),[{background:'#fdf6e3',foreground:'#1f2328',cursor:'#0969da'},true]);
+  // A dark theme and the built-in look take the mark off again.
+  await t.dispatch('theme:2');
+  assert.ok(!('appearance' in html.dataset));
+  assert.deepEqual([t.themes.editor.at(-1).appearance,terminal.at(-1)[1]],['dark',false]);
+  await t.dispatch('theme:1');
+  assert.equal(html.dataset.appearance,'light');
+  await t.dispatch('theme:-1');
+  assert.ok(!('appearance' in html.dataset));
+  assert.deepEqual([t.themes.editor.at(-1),terminal.at(-1)],[null,[undefined,false]]);
+});
+
 test('a snippet is typed into the current shell as a draft and never sent to an assistant',async()=>{
   const t=await launch({projects:[base],sessions:[shell(1),{id:id(2),base,project:base,agent:'claude',title:'助手'}]},data());
   await t.dispatch('search');

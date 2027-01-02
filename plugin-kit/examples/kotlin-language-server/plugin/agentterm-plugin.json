@@ -7,7 +7,7 @@
   "author": "AgentTerm contributors",
   "license": "MIT",
   "homepage": "https://github.com/AgentTerm/agentterm-kotlin-language-server",
-  "engines": { "agentterm": ">=0.3.3" },
+  "engines": { "agentterm": ">=0.4.0" },
   "contributes": {
     "languageServers": [
       { "id": "kotlin", "languages": ["kotlin"], "commands": ["kotlin-language-server"], "args": [], "options": {},
