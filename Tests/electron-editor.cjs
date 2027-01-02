@@ -503,7 +503,8 @@ async function run(win,store,sessions) {
       const place=async word=>{ await js('window.agentTermEditor.reveal(5,'+(column(word)+1)+')'); await delay(150); };
       await openFromTree('diag.c');
       await waitFor(async()=>/^1 个错误/.test(await call('text','#problems')||''),'the undeclared name is counted in the status bar',40000);
-      assert.ok(await call('has','#editorHost .squiggly-error'),'and underlined in the text');
+      // The count is set from the markers; the underline is painted a frame later.
+      await waitFor(()=>call('has','#editorHost .squiggly-error'),'and underlined in the text',5000);
       assert.match(await call('status'),/ · c$/,'the status line itself is unchanged');
       await click('#problems [data-act="nextProblem"]');
       await waitFor(async()=>(await call('status')).includes('行 5，列 '+column('missing_name')+' '),'the problem is reached at its UTF-16 column');
