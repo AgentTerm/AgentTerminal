@@ -16,7 +16,7 @@ async function waitFor(check, label, ms=15000) {
     if (last=await check()) return last;
     await delay(40);
   }
-  throw Error('Timed out: '+label);
+  throw Error('Timed out: '+label+(waitFor.look?' '+await waitFor.look().catch(error=>error.message):''));
 }
 
 // Runs inside the page. Reads the DOM and clicks real controls only.
@@ -174,6 +174,9 @@ async function run(win,store,sessions) {
   const focusEditor=()=>js('window.agentTermEditor.focus()');
   const lines=()=>call('lines');
   const shows=text=>async()=>((await lines())||[]).some(line=>line.includes(text));
+  // What the window shows when a wait fails: a runner leaves nothing else to look at.
+  waitFor.look=()=>js(`JSON.stringify({lines:(window.__lines()||[]).slice(0,6),status:window.__status(),focus:document.activeElement?.className||document.activeElement?.tagName,
+    page:document.hasFocus(),panel:document.querySelector('#inspector')?.clientWidth,suggest:!!document.querySelector('.suggest-widget.visible')})`);
   const tab=async name=>(await call('tabs')).find(item=>item.name===name);
   const openFromTree=async name=>{
     await click('[data-act="file"]');
