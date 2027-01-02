@@ -9,7 +9,7 @@ English · [简体中文](README.zh-CN.md) · [Website](https://agentterm.github
 
 Keep a coding agent open in one pane and run tests in another. Open the files it changed, send a line-specific question back to its prompt, then stage and commit only the files you reviewed.
 
-**0.3 Electron preview** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
+**0.4 Electron preview** · React + TypeScript · Vite · xterm.js · node-pty · SQLite · [Apache-2.0](LICENSE)
 
 The workspace UI is currently in Simplified Chinese. The steps below include the labels you'll see on screen. You can use the shell without signing in or installing an agent.
 
@@ -51,7 +51,7 @@ The initial test platform is Apple Silicon macOS. Windows and Linux are unverifi
 1. **Open a repository.** Choose **打开本地项目**, select the root of a Git repository you trust, and confirm the path. A regular folder works for terminal and file operations.
 2. **Start a shell.** Choose **Shell → 当前目录 → 启动会话**. Run `git status` and `export AT_DEMO=hello`. Press **⌘D** and choose **新建并排 Shell**. The panes share files and have separate shell environments.
 3. **Edit a file.** Press **⇧⌘E** or **⌘P**, open UTF-8 text files up to 2 MiB in tabs, and save with **⌘S**. When another program changes a file, a tab without a draft updates in place. A tab with a draft shows a bar where you can compare side by side, keep the draft or reload.
-4. **Review the diff.** Press **⇧⌘G**, select a file and choose **暂存** to stage it. Check the full list before confirming a local commit. It includes files staged outside AgentTerm. Committing does not push. Pushing is a separate step in the **Git** tab.
+4. **Review the diff.** Press **⇧⌘G**. The diffs of all changed files follow one another in a single view, so you can keep scrolling from one file into the next. Choose **暂存** in a file's header to stage it. Check the full list before confirming a local commit. It includes files staged outside AgentTerm. Committing does not push. Pushing is a separate step in the **Git** tab.
 5. **Reconnect.** Quit with **⌘Q**, reopen AgentTerm and select the original session. Run `echo "$AT_DEMO"`. A live shell prints `hello`. If the process ended, selecting the session starts a new process.
 
 To stop a session, right-click it or use its **⋯** button, then choose **停止并移除**. Closing a window or quitting the app leaves live sessions running.
@@ -66,11 +66,12 @@ To stop a session, right-click it or use its **⋯** button, then choose **停�
 | Grok Build (formerly Cursor CLI) | `grok`, or `cursor-agent` if absent | [Grok Build](https://docs.grok.com/build/overview) |
 | Gemini CLI | `gemini` | [Gemini CLI](https://github.com/google-gemini/gemini-cli) |
 
-Install and sign in to each CLI separately. AgentTerm launches the executable directly. If a CLI is missing, check its location with `command -v` in your shell. Finder may provide a different PATH. AgentTerm also checks common Homebrew, npm, pnpm, nvm, Volta and Bun locations.
+Install and sign in to each CLI separately. AgentTerm launches the executable directly. If a CLI is missing, check its location with `command -v` in your shell. Finder may provide a different PATH. AgentTerm also checks common Homebrew, npm, pnpm, nvm, Volta and Bun locations, and those of Go, Cargo, .NET, Deno, mise, asdf and similar tools.
 
 - **Ask about a line.** In an agent session, use the comment button on a diff line. AgentTerm inserts the file path, line number and question into the terminal. Review the text before pressing Return.
 - **Separate parallel changes.** Select **新 Worktree** when creating a session in a repository with at least one commit. This checks out the current HEAD in a separate directory with a detached HEAD. You can name a branch in the same dialog. When you remove the session, AgentTerm shows uncommitted items and commits that no branch or tag refers to. It offers to delete the worktree only when nothing would be lost, and never forces a removal. **管理工作树** in the ⌘K palette lists worktrees left by earlier sessions.
 - **Stage part of a file.** Each hunk in the review panel has its own stage or unstage button. Unstaged hunks can also be discarded.
+- **Move between files.** The file list follows your scrolling, and selecting a file jumps to it. With the diff focused, `]` and `[` (or ⌥↓ and ⌥↑) go to the next and previous file. The list sits beside the diff in a wide panel and above it in a narrow one, and can be put away. Up to 8,000 diff lines are shown per file.
 - **Go back.** AgentTerm saves a checkpoint each time an agent starts a turn, and you can create one yourself. The review scope can switch to the changes since the last turn or since any checkpoint, and the checkpoint timeline restores files to a checkpoint. A new checkpoint is saved before every restore or discard. Checkpoints live under `refs/agentterm/checkpoints/` in the repository and never touch HEAD, the index or the working tree.
 - **Know which session needs you.** Sessions that need you carry a text badge in the sidebar: 待审批 (approval), 未读 (unread), 有通知 (notification) or 异常 (failed). The toolbar counts them and opens a list sorted by how long each has waited. A system notification appears when a session you aren't looking at needs you. The table below lists every state. AgentTerm passes its hooks on the command line for that session only and does not edit `~/.claude` or your project. The CLI controls its own prompts, approvals, model choice, account and billing.
 
@@ -102,14 +103,20 @@ None of these actions delete files on disk.
 
 ## Editor and highlighting
 
-The editor is Monaco, bundled for offline use. About 80 languages get syntax highlighting, chosen by extension or common file name such as Dockerfile, Makefile or `.zshrc`. TypeScript and JavaScript also get semantic highlighting, which tells parameters, locals, classes, interfaces, enums, properties and methods apart. C, C++, Objective-C, Swift, Go, Rust and Python get semantic highlighting from a language server already installed on your machine: clangd, SourceKit-LSP, gopls, rust-analyzer and basedpyright. AgentTerm neither downloads nor bundles them. A language server reads the project's build configuration and may run parts of it, so the feature is off by default. Turn it on per project with **启用语义高亮** in the editor toolbar, and turn it off there at any time. Other languages have syntax highlighting only. Only semantic highlighting is connected so far. Go to definition, hover and diagnostics are not. Diff lines in the review panel use the same grammars. Markdown and SVG files can be previewed. Previews run no scripts and load nothing remote.
+The editor is Monaco, bundled for offline use. About 80 languages get syntax highlighting, chosen by extension or common file name such as Dockerfile, Makefile or `.zshrc`. TypeScript and JavaScript also get semantic highlighting, which tells parameters, locals, classes, interfaces, enums, properties and methods apart. C, C++, Objective-C, Swift, Go, Rust and Python get semantic highlighting, diagnostics, hover text and go to definition from a language server already installed on your machine: clangd, SourceKit-LSP, gopls, rust-analyzer and basedpyright. Each of the four is used when the server offers it, so a server that only reports diagnostics still works. AgentTerm neither downloads nor bundles them. A language server reads the project's build configuration and may run parts of it, so the feature is off by default. Turn it on per project with **启用语言服务** in the editor toolbar, and turn it off there at any time. Problems are underlined and counted in the editor's status bar; F8 or a click on the count goes to the next one. ⌘-click (Ctrl-click on Windows and Linux) or F12 goes to a definition. A definition in another file of the project opens that file; one outside the project directory, such as a standard library header, is named but not opened. Other languages have syntax highlighting only. Completion, formatting, rename and find references are not connected. Diff lines in the review panel use the same grammars. Markdown and SVG files can be previewed. Previews run no scripts and load nothing remote.
+
+**File tree.** Folders that hold a single folder share one row (`src/main/java`). Arrow keys move up and down, right opens or steps in, left closes or steps out; Alt-clicking a folder opens or closes everything below it. The toolbar locates the open file, collapses everything and reads the folders again; coming back to the tree scrolls to the open file. The context menu opens, expands or collapses everything below, adds to the chat, copies the path and shows the entry in the file manager. Files with uncommitted changes, and the folders they are in, are marked.
+
+**Panel width.** When the right panel is wide enough (about 640 px; double-click its left edge to switch between narrow and wide), the file tree and the editor sit side by side under one "文件" tab. A click or Space opens a file beside the tree and keeps the focus in the tree, so the arrow keys go on from there; Return moves to the editor. The divider can be dragged, and the leftmost button of the editor toolbar hides or shows the tree. In a narrow panel each has its own tab, and the same button goes back to the tree at the open file. Switching between the two layouts keeps unsaved changes, the cursor, the scroll position and the undo history.
+
+**Add to chat.** Select some lines in the editor and choose "添加至聊天" from the context menu, or right-click a file or folder in the tree, or drag it onto an assistant session: a reference is put in that assistant's input (`@path`, or `@path#Lfrom-to` for selected lines). It is filled in and not submitted, and only goes to an assistant running in the same directory; with several, you choose. Whether an assistant CLI understands `@` references and line numbers is up to that CLI.
 
 ## Git
 
 Open the **Git** tab in the inspector, or click the branch name in the status bar.
 
 - **Branches**: list local branches, remote branches and tags. Create, switch, rename, delete and set upstream.
-- **History**: commits with a graph, filtered by message, author or path. Open a commit for its files and diff. Create a branch from a commit, revert it, cherry-pick it or reset to it.
+- **History**: commits with a graph, filtered by message, author or path. Open a commit for its files and diffs, laid out like the review panel. Create a branch from a commit, revert it, cherry-pick it or reset to it.
 - **Commit**: multi-line messages, amend, and push after commit.
 - **Sync**: fetch, pull and push with progress and cancel. Pull is fast-forward only by default and asks for rebase or merge when branches have diverged.
 
@@ -170,7 +177,7 @@ npm run test:packaged
 
 For setup, troubleshooting and manual checks, see the [developer handoff (Chinese)](Docs/HANDOFF.md). The [architecture and test notes (Chinese)](Docs/Delivery.md) and [contribution guide](CONTRIBUTING.md) cover implementation details and contributions.
 
-In-app approval of agent requests is still planned. Language-server highlighting has been tested with the local clangd, gopls and SourceKit-LSP, not yet with rust-analyzer or a Python server. Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions. Git sync has been tested against local repositories, not yet against real SSH or HTTPS remotes.
+In-app approval of agent requests is still planned. Language-server highlighting, diagnostics, hover and go to definition have been tested with the local clangd, gopls and SourceKit-LSP, not yet with rust-analyzer or a Python server. Assistant state and notifications have been tested with a scripted stand-in, not yet with real agent sessions. Git sync has been tested against local repositories, not yet against real SSH or HTTPS remotes.
 
 The original [Swift preview](https://github.com/AgentTerm/AgentTerminal/tree/6cc3152) is available for comparison. Its build scripts are separate from the Electron workflow.
 

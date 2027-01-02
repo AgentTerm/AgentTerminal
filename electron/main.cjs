@@ -16,6 +16,7 @@ const {GitService} = require('./git.cjs');
 const {Plugins} = require('./plugins/registry.cjs');
 const {wire} = require('./plugins/wire.cjs');
 const {registerScheme} = require('./plugins/host.cjs');
+const appearance = require('./plugins/appearance.cjs');
 
 const mac = process.platform==='darwin';
 // Website screenshots (npm run shots) use the same isolated profile, silent alerts and recorded reveals as the smoke test.
@@ -32,8 +33,9 @@ let win, store, sessions, watcher, auto, plugins, wired, closing=false, disk=Pro
 // Branches, history and sync. Quick operations share the disk queue; network ones only lock their repository.
 const gitService=new GitService({directory:dir=>store.directory(dir),
   enqueue:work=>{const job=disk.then(work);disk=job.catch(()=>{});return job;}});
-// Semantic highlighting from language servers installed on this machine, per project and only after opt-in.
+// Highlighting, diagnostics, hover and definitions from language servers installed on this machine, per project and only after opt-in.
 const languages=new Languages({enabled:dir=>store.serves(dir),environment:()=>environment(),extra:()=>plugins ? plugins.servers() : [],
+  published:payload=>{ if (win && !win.isDestroyed()) win.webContents.send('diagnostics',payload); },
   changed:root=>{ if (win && !win.isDestroyed()) win.webContents.send('language',root); }});
 function valid(event) {
   return win && !win.isDestroyed() && event.sender===win.webContents &&
@@ -94,6 +96,19 @@ function watch() {
     emit:(id,status)=>{ wired?.changed(); if (win && !win.isDestroyed()) win.webContents.send('status',id,status); }});
 }
 
+// The native parts of the window follow the chosen theme: its light or dark appearance (native menus,
+// the Linux frame, prefers-color-scheme in plugin panels), the colour behind the page and, on
+// Windows, the caption buttons. A theme whose plugin is off or gone counts as the built-in look.
+let themeKey='', look=appearance.chrome();
+function dress(key=themeKey) {
+  themeKey=typeof key==='string' ? key : '';
+  look=appearance.chrome(themeKey && plugins.contributions().themes.find(theme=>theme.key===themeKey));
+  nativeTheme.themeSource=look.light ? 'light' : 'dark';
+  if (!win || win.isDestroyed()) return;
+  win.setBackgroundColor(look.background);
+  if (process.platform==='win32') win.setTitleBarOverlay({color:look.color,symbolColor:look.symbolColor});
+}
+
 function installIPC() {
   ipcMain.on('ack',(event,id,token)=>{if(valid(event)) sessions.ack(id,token);});
   ipcMain.handle('workspace',async (event,op,args)=>{
@@ -115,6 +130,7 @@ function installIPC() {
         for (const old of before) if (!args.state.sessions.some(s=>s?.id===old.id))
           queued('checkpointClear',{project:old.base,session:old.id}).catch(()=>{});
         wired.changed();
+        dress(args.state.layout?.theme);
         return result;
       }
       case 'start': case 'input': case 'resize': case 'terminate':
@@ -144,12 +160,23 @@ function installIPC() {
         return languages.status(base);
       }
       // The file must be a regular file inside the authorised directory; the server only ever sees that path.
-      case 'languageTokens': case 'languageClose': {
+      case 'languageTokens': case 'languageClose': case 'languageHover': case 'languageDefinition': {
         const root=store.directory(args.project), base=store.directory(args.base || args.project);
         const {file,stat}=await resolveFile(root,args.path,op==='languageClose');
         if (op==='languageClose') return languages.close({root,file});
         if (!stat?.isFile() || typeof args.language!=='string') throw Error('无效的文件。');
-        return languages.tokens({root,base,file,language:args.language,text:args.text});
+        const ask={root,base,file,language:args.language,mark:args.version};
+        if (op==='languageTokens') return languages.tokens({...ask,text:args.text,name:args.path});
+        if (op==='languageHover') return languages.hover({...ask,line:args.line,character:args.character});
+        // A definition is only handed over as a path the window could open anyway: a regular file
+        // under the project directory, reached without links. Anything else keeps just its name.
+        const reply=await languages.definition({...ask,line:args.line,character:args.character});
+        if (reply.targets) reply.targets=await Promise.all(reply.targets.map(async target=>{
+          if (!target.path) return target;
+          const inside=await resolveFile(root,target.path).then(found=>found.stat.isFile(),()=>false);
+          return inside ? target : {outside:true,name:path.basename(target.path)};
+        }));
+        return reply;
       }
       // The window can only ask for a manual checkpoint; other reasons come from the main process.
       case 'checkpoint': return queued(op,{...args,reason:'manual'});
@@ -195,6 +222,7 @@ async function launch() {
   plugins.on('change',()=>{
     languages.prune().catch(()=>{});
     if (win && !win.isDestroyed()) win.webContents.send('plugins');
+    dress();
   });
   watch();
   wired=wire({electron:require('electron'),home,store,plugins,sessions,watcher,queued,resolveFile,quiet:smoke,
@@ -210,13 +238,14 @@ async function launch() {
   session.defaultSession.setPermissionCheckHandler(()=>false);
   installIPC();
   menu();
+  dress(store.load().layout?.theme);
   // The toolbar doubles as the title bar: macOS keeps only the traffic lights, inset into it, and
   // Windows draws its window buttons over its right end. Linux keeps the native frame, in dark.
   const chrome=mac ? {titleBarStyle:'hiddenInset',trafficLightPosition:{x:17,y:17}} :
-    process.platform==='win32' ? {titleBarStyle:'hidden',titleBarOverlay:{color:'#0d242a',symbolColor:'#e3f0eb',height:49}} : {};
-  nativeTheme.themeSource='dark';
-  win=new BrowserWindow({title:'AgentTerm',width:1350,height:840,minWidth:890,minHeight:540,
-    backgroundColor:'#071e24',show:false,...chrome,
+    process.platform==='win32' ? {titleBarStyle:'hidden',titleBarOverlay:{color:look.color,symbolColor:look.symbolColor,height:49}} : {};
+  nativeTheme.themeSource=look.light ? 'light' : 'dark';
+  win=new BrowserWindow({enableLargerThanScreen:smoke,title:'AgentTerm',width:1350,height:840,minWidth:890,minHeight:540,
+    backgroundColor:look.background,show:false,...chrome,
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,webSecurity:true,backgroundThrottling:false}});
   const web=win.webContents;

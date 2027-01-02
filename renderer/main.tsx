@@ -14,18 +14,22 @@ declare global {
     agentTermPluginData?: unknown;
     agentTermPlugins?: (data:unknown)=>void;
     agentTermPluginPanel?: (message:unknown)=>void;
+    agentTermPluginNavigate?: (message:unknown)=>void;
     desktop: {
       onPlugins: (callback:()=>void)=>void;
       onPluginPanel: (callback:(message:unknown)=>void)=>void;
+      onPluginNavigate: (callback:(message:unknown)=>void)=>void;
       onMenu: (callback:(action:string)=>void)=>void;
       onStatus: (callback:(id:string, status:unknown)=>void)=>void;
       onLanguage: (callback:(root:string)=>void)=>void;
+      onDiagnostics: (callback:(payload:unknown)=>void)=>void;
       onPacket: (callback:(token:string, packet:unknown)=>Promise<void>)=>void;
       invoke: (op:string,args:object)=>Promise<unknown>;
     };
     agentTermReceive: (token:string, packet:unknown)=>Promise<void>;
     agentTermStatus?: (id:string, status:unknown)=>void;
     agentTermLanguage?: (root:string)=>void;
+    agentTermDiagnostics?: (payload:unknown)=>void;
     agentTermEditorLoading?: Promise<void>;
   }
 }
@@ -134,6 +138,7 @@ window.desktop.onMenu(action=>{
 });
 window.desktop.onStatus((id,status)=>window.agentTermStatus?.(id,status));
 window.desktop.onLanguage(root=>window.agentTermLanguage?.(root));
+window.desktop.onDiagnostics(payload=>window.agentTermDiagnostics?.(payload));
 // Installed plugins and what they contribute. The newest answer wins, and it is kept on the
 // window as well, because a change can arrive before app.js has loaded and can take it.
 let pluginAsk = 0;
@@ -145,6 +150,7 @@ async function pluginRefresh() {
 }
 window.desktop.onPlugins(()=>{ pluginRefresh(); });
 window.desktop.onPluginPanel(message=>window.agentTermPluginPanel?.(message));
+window.desktop.onPluginNavigate(message=>window.agentTermPluginNavigate?.(message));
 window.desktop.onPacket(async (token,event)=>{ await window.agentTermReceive(token,event); });
 
 async function boot() {

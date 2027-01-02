@@ -69,10 +69,12 @@ class Plugins extends EventEmitter {
     const out = Object.fromEntries(KINDS.map(kind => [kind, []]));
     for (const { manifest: m } of this.active()) {
       const c = m.contributes || {}, named = item => ({ key: m.id + ':' + item.id, plugin: m.id, id: item.id });
-      for (const item of c.agents || []) out.agents.push({ ...named(item), name: item.name, ...(item.icon ? { icon: item.icon } : {}) });
-      for (const item of c.languageServers || []) out.languageServers.push({ ...named(item), languages: item.languages });
+      // `install` carries the host name only, in its ASCII form, for the user to read: the address stays here and is opened by guide().
+      for (const item of c.agents || []) out.agents.push({ ...named(item), name: item.name, ...(item.icon ? { icon: item.icon } : {}), ...(item.install ? { install: new URL(item.install).hostname } : {}) });
+      for (const item of c.languageServers || []) out.languageServers.push({ ...named(item), languages: item.languages, ...(item.install ? { install: new URL(item.install).hostname } : {}) });
       for (const { id, ...rest } of c.themes || []) out.themes.push({ ...named({ id }), ...rest });
-      for (const item of c.snippets || []) out.snippets.push({ ...named(item), title: item.title, command: item.command });
+      // A plain shell snippet keeps its old shape; the newer fields appear only when they are used.
+      for (const { id, target, ...rest } of c.snippets || []) out.snippets.push({ ...named({ id }), ...rest, ...(target && target !== 'shell' ? { target } : {}) });
       const own = new Set((c.agents || []).map(item => item.id));
       // A template names its own plugin's assistants by their short id; the window gets the global key.
       for (const item of c.templates || []) out.templates.push({ ...named(item), name: item.name, split: item.split,
@@ -91,6 +93,16 @@ class Plugins extends EventEmitter {
     if (!item || !this.active().includes(item)) return null;
     const agent = (item.manifest.contributes?.agents || []).find(entry => entry.id === agentKey.slice(at + 1));
     return agent ? { commands: [...agent.commands], args: [...agent.args] } : null;
+  }
+  // The install instructions an assistant or language server of an enabled plugin declared: an
+  // https:// address from its validated manifest, or '' when there is none.
+  guide(itemKey) {
+    const at = typeof itemKey === 'string' ? itemKey.lastIndexOf(':') : -1;
+    if (at < 0) return '';
+    const item = this.find(itemKey.slice(0, at));
+    if (!item || !this.active().includes(item)) return '';
+    const c = item.manifest.contributes || {};
+    return [...(c.agents || []), ...(c.languageServers || [])].find(entry => entry.id === itemKey.slice(at + 1))?.install || '';
   }
   // Language servers in the shape of SERVERS in electron/lsp.cjs, with the global key as id.
   servers() {

@@ -10,7 +10,7 @@ const {randomUUID}=require('node:crypto');
 const source=fs.readFileSync(path.join(__dirname,'../Web/bridge.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function load({unicode=true}={}) {
+function load({unicode=true,hooks}={}) {
   const calls=[], terminals=[], menus=[], held=[];
   let holdResize=false;
   class Terminal {
@@ -50,7 +50,7 @@ function load({unicode=true}={}) {
   const host={addEventListener(){},append(item){this.bar=item;},clientWidth:980,clientHeight:600,
     querySelector:()=>({getBoundingClientRect:()=>({width:720,height:480})})};
   const exits=[];
-  const view=ctx.mountTerminal(host,{id:randomUUID(),project:'/tmp',agent:'shell'},code=>exits.push(code));
+  const view=ctx.mountTerminal(host,{id:randomUUID(),project:'/tmp',agent:'shell'},code=>exits.push(code),hooks);
   const term=terminals[0], token=calls[0].args.token;
   return {ctx,calls,term,token,view,host,exits,menus,held,
     hold(value){holdResize=value;},
@@ -119,6 +119,34 @@ test('input method results are sent once as UTF-8, queued before ready and block
   assert.equal(b.inputs().length,count);
   assert.equal(b.term.options.disableStdin,true);
   assert.deepEqual(b.exits,[0]);
+});
+
+test('a multi-line draft keeps its lines only inside a bracketed paste, and cannot end the paste itself',async()=>{
+  const b=load();
+  b.receive({ready:true});
+  assert.equal(b.view.pastes(),false,'the program has not asked for bracketed paste');
+  b.view.write('第一行\n\t第二行',true);
+  assert.equal(b.inputs().at(-1),'第一行 第二行','without the mode every control character is a space');
+  b.term.modes={bracketedPasteMode:true};
+  assert.equal(b.view.pastes(),true);
+  // ESC, the 8-bit CSI and the end-of-paste sequence are taken apart; line feeds and tabs are text.
+  b.view.write('a\r\n\tb\x1b[201~\rc\u009b201~\x03d\n\n',true);
+  assert.equal(b.inputs().at(-1),'a\n\tb [201~\nc 201~ d','no Return at the end, no way out of the paste');
+  b.view.write('一行\n两行');
+  assert.equal(b.inputs().at(-1),'一行 两行','a single-line draft never carries a line break');
+  b.receive({exit:0});
+  assert.equal(b.view.pastes(),false);
+});
+
+test('a missing CLI is reported to the page along with the error',async()=>{
+  let missing=0;
+  const b=load({hooks:{missing(){missing++;}}});
+  b.receive({error:'连接已断开。'});
+  assert.equal(missing,0,'other errors are not a missing CLI');
+  b.receive({exit:127,error:'未找到 aider CLI，请先安装并配置 PATH。',missing:true});
+  assert.equal(missing,1);
+  assert.match(b.term.lines.join('\n'),/未找到 aider CLI/);
+  assert.deepEqual(b.exits,[127]);
 });
 
 test('a burst of resizes sends the first and the newest size only',async()=>{

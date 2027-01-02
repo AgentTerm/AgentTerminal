@@ -71,6 +71,8 @@ async function launch(handlers = {}, options = {}) {
   const context={
     document,window,alert(text){throw new Error('alert: '+text)},confirm:()=>true,prompt:()=>'',
     innerWidth:1280,crypto,console,
+    getComputedStyle:()=>({getPropertyValue:name=>(options.css||{})[name]||''}),
+    MutationObserver:class{constructor(callback){subscribers.style=callback}observe(){}},
     requestAnimationFrame:fn=>fn(),setInterval(){},setTimeout(){},clearTimeout(){}
   };
   const instrumented=source
@@ -117,7 +119,7 @@ const prepared = (extra = {}) => ({
   manifest:{manifestVersion:1,id:'evil/tool',name:'工具 '+EVIL,version:'1.2.0',description:'说明 '+EVIL,author:'evil',license:'MIT',
     homepage:'https://example.com/"><a href="https://example.com">点这里</a>',main:'main.js',panels:[{id:'p',title:'面板',entry:'panel.html'}]},
   tier:'unlisted',
-  permissions:['sessions:read','terminal:read','terminal:write','workspace:read','workspace:write','git:read','notifications','network:api.example.com'],
+  permissions:['sessions:read','terminal:read','terminal:write','workspace:read','workspace:write','git:read','notifications','navigate','terminal:fill','network:api.example.com'],
   contributes:{agents:[{id:'aider',name:'Aider '+EVIL}],languageServers:[{id:'kotlin'}]},
   commands:['aider --model "x" <b>&& rm -rf ~</b>','kotlin-language-server'],
   ...extra
@@ -318,10 +320,12 @@ const count = (html,text) => html.split(text).length-1;
     assert(html.includes('Aider &lt;img')&&html.includes('语言服务器')&&html.includes('面板'));
     for(const risky of ['terminal:read','terminal:write','workspace:write','network:api.example.com'])
       assert(html.includes(`<li class="risk">`)&&new RegExp('<li class="risk">(?:(?!</li>).)*'+risky.replace('.','\\.')+'</code>','s').test(html),risky+' is highlighted');
-    for(const plain of ['sessions:read','workspace:read','git:read','notifications'])
+    for(const plain of ['sessions:read','workspace:read','git:read','notifications','navigate','terminal:fill'])
       assert(new RegExp('<li class="">(?:(?!</li>).)*'+plain+'</code>','s').test(html),plain+' is listed without the warning colour');
     assert.equal(count(html,'<li class="risk">'),4);
     assert(html.includes('可以执行任意命令')&&html.includes('可能有密钥')&&html.includes('访问 api.example.com'));
+    assert(html.includes('可以切换到某个会话、在编辑器里打开项目内的文件')&&html.includes('不会替你按回车')&&html.includes('当前分支'),'the newer permissions say what they allow');
+    assert(!html.includes('AgentTerm 不认识这项权限'));
     assert(html.includes('隔离的环境里运行'));
     assert(html.includes('https://example.com/&quot;&gt;&lt;a href=&quot;https://example.com&quot;&gt;点这里&lt;/a&gt;'),'the homepage is text only');
     assert(!html.includes('新增'));
@@ -402,7 +406,8 @@ const count = (html,text) => html.split(text).length-1;
 
   // Panel frames, message relay and plugin commands.
   {
-    const t=await launch({pluginList:()=>installed(),pluginPanelPost:()=>true,pluginCommand:()=>true});
+    const css={'--bg':'#071e24','--ink':' #e3f0eb','--mint':'#50F9BF','--line':'url(x)','--muted':'red;background:url(x)','--side':'rgb(1,2,3)'};
+    const t=await launch({pluginList:()=>installed(),pluginPanelPost:()=>true,pluginCommand:()=>true},{css});
     await t.dispatch('plugins');await settle();
     const tabs=t.html('tabs');
     clean(tabs,'tabs');
@@ -432,12 +437,38 @@ const count = (html,text) => html.split(text).length-1;
     message(frame.contentWindow,loop);
     await settle();
     assert.equal(t.ops('pluginPanelPost').length,1,'oversized messages are dropped');
+    // Only the browser's record of the sending frame says that the user acted there. What the message claims does not count.
+    const act=(data,userActivation)=>{t.calls.length=0;t.window.emit('message',{source:frame.contentWindow,data,origin:'null',userActivation})};
+    act({type:'focus',gesture:true,userActivation:{isActive:true}});
+    await settle();
+    same(t.ops('pluginPanelPost'),[{id:'octo/board',panel:'board',data:{type:'focus',gesture:true,userActivation:{isActive:true}}}]);
+    for(const not of [{isActive:false,hasBeenActive:true},{isActive:'true'},{isActive:1},{},null]){
+      act({type:'focus'},not);
+      await settle();
+      same(t.ops('pluginPanelPost'),[{id:'octo/board',panel:'board',data:{type:'focus'}}]);
+    }
+    act({type:'focus'},{isActive:true,hasBeenActive:true});
+    await settle();
+    same(t.ops('pluginPanelPost'),[{id:'octo/board',panel:'board',data:{type:'focus'},gesture:true}]);
+    act({kind:'reset'});
+    await settle();
     assert(t.plugWeigh('é'.repeat(10))<=30&&t.plugWeigh({a:'x'.repeat(200000)})<256*1024);
     // Host to panel: only the frame of that plugin and panel receives it.
     t.subscribers.panel({id:'octo/board',panel:'board',data:{n:1}});
     t.subscribers.panel({id:'octo/other',panel:'board',data:{n:2}});
     t.subscribers.panel({id:'octo/board',panel:'other',data:{n:3}});
     same(sent,[[{n:1},'*']]);
+    // The panel is told the interface colours when it has loaded and when they change, as colours and nothing else.
+    frame.emit('load',{});
+    same(sent.slice(1),[[{agentterm:'theme',colors:{bg:'#071e24',ink:'#e3f0eb',accent:'#50f9bf'}},'*']]);
+    t.subscribers.style();
+    assert.equal(sent.length,2,'a style change that leaves the colours alone sends nothing');
+    css['--bg']='#FFFFFF';css['--red']=' #f00 ';
+    t.subscribers.style();
+    same(sent[2],[{agentterm:'theme',colors:{bg:'#ffffff',ink:'#e3f0eb',accent:'#50f9bf',red:'#f00'}},'*']);
+    frame.emit('load',{});
+    assert.equal(sent.length,4,'a reloaded frame is told again');
+    sent.length=1;
     // Rendering again keeps the frame; leaving the tab disconnects it from the relay.
     await t.dispatch('plugPanel:0');
     assert.equal(t.created.filter(el=>el.tag==='iframe').length,1);
@@ -493,6 +524,34 @@ const count = (html,text) => html.split(text).length-1;
     assert.equal(t.workspace(t.active()).tab,'file');
     assert(!t.html('panel').includes('plugSeg')&&!/class="tab ponly cur" data-act="plugins"/.test(t.html('tabs')));
     assert(t.html('toolbar').includes('data-act="plugins"'));
+  }
+  // A plugin with the navigate permission: the window switches session and opens the file. Nothing goes back.
+  {
+    const A='11111111-2222-3333-4444-555555555555',B='22222222-2222-3333-4444-555555555555';
+    const saved={projects:['/tmp/p'],sessions:[{id:A,title:'one',agent:'shell',base:'/tmp/p',project:'/tmp/p'},{id:B,title:'two',agent:'shell',base:'/tmp/p',project:'/tmp/q'}]};
+    const t=await launch({pluginList:()=>installed(),read:args=>{if(args.path==='src/a.js')return {text:'one\ntwo\nthree',version:'v1'};throw new Error('没有这个文件。')}},{saved});
+    const go=async target=>{const result=await t.window.agentTermPluginNavigate(target);await settle();return result};
+    assert.equal(await go({session:B}),undefined);
+    assert.equal(t.active()?.id,B,'the session is selected');
+    assert.equal(t.ops('read').length,0);
+    for(const bad of [null,5,'x',{},{session:5},{session:'33333333-2222-3333-4444-555555555555'},{session:'33333333-2222-3333-4444-555555555555',path:'src/a.js'}])await go(bad);
+    assert.equal(t.active().id,B,'an unknown session changes nothing');
+    assert.equal(t.ops('read').length,0);
+    assert.equal(await go({session:A,path:'src/a.js',line:2,column:3}),undefined);
+    assert.equal(t.active().id,A);
+    same(t.ops('read'),[{project:'/tmp/p',path:'src/a.js'}]);
+    const view=t.workspace(t.active());
+    same([view.tab,view.file.path],['edit','src/a.js']);
+    // A file that cannot be opened is the user's to know, in a toast; the call still returns nothing.
+    t.node('toast').textContent='';
+    assert.equal(await go({session:A,path:'missing.js',line:'2'}),undefined);
+    assert(t.node('toast').textContent.includes('插件想打开的文件无法打开'));
+    same(t.workspace(t.active()).file.path,'src/a.js');
+    // An open dialog is not disturbed.
+    await t.dispatch('search');
+    assert(t.node('dialog').open);
+    await go({session:B});
+    assert.equal(t.active().id,A);
   }
   console.log('Plugin UI tests passed (mock DOM/IPC, no graphical rendering)');
 })().catch(error=>{console.error(error);process.exitCode=1});

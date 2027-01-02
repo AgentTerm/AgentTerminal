@@ -2,15 +2,16 @@
   "manifestVersion": 1,
   "id": "AgentTerm/agentterm-agent-example",
   "name": "Aider (example)",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Adds Aider to the list of assistants. Starts the aider command you have installed yourself.",
   "author": "AgentTerm contributors",
   "license": "MIT",
   "homepage": "https://github.com/AgentTerm/agentterm-agent-example",
-  "engines": { "agentterm": ">=0.3.0" },
+  "engines": { "agentterm": ">=0.4.0" },
   "contributes": {
     "agents": [
-      { "id": "aider", "name": "Aider", "commands": ["aider"], "args": [], "icon": "M12 3 21 12 12 21 3 12Z M12 8 16 12 12 16 8 12Z" }
+      { "id": "aider", "name": "Aider", "commands": ["aider"], "args": [], "icon": "M12 3 21 12 12 21 3 12Z M12 8 16 12 12 16 8 12Z",
+        "install": "https://aider.chat/docs/install.html" }
     ],
     "templates": [
       { "id": "aider-and-shell", "name": "Aider + Shell", "sessions": [ { "agent": "aider", "title": "Aider" }, { "agent": "shell", "title": "Shell" } ], "split": true }

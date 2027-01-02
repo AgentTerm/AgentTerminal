@@ -348,7 +348,7 @@ async function run(win, store, sessions, out) {
     rest();
     await shot('editor');
     await click('#ftabs .ftab:nth-child(3) button');
-    await waitFor(async () => (await text('#langChip')) === '启用语义高亮', 'offer to enable the language service');
+    await waitFor(async () => (await text('#langChip')) === '启用语言服务', 'offer to enable the language service');
     await click('#langChip [data-act="languageAsk"]');
     await waitFor(() => has('#dialog[open] [data-act="languageOn"]'), 'language services dialog');
     await shot('language-dialog');
@@ -365,9 +365,7 @@ async function run(win, store, sessions, out) {
     await widen(700);
     await click('#tabs [data-act="review"]');
     await click('.files .file[title="src/auth/session.ts"]');
-    await waitFor(async () => (await text('.bar .clip')) === 'session.ts' && await has('#diff .line.add > .code'), 'coloured diff');
-    // Start at the first hunk rather than at the file header.
-    await page('(()=>{const diff=document.getElementById("diff");diff.scrollTop=diff.querySelector(".hunk").offsetTop-diff.offsetTop})()');
+    await waitFor(async () => (await text('.flowFile.cur .name')) === 'session.ts' && await has('.flowFile.cur .line.add > .code'), 'coloured diff');
     rest();
     await shot('review');
     await click('.scope [data-act="checkpoint"]');

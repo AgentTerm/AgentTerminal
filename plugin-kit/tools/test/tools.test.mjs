@@ -116,6 +116,37 @@ test('agents', () => {
   for (const icon of ['', 'url(x)', '<path d="M0 0"/>', 'M0 0;', 'M1 1 ' + '1'.repeat(4000)]) rejects(agent({ icon }), 'contributes.agents[0].icon', icon.slice(0, 20));
   rejects(agent({ id: 'claude' }), 'contributes.agents[0].id', 'a built-in assistant id cannot be reused');
   rejects(agent({ cwd: '/' }), 'contributes.agents[0].cwd');
+  rejects(agent({ paths: ['~/.tool/bin'] }), 'contributes.agents[0].paths', 'a plugin cannot name a directory to search');
+});
+
+test('install instructions', () => {
+  const agent = install => contribute('agents', { id: 'aider', name: 'Aider', commands: ['aider'], install });
+  const server = install => contribute('languageServers', { id: 'kotlin', languages: ['kotlin'], commands: ['kls'], install });
+  accepts(agent('https://aider.chat/docs/install.html'));
+  accepts(server('https://example.com/a?b=c#d'));
+  for (const install of ['http://example.com/', 'javascript:alert(1)', 'https://', 'example.com', 'HTTPS://example.com/', ' https://example.com/',
+    'https://user:pw@example.com/', 'https://example.com/a b', 'https://example.com/\n', 'https://example.com/' + 'x'.repeat(300), '', 5, null]) {
+    rejects(agent(install), 'contributes.agents[0].install', String(install).slice(0, 40));
+    rejects(server(install), 'contributes.languageServers[0].install', String(install).slice(0, 40));
+  }
+  // The same lists as Tests/plugins-manifest.test.cjs in the application: both validators must agree.
+  // The host is shown to the user before the page opens, so it has to be a name, and one that says where the page is.
+  for (const install of ['https://example.com', 'https://example.com:8443/x', 'https://sub.a-b.example.co.uk/a?b=c#d', 'https://EXAMPLE.com/', 'https://1.2.3.4.example/',
+    'https://example.com/@x', 'https://example.com/?next=https://@127.0.0.1/', 'https://xn--mnchen-3ya.example/', 'https://münchen.example/', 'https://例え.jp/安装']) {
+    accepts(agent(install), install);
+    accepts(server(install), install);
+  }
+  for (const install of ['https://127.0.0.1/', 'https://127.1/', 'https://2130706433/', 'https://0x7f.0.0.1/', 'https://192.168.1.1:8443/', 'https://127。0。0。1/',
+    'https://[::1]/', 'https://[2001:db8::1]/x', 'https://[::ffff:127.0.0.1]/',
+    'https://localhost/', 'https://localhost:3000/', 'https://LOCALHOST/', 'https://localhost./', 'https://%6c%6f%63%61%6c%68%6f%73%74/', 'https://ⓛocalhost/',
+    'https://app.localhost/', 'https://a.b.localhost/x', 'https://App.LocalHost/',
+    'https://intranet/', 'https://router/setup', 'https://example.123/',
+    'https://@example.com/', 'https://@evil.example/x', 'https://user@example.com/', 'https://example.com@evil.example/', 'https://example.com:443@evil.example/',
+    'https://-a.example.com/', 'https://a-.example.com/', 'https://a_b.example.com/', 'https://' + 'a'.repeat(64) + '.example/',
+    'https://' + Array(70).fill('abc').join('.') + '.example/']) {
+    rejects(agent(install), 'contributes.agents[0].install', install);
+    rejects(server(install), 'contributes.languageServers[0].install', install);
+  }
 });
 
 test('language servers', () => {
@@ -134,7 +165,8 @@ test('themes', () => {
   const theme = change => contribute('themes', Object.assign({ id: 'dawn', name: 'Dawn', appearance: 'dark' }, change));
   accepts(theme({}));
   accepts(theme({ colors: { bg: '#071e24', accent: '#5f9', red: '#ff938bcc' }, terminal: { background: '#000', ansi }, editor: { comment: '#739897' } }));
-  rejects(theme({ appearance: 'light' }), 'contributes.themes[0].appearance');
+  accepts(theme({ appearance: 'light' }));
+  for (const value of ['sepia', 'auto', '', 'Light', 1, null]) rejects(theme({ appearance: value }), 'contributes.themes[0].appearance', String(value));
   rejects(theme({ name: ' ' }), 'contributes.themes[0].name');
   for (const value of ['red', 'rgb(0,0,0)', '#12', '#12345', '#gggggg', 'url(x)', 'var(--x)', 7]) rejects(theme({ colors: { bg: value } }), 'contributes.themes[0].colors.bg', String(value));
   rejects(theme({ colors: { font: '#000' } }), 'contributes.themes[0].colors.font');
@@ -152,6 +184,31 @@ test('snippets', () => {
   rejects(snippet({ command: 'x'.repeat(501) }), 'contributes.snippets[0].command');
   for (const command of ['ls\nrm -rf x', 'ls\r', 'a\tb', 'a\u001b[0m', '', 'a\u2028b']) rejects(snippet({ command }), 'contributes.snippets[0].command', JSON.stringify(command));
   rejects(snippet({ title: '' }), 'contributes.snippets[0].title');
+
+  const at = 'contributes.snippets[0]';
+  const text = change => contribute('snippets', Object.assign({ id: 'ask', title: 'Ask' }, change));
+  accepts(text({ text: 'first line\n\tsecond {{who}}\n', target: 'agent', description: 'Asks.', group: 'Prompts', params: [{ name: 'who', label: 'Who', default: '' }] }));
+  accepts(text({ text: 'x'.repeat(4000) }));
+  rejects(text({}), at, 'neither command nor text');
+  rejects(text({ command: 'ls', text: 'ls' }), at, 'both command and text');
+  for (const value of ['', ' \n ', 'a\r\nb', 'a\u001b[201~', 'a\u009b201~', 'a\u0000', 'a\u2028b', 'x'.repeat(4001), 5]) rejects(text({ text: value }), at + '.text', JSON.stringify(value).slice(0, 30));
+  for (const target of ['shell', 'agent', 'any']) accepts(snippet({ target }));
+  for (const target of ['', 'claude', 'all', 5]) rejects(snippet({ target }), at + '.target', String(target));
+  for (const description of ['', ' ', 'a\nb', 'x'.repeat(201), 5]) rejects(snippet({ description }), at + '.description');
+  for (const group of ['', 'a\tb', 'x'.repeat(31), 5]) rejects(snippet({ group }), at + '.group');
+  accepts(snippet({ command: 'lsof -iTCP:{{port}} {{Other_1}}', params: [{ name: 'port', default: '3000' }, { name: 'Other_1', label: 'Other' }] }));
+  rejects(snippet({ command: 'echo {{port}}' }), at + '.command', 'a placeholder nobody declared');
+  rejects(text({ text: 'a\n{{name}}' }), at + '.text');
+  rejects(snippet({ params: [{ name: 'port' }] }), at + '.params', 'a parameter nobody uses');
+  rejects(snippet({ command: '{{port}}', params: [{ name: 'port' }, { name: 'port' }] }), at + '.params[1].name');
+  rejects(snippet({ params: [] }), at + '.params');
+  rejects(snippet({ command: Array.from({ length: 9 }, (_, n) => `{{p${n}}}`).join(' '), params: Array.from({ length: 9 }, (_, n) => ({ name: 'p' + n })) }), at + '.params');
+  for (const name of ['', '1a', 'a-b', 'a b', 'x'.repeat(33), 5]) rejects(snippet({ command: '{{port}}', params: [{ name: 'port' }, { name }] }), at + '.params[1].name', String(name));
+  rejects(snippet({ command: '{{port}}', params: [{ name: 'port', label: '' }] }), at + '.params[0].label');
+  rejects(snippet({ command: '{{port}}', params: [{ name: 'port', default: 'a\nb' }] }), at + '.params[0].default');
+  rejects(snippet({ command: '{{port}}', params: [{ name: 'port', type: 'number' }] }), at + '.params[0].type');
+  rejects(snippet({ command: '{{port}}', params: ['port'] }), at + '.params[0]');
+  accepts(snippet({ command: "docker ps --format '{{.Names}} {{ json . }}'" }));
 });
 
 test('templates', () => {
@@ -178,7 +235,7 @@ test('code plugins: main, panels, commands, permissions', () => {
   rejects(code({ main: undefined, panels: undefined, permissions: undefined }), 'contributes.commands', 'commands need main');
   rejects(manifest => { manifest.panels = [{ id: 'a', title: 'A', entry: 'p.html' }]; }, 'panels', 'panels need main');
   rejects(manifest => { manifest.permissions = ['notifications']; }, 'permissions', 'permissions need main');
-  accepts(code({ permissions: ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications', 'network:api.github.com'] }));
+  accepts(code({ permissions: ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications', 'navigate', 'terminal:fill', 'network:api.github.com'] }));
   for (const permission of ['sessions:write', 'network', 'network:', 'network:*.example.com', 'network:example', 'network:https://example.com', 'network:example.com:443', 'network:example.com/path', 'network:Example.com', 'network:127.0.0.1', 5]) {
     rejects(code({ permissions: [permission] }), 'permissions[0]', String(permission));
   }

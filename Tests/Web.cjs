@@ -18,7 +18,7 @@ async function launch(saved = {}) {
       id, hidden:false, innerHTML:'', dataset:{}, textContent:'', value:'',
       classList:{toggle(){}}, style:{setProperty(){}}, disabled:false,
       clientWidth:1100, scrollTop:0, isConnected:true,
-      append(){}, remove(){}, addEventListener(key,fn){listeners[key]=fn},
+      append(){}, before(){}, remove(){}, addEventListener(key,fn){listeners[key]=fn},
       querySelector:s=>node('selector:'+s), querySelectorAll(){return []},
       focus(){}, showModal(){this.open=true}, close(){this.open=false}
     };
@@ -119,12 +119,13 @@ async function launch(saved = {}) {
 
   await go('review');
   await settle();
-  assert(node('diff').innerHTML.includes('&lt;div&gt;'));
-  await go('comment:0');
+  const [x]=workspace(active()).flow.items;
+  assert(x.el.innerHTML.includes('&lt;div&gt;'));
+  await go('comment:'+x.id+'-1');
   assert(window.quoted.includes('x:3'));
   assert(!/[\x00-\x1F]/.test(window.quoted));
   const original=active().id;
-  await go('stage');
+  await go('stage:'+x.id);
   node('commit').value='done';
   node('commit').oninput({target:node('commit')});
   await go('commit');

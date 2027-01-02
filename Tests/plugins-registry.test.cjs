@@ -271,6 +271,41 @@ test('a running server of a plugin is stopped once the plugin no longer offers i
   assert.deepEqual(await ask(), { state: 'none' });
 });
 
+test('newer snippet fields reach the window; install instructions stay behind: the window gets their host name and a key', t => {
+  const b = bench(t);
+  install(b, manifest({ contributes: {
+    agents: [{ id: 'aider', name: 'Aider', commands: ['aider'], install: 'https://aider.chat/docs/install.html' }, { id: 'plain', name: 'Plain', commands: ['plain'] },
+      { id: 'far', name: 'Far', commands: ['far'], install: 'https://Docs.Example.COM:8443/a?b=https://other.example/#c' },
+      { id: 'idn', name: 'Idn', commands: ['idn'], install: 'https://münchen.example/安装' }],
+    languageServers: [{ id: 'kotlin', languages: ['kotlin'], commands: ['kls'], install: 'https://example.com/kls#install' }],
+    snippets: [{ id: 'watch', title: '监听测试', command: 'npm test -- --watch' },
+      { id: 'port', title: '端口', command: 'lsof -iTCP:{{port}}', target: 'shell', group: '系统', description: '谁在监听', params: [{ name: 'port', label: '端口', default: '3000' }] },
+      { id: 'ask', title: '审阅', text: '第一行\n第二行', target: 'agent' }, { id: 'both', title: '都行', command: 'x', target: 'any' }]
+  } }));
+  const c = b.plugins.contributions();
+  assert.deepEqual(c.snippets, [
+    { key: 'Octo/Demo:watch', plugin: 'Octo/Demo', id: 'watch', title: '监听测试', command: 'npm test -- --watch' },
+    { key: 'Octo/Demo:port', plugin: 'Octo/Demo', id: 'port', title: '端口', command: 'lsof -iTCP:{{port}}', description: '谁在监听', group: '系统',
+      params: [{ name: 'port', label: '端口', default: '3000' }] },
+    { key: 'Octo/Demo:ask', plugin: 'Octo/Demo', id: 'ask', title: '审阅', text: '第一行\n第二行', target: 'agent' },
+    { key: 'Octo/Demo:both', plugin: 'Octo/Demo', id: 'both', title: '都行', command: 'x', target: 'any' }]);
+  // The host as the browser will resolve it: lower case, without port, path or query, a name in other scripts in its ASCII form.
+  assert.deepEqual(c.agents.map(item => item.install), ['aider.chat', undefined, 'docs.example.com', 'xn--mnchen-3ya.example']);
+  assert.deepEqual(c.languageServers, [{ key: 'Octo/Demo:kotlin', plugin: 'Octo/Demo', id: 'kotlin', languages: ['kotlin'], install: 'example.com' }]);
+  assert.doesNotMatch(JSON.stringify(c), /https:|\/\/|8443|other\.example|安装|ü/, 'the window is never handed an address to open');
+  assert.equal(b.plugins.guide('Octo/Demo:far'), 'https://Docs.Example.COM:8443/a?b=https://other.example/#c', 'what is opened is the address as declared');
+  assert.equal(b.plugins.guide('Octo/Demo:idn'), 'https://münchen.example/安装');
+  assert.equal(b.plugins.guide('octo/demo:aider'), 'https://aider.chat/docs/install.html');
+  assert.equal(b.plugins.guide('Octo/Demo:kotlin'), 'https://example.com/kls#install');
+  for (const name of ['Octo/Demo:plain', 'Octo/Demo:watch', 'Octo/Demo:missing', 'other/one:aider', 'Octo/Demo', '', null, 5, 'https://evil.example/'])
+    assert.equal(b.plugins.guide(name), '');
+  // What is started is unchanged by the new field.
+  assert.deepEqual(b.plugins.launcher('Octo/Demo:aider'), { commands: ['aider'], args: [] });
+  assert.deepEqual(b.plugins.servers(), [{ id: 'Octo/Demo:kotlin', languages: ['kotlin'], commands: ['kls'], args: [] }]);
+  b.plugins.enable('Octo/Demo', false);
+  assert.equal(b.plugins.guide('Octo/Demo:aider'), '', 'a plugin that is off offers nothing');
+});
+
 test('the launcher takes a plugin assistant only as validated names and arguments', { skip: process.platform === 'win32' }, t => {
   assert.equal(custom('claude', { commands: ['x'] }), null);
   assert.equal(custom('shell:x', { commands: ['x'] }), null, 'not a plugin key');
@@ -284,7 +319,7 @@ test('the launcher takes a plugin assistant only as validated names and argument
   assert.throws(() => launch({ agent: 'Octo/Demo:aider', project, cols: 80, rows: 24 }), /启动信息无效/);
   assert.throws(() => launch({ agent: 'unknown', project, cols: 80, rows: 24, plugin: { commands: ['sh'] } }), /不支持的终端类型/);
   assert.throws(() => launch({ agent: 'Octo/Demo:aider', project, cols: 80, rows: 24, plugin: { commands: ['agentterm-no-such-cli', 'nor-this-one'] } }),
-    /未找到 agentterm-no-such-cli 或 nor-this-one CLI/);
+    error => /未找到 agentterm-no-such-cli 或 nor-this-one CLI/.test(error.message) && error.missing === true);
 });
 
 test('a plugin assistant runs through the worker with exactly its declared arguments', { skip: process.platform === 'win32' }, async t => {

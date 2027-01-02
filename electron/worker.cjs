@@ -71,15 +71,16 @@ function broker(key,finish,side,limits={}) {
       for (const batch of pending) send(socket,{data:batch.toString('base64')});
       send(socket,{ready:true});
       throttle();
-      if (ended) end(ended.exit,ended.error);
+      if (ended) end(ended.exit,ended.error,ended.missing);
     });
   }
-  function end(exit,error) {
+  function end(exit,error,missing) {
     // Let a reconnect in progress receive its snapshot before the exit status.
-    if (held) { ended={exit,error}; return; }
+    if (held) { ended={exit,error,missing}; return; }
     flush();
     status.close();
-    send(active,{exit,error});
+    // missing: the assistant's CLI is not installed, as opposed to having failed.
+    send(active,missing ? {exit,error,missing:true} : {exit,error});
     active?.end();
     closed=true;
     clearTimeout(watch);
@@ -94,7 +95,7 @@ function broker(key,finish,side,limits={}) {
       if (active!==socket) return;
       active=null; held=null;
       throttle();
-      if (ended) end(ended.exit,ended.error);
+      if (ended) end(ended.exit,ended.error,ended.missing);
     });
     socket.setTimeout(5000,()=>socket.destroy());
     listen(socket,msg=>{
@@ -128,7 +129,7 @@ function broker(key,finish,side,limits={}) {
             if (marks) send(active,{shell:screen.marks()});
             send(active,{ready:true});
           }
-        } catch(error) { end(127,error.message); }
+        } catch(error) { end(127,error.message,error.missing===true); }
         return;
       }
       if (socket!==active || !terminal || stopping) return;

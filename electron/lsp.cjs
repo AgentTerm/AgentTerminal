@@ -1,17 +1,21 @@
 'use strict';
-// Semantic highlighting from language servers that are already installed on this machine.
+// Semantic highlighting, diagnostics, hover and go to definition from language servers that are
+// already installed on this machine.
 //
-// The window never talks to a server. It asks the main process for the tokens of one file;
+// The window never talks to a server. It asks the main process about one file of its project;
 // this module keeps the server process, the open documents and the protocol to itself.
 // A server reads the project's build configuration and may run parts of it, so nothing
 // starts until the user has switched language services on for that project.
-// Only what highlighting needs is implemented: initialize, document sync with full text,
-// textDocument/semanticTokens/full, and polite answers to the requests servers send back.
+// Only this much is implemented: initialize, document sync with full text,
+// textDocument/semanticTokens/full, publishDiagnostics, hover, definition, and polite answers
+// to the requests servers send back. Everything a server says is reduced to plain, bounded
+// data here, and a definition outside the project directory is never turned into a path.
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { pathToFileURL, fileURLToPath } = require('node:url');
+const { tools } = require('./paths.cjs');
 
 // Monaco language ids are also the LSP language ids for these.
 const SERVERS = [
@@ -24,10 +28,16 @@ const SERVERS = [
   { id: 'python', languages: ['python'], commands: ['basedpyright-langserver', 'pyright-langserver'], args: ['--stdio'] }
 ];
 const MESSAGE = 64 * 1024 * 1024, TEXT = 2 * 1024 * 1024, TOKENS = 2_500_000, LEGEND = 256;
+// Markdown is parsed in the window in quadratic time at worst, so little of it is taken as such.
+const PROBLEMS = 500, HOVER = 20_000, MARKDOWN = 6000, TARGETS = 20;
 const CAPABILITIES = {
   general: { positionEncodings: ['utf-16'] },
   textDocument: {
     synchronization: { dynamicRegistration: false, didSave: false, willSave: false, willSaveWaitUntil: false },
+    publishDiagnostics: { relatedInformation: false, versionSupport: true, codeDescriptionSupport: false, dataSupport: false,
+      tagSupport: { valueSet: [1, 2] } },
+    hover: { dynamicRegistration: false, contentFormat: ['markdown', 'plaintext'] },
+    definition: { dynamicRegistration: false, linkSupport: true },
     semanticTokens: {
       dynamicRegistration: false, requests: { full: true, range: false }, formats: ['relative'],
       multilineTokenSupport: false, overlappingTokenSupport: false, augmentsSyntaxTokens: true,
@@ -66,12 +76,74 @@ function merge(builtin, extra) {
 const words = list => Array.isArray(list) && list.length <= LEGEND &&
   list.every(word => typeof word === 'string' && word.length <= 64) ? list : null;
 
+// Positions are UTF-16 code units, which is the protocol's default and what the editor counts in.
+const count = n => Number.isInteger(n) && n >= 0 && n < 2 ** 31;
+function span(range) {
+  const from = range?.start, to = range?.end;
+  return count(from?.line) && count(from?.character) && count(to?.line) && count(to?.character)
+    ? { line: from.line, character: from.character, endLine: to.line, endCharacter: to.character } : null;
+}
+// publishDiagnostics → the fields the editor shows. Related locations are left out: they name files.
+function problems(list) {
+  const out = [];
+  for (const item of Array.isArray(list) ? list : []) {
+    const range = span(item?.range);
+    if (!range || typeof item.message !== 'string') continue;
+    out.push({ ...range, severity: [1, 2, 3, 4].includes(item.severity) ? item.severity : 1, message: item.message.slice(0, 2000),
+      source: typeof item.source === 'string' ? item.source.slice(0, 100) : '',
+      code: typeof item.code === 'string' || typeof item.code === 'number' ? String(item.code).slice(0, 100) : '',
+      tags: Array.isArray(item.tags) ? item.tags.filter(tag => tag === 1 || tag === 2).slice(0, 2) : [] });
+    if (out.length >= PROBLEMS) break;
+  }
+  return out;
+}
+// Hover contents are MarkupContent, a MarkedString or a list of those. A bare string is Markdown.
+function hover(result) {
+  const parts = [];
+  let room = HOVER, marked = MARKDOWN;
+  const add = (kind, value, language) => {
+    if (typeof value !== 'string' || !value.trim() || room <= 0) return;
+    value = value.slice(0, room); room -= value.length;
+    // Longer than a hover is ever read: shown as written instead of parsed.
+    if (kind === 'markdown' && (marked -= value.length) < 0) kind = 'code', language = '';
+    parts.push(language === undefined ? { kind, value } : { kind, value, language });
+  };
+  const contents = result?.contents;
+  for (const item of Array.isArray(contents) ? contents.slice(0, 50) : [contents]) {
+    if (typeof item === 'string') add('markdown', item);
+    else if (typeof item?.kind === 'string') add(item.kind === 'markdown' ? 'markdown' : 'plaintext', item.value);
+    else if (typeof item?.language === 'string') add('code', item.value, /^[\w+#.-]{1,40}$/.test(item.language) ? item.language : '');
+  }
+  return { parts, range: span(result?.range) };
+}
+// Definition results are a Location, a list of them, or a list of LocationLinks.
+// A target inside the root becomes a relative path; anything else only keeps its file name.
+function targets(result, root) {
+  const out = [];
+  for (const item of (Array.isArray(result) ? result : [result]).slice(0, TARGETS)) {
+    const uri = item?.targetUri ?? item?.uri, at = span(item?.targetSelectionRange ?? item?.targetRange ?? item?.range);
+    if (typeof uri !== 'string' || !at) continue;
+    let file = '', rel = '';
+    try { file = fileURLToPath(uri); } catch { /* Not a file: a jar, a virtual document. */ }
+    if (file) {
+      // Servers answer with the real path; the root is one already.
+      try { file = fs.realpathSync.native(file); } catch { /* Missing: still compared as it is. */ }
+      rel = path.relative(root, file);
+      if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) rel = '';
+    }
+    out.push(rel ? { path: rel.split(path.sep).join('/'), line: at.line, character: at.character }
+      : { outside: true, name: path.basename(file || uri).slice(0, 200) });
+  }
+  return out;
+}
+
 // One server process for one directory. JSON-RPC over stdio with Content-Length framing.
 class Server {
-  constructor(spec, file, root, env, changed) {
-    Object.assign(this, { spec, file, root, changed });
-    this.docs = new Map(); this.pending = new Map(); this.next = 1; this.buffer = Buffer.alloc(0);
+  constructor(spec, file, root, env, changed, published) {
+    Object.assign(this, { spec, file, root, changed, published });
+    this.docs = new Map(); this.pending = new Map(); this.latest = new Map(); this.next = 1; this.buffer = Buffer.alloc(0);
     this.dead = false; this.reason = ''; this.legend = null; this.sync = 1;
+    this.features = { tokens: false, hover: false, definition: false }; this.foreign = false;
     // Its own process group, so that helpers a server starts (builds, indexers) end with it.
     this.child = spawn(file, spec.args, { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
     this.child.stdout.on('data', bytes => this.read(bytes));
@@ -90,9 +162,14 @@ class Server {
       workspaceFolders: [{ uri, name: path.basename(this.root) }], capabilities: CAPABILITIES,
       initializationOptions: this.spec.options
     }, 30000);
-    const provider = result?.capabilities?.semanticTokensProvider;
+    const offered = result?.capabilities || {}, provider = offered.semanticTokensProvider;
     const types = words(provider?.legend?.tokenTypes), modifiers = words(provider?.legend?.tokenModifiers);
-    if (provider?.full && types && modifiers) this.legend = { types, modifiers };
+    // Only UTF-16 was offered. A server that counts positions another way would put everything in the wrong place.
+    this.foreign = offered.positionEncoding !== undefined && offered.positionEncoding !== 'utf-16';
+    if (provider?.full && types && modifiers && !this.foreign) this.legend = { types, modifiers };
+    // Each feature on its own: a server that only reports diagnostics is still worth connecting to.
+    // Diagnostics are pushed and have no capability to look at.
+    this.features = { tokens: !!this.legend, hover: !this.foreign && !!offered.hoverProvider, definition: !this.foreign && !!offered.definitionProvider };
     // 2 is incremental. Sending the whole text as one change is valid for both kinds.
     const sync = result?.capabilities?.textDocumentSync;
     this.sync = typeof sync === 'number' ? sync : sync?.change ?? 1;
@@ -115,7 +192,10 @@ class Server {
   }
   handle(message) {
     if (typeof message.method === 'string') {
-      if (message.id === undefined || message.id === null) return; // Notifications: logs, progress, diagnostics.
+      if (message.id === undefined || message.id === null) { // Notifications: logs and progress are dropped.
+        if (message.method === 'textDocument/publishDiagnostics') this.diagnose(message.params);
+        return;
+      }
       // Requests from the server. Nothing here can run a command or touch a file.
       let result = null, error;
       switch (message.method) {
@@ -154,26 +234,67 @@ class Server {
       this.write({ jsonrpc: '2.0', id, method, params });
     });
   }
+  // A request where only the newest answer matters (hover, definition): the one before it is
+  // cancelled, so that a fast-moving pointer does not queue work on the server.
+  ask(method, params, timeout) {
+    this.cancel(this.latest.get(method));
+    const id = this.next, reply = this.request(method, params, timeout);
+    this.latest.set(method, id);
+    return reply.finally(() => { if (this.latest.get(method) === id) this.latest.delete(method); });
+  }
+  cancel(id) {
+    const waiting = this.pending.get(id);
+    if (!waiting) return;
+    this.pending.delete(id);
+    clearTimeout(waiting.timer);
+    this.notify('$/cancelRequest', { id });
+    waiting.reject(Object.assign(Error('请求已取消。'), { code: 'cancelled' }));
+  }
   // Opens the document or replaces its text. Returns false when the text is needed but was not sent.
-  update(uri, language, text) {
+  // `name` is how the window calls the file and `mark` its version of the text; both are handed back
+  // with diagnostics so that the window can tell which text they were computed for.
+  update(uri, language, text, name, mark) {
     const doc = this.docs.get(uri);
     if (!doc) {
       if (typeof text !== 'string') return false;
-      this.docs.set(uri, { version: 1 });
+      this.docs.set(uri, { version: 1, name, mark, file: fileURLToPath(uri) });
       this.notify('textDocument/didOpen', { textDocument: { uri, languageId: language, version: 1, text } });
     } else if (typeof text === 'string') {
+      doc.mark = mark;
       this.notify('textDocument/didChange', { textDocument: { uri, version: ++doc.version }, contentChanges: [{ text }] });
     }
     return true;
   }
+  // Diagnostics for a document that is open here. `late` says they were computed for an older text.
+  diagnose(params) {
+    if (this.foreign || typeof params?.uri !== 'string') return;
+    let doc = this.docs.get(params.uri);
+    if (!doc) {
+      // Servers spell URIs their own way (escapes, drive letters): compare the paths.
+      let file = '';
+      try { file = fileURLToPath(params.uri); } catch { return; }
+      for (const open of this.docs.values()) if (open.file === file) doc = open;
+      if (!doc) return;
+    }
+    this.publish(doc, problems(params.diagnostics), Number.isInteger(params.version) && params.version !== doc.version);
+  }
+  publish(doc, items, late = false) {
+    if (doc.name !== undefined) this.published?.({ root: this.root, path: doc.name, server: this.spec.id, version: doc.mark ?? null, late, items });
+  }
   close(uri) {
-    if (this.docs.delete(uri)) this.notify('textDocument/didClose', { textDocument: { uri } });
+    const doc = this.docs.get(uri);
+    if (!doc) return;
+    this.docs.delete(uri);
+    this.notify('textDocument/didClose', { textDocument: { uri } });
+    this.publish({ ...doc, mark: null }, []);
   }
   end(reason) {
     if (this.dead) return;
     this.dead = true; this.reason = reason;
     for (const waiting of this.pending.values()) { clearTimeout(waiting.timer); waiting.reject(Error(reason || '语言服务器已停止。')); }
-    this.pending.clear(); this.docs.clear();
+    // What a server said about a file goes away with it.
+    for (const doc of this.docs.values()) this.publish({ ...doc, mark: null }, []);
+    this.pending.clear(); this.latest.clear(); this.docs.clear();
     this.onend?.();
   }
   kill(reason) {
@@ -200,8 +321,9 @@ class Languages {
   // enabled(base): has the user switched language services on for this project?
   // changed(root): a server asked for its tokens to be requested again.
   // extra(): server specs contributed by enabled plugins, read again on every use.
-  constructor({ enabled, environment = () => process.env, changed, servers = SERVERS, extra, idle = 120000 }) {
-    Object.assign(this, { enabled, environment, changed, builtin: servers, extra, idle });
+  // published({root, path, server, version, late, items}): diagnostics for an open file; an empty list clears them.
+  constructor({ enabled, environment = () => process.env, changed, published, servers = SERVERS, extra, idle = 120000 }) {
+    Object.assign(this, { enabled, environment, changed, published, builtin: servers, extra, idle });
     this.running = new Map(); this.failures = new Map(); this.found = new Map();
   }
   get servers() { return this.extra ? merge(this.builtin, this.extra()) : this.builtin; }
@@ -210,8 +332,9 @@ class Languages {
     const name = spec.id + '\0' + spec.commands.join('\0');
     const seen = this.found.get(name);
     if (seen && Date.now() - seen.at < 15000) return seen.file;
-    const env = this.environment(), home = os.homedir();
-    const file = executable(spec.commands, env, [home + '/go/bin', home + '/.cargo/bin', '/usr/local/go/bin']);
+    // The same install locations as for assistants, also when the environment was not built by terminal.cjs.
+    const env = this.environment();
+    const file = executable(spec.commands, env, tools(os.homedir(), env));
     this.found.set(name, { file, at: Date.now() });
     return file;
   }
@@ -230,16 +353,18 @@ class Languages {
     const failed = (this.failures.get(key) || []).filter(at => Date.now() - at < 300000);
     this.failures.set(key, failed);
     if (failed.length >= 3) throw Error((server?.reason || '语言服务器反复退出。') + ' 五分钟内不再重试。');
-    const env = { ...this.environment() }, home = os.homedir();
-    env.PATH = [...new Set([...(env.PATH || '').split(path.delimiter), home + '/go/bin', home + '/.cargo/bin', '/usr/local/go/bin'])].join(path.delimiter);
-    server = new Server(spec, file, root, env, this.changed);
+    const env = { ...this.environment() };
+    env.PATH = [...new Set([...(env.PATH || '').split(path.delimiter), ...tools(os.homedir(), env)])].join(path.delimiter);
+    server = new Server(spec, file, root, env, this.changed, this.published);
     server.base = base;
     server.onend = () => { if (!server.stopping) failed.push(Date.now()); clearTimeout(server.timer); };
     this.running.set(key, server);
     return server;
   }
-  // {root, base, file, language, text?} → tokens of one file, or the reason there are none.
-  async tokens({ root, base, file, language, text }) {
+  // {root, base, file, language, text?, name?, mark?} → tokens of one file, or the reason there are none.
+  // This is also what opens the file on the server and keeps its text current, so it is asked for
+  // every served file, whether or not the server colours it.
+  async tokens({ root, base, file, language, text, name, mark }) {
     const spec = this.spec(language);
     if (!spec) return { state: 'none' };
     if (typeof text === 'string' && Buffer.byteLength(text) > TEXT) return { state: 'large', server: spec.id };
@@ -250,20 +375,45 @@ class Languages {
     clearTimeout(server.timer);
     try {
       await server.ready;
-      if (!server.legend) return { state: 'unsupported', server: spec.id };
-      const uri = pathToFileURL(file).href;
-      if (!server.update(uri, language, text)) return { state: 'resync', server: spec.id };
+      if (server.foreign) return { state: 'unsupported', server: spec.id };
+      const uri = pathToFileURL(file).href, features = server.features;
+      if (!server.update(uri, language, text, name, mark)) return { state: 'resync', server: spec.id };
+      if (!server.legend) return { state: 'plain', server: spec.id, features };
       const result = await server.request('textDocument/semanticTokens/full', { textDocument: { uri } });
       const data = result?.data;
       if (!Array.isArray(data) || data.length % 5 || data.length > TOKENS || !data.every(n => Number.isInteger(n) && n >= 0))
-        return { state: 'empty', server: spec.id };
-      return { state: 'ok', server: spec.id, types: server.legend.types, modifiers: server.legend.modifiers, data };
+        return { state: 'empty', server: spec.id, features };
+      return { state: 'ok', server: spec.id, features, types: server.legend.types, modifiers: server.legend.modifiers, data };
     } catch (error) {
       // The server restarted or dropped the request because the text changed: the editor asks again.
       if (server.dead) return { state: 'failed', server: spec.id, message: error.message };
-      return { state: 'retry', server: spec.id, message: error.message };
+      return { state: 'retry', server: spec.id, features: server.features, message: error.message };
     } finally { this.rest(server); }
   }
+  // What the server says about one position of a file it already has. Never starts a server and
+  // never sends text: tokens() does both, and `mark` tells whether it has done so for this text.
+  async at(feature, { root, base, file, language, line, character, mark }) {
+    const spec = this.spec(language);
+    if (!spec || !count(line) || !count(character)) return { state: 'none' };
+    if (!this.enabled(base)) return { state: 'off' };
+    const server = this.running.get(root + '\0' + spec.id);
+    if (!server || server.dead) return { state: 'none' };
+    try {
+      await server.ready;
+      if (!server.features[feature]) return { state: 'unsupported' };
+      const uri = pathToFileURL(file).href, doc = server.docs.get(uri);
+      if (!doc) return { state: 'none' };
+      if (doc.mark !== mark) return { state: 'stale' };
+      // Short waits: nobody looks at an answer that arrives later, and the editor never waits on these.
+      const result = await server.ask('textDocument/' + feature, { textDocument: { uri }, position: { line, character } },
+        feature === 'hover' ? 5000 : 10000);
+      return feature === 'hover' ? { state: 'ok', ...hover(result) } : { state: 'ok', targets: targets(result, root) };
+    } catch (error) {
+      return { state: error.code === 'cancelled' ? 'cancelled' : 'failed', message: error.message };
+    }
+  }
+  hover(args) { return this.at('hover', args); }
+  definition(args) { return this.at('definition', args); }
   close({ root, file }) {
     const uri = pathToFileURL(file).href;
     for (const server of this.running.values()) if (server.root === root && !server.dead) { server.close(uri); this.rest(server); }

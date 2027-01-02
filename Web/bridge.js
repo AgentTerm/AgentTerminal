@@ -23,15 +23,27 @@
     brightYellow:'#ffd78f', brightBlue:'#a1c9ff', brightMagenta:'#d8bdff',
     brightCyan:'#8afbd4', brightWhite:'#f9fafe'
   };
+  // What a light plugin theme starts from: the sixteen colours above are too pale for a light surface.
+  const lightBase = {
+    background:'#ffffff', foreground:'#1f2328', cursor:'#0969da',
+    cursorAccent:'#ffffff', selectionBackground:'#0969da40',
+    black:'#24292f', red:'#cf222e', green:'#116329', yellow:'#7d4e00',
+    blue:'#0969da', magenta:'#8250df', cyan:'#1b7c83', white:'#6e7781',
+    brightBlack:'#57606a', brightRed:'#a40e26', brightGreen:'#1a7f37',
+    brightYellow:'#9a6700', brightBlue:'#218bff', brightMagenta:'#a475f9',
+    brightCyan:'#3192aa', brightWhite:'#8c959f'
+  };
   const hex = value => typeof value === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value);
   const open = new Set();
-  let palette = base;
-  window.agentTermTerminalTheme = theme => {
-    const next = {...base}, t = theme && typeof theme === 'object' ? theme : {};
+  let palette = base, contrast = 1;
+  window.agentTermTerminalTheme = (theme, light = false) => {
+    const next = {...(light ? lightBase : base)}, t = theme && typeof theme === 'object' ? theme : {};
     for (const name of ['background','foreground','cursor']) if (hex(t[name])) next[name] = t[name];
     if (Array.isArray(t.ansi) && t.ansi.length === 16 && t.ansi.every(hex)) ansi.forEach((name, n) => { next[name] = t.ansi[n]; });
     palette = next;
-    for (const term of open) term.options.theme = palette;
+    // Programs choose colours for a dark terminal; on a light one xterm darkens text that would not show.
+    contrast = light ? 4.5 : 1;
+    for (const term of open) { term.options.theme = palette; term.options.minimumContrastRatio = contrast; }
   };
   window.addEventListener('menu', e => {
     if (e.detail === 'find' && !document.querySelector('dialog[open]')) focused?.find();
@@ -44,13 +56,13 @@
     function search(reverse = false) {
       if (!input.value) { term.clearSelection(); return; }
       const ok = reverse ? addon.findPrevious(input.value) : addon.findNext(input.value);
-      input.style.color = ok ? '#e4f1ec' : '#ff8188';
+      input.style.color = ok ? 'light-dark(var(--ink),#e4f1ec)' : 'light-dark(var(--red),#ff8188)';
     }
     function dismiss() { bar.hidden = true; term.focus(); }
     return () => {
       if (!bar) {
         bar = document.createElement('div');
-        bar.style.cssText = 'position:absolute;top:5px;right:12px;background:#122f36;border:1px solid #365962;border-radius:8px;padding:5px;box-shadow:0 6px 25px #0005;z-index:12';
+        bar.style.cssText = 'position:absolute;top:5px;right:12px;background:light-dark(var(--tile),#122f36);border:1px solid light-dark(var(--line),#365962);border-radius:8px;padding:5px;box-shadow:0 6px 25px light-dark(#1f232826,#0005);z-index:12';
         input = document.createElement('input');
         input.placeholder = '在当前终端查找';
         input.style.cssText = 'width:160px;padding:4px';
@@ -419,7 +431,7 @@
       allowProposedApi: true, cursorBlink: true, cursorStyle: 'block',
       macOptionIsMeta: false, scrollback: 8000, fontSize: 13, lineHeight: 1.22,
       fontFamily: 'Menlo, "SF Mono", "PingFang SC", monospace',
-      theme: palette
+      theme: palette, minimumContrastRatio: contrast
     });
     open.add(term);
     // Emoji are two cells wide for current CLIs. electron/mirror.cjs must use the same table.
@@ -478,6 +490,8 @@
     const renderer = {
       receive(event) {
         if (event.error) fail(event.error);
+        // The assistant's CLI was not found: the page may have install instructions to offer.
+        if (event.missing === true) hooks.missing?.();
         if (event.notice && !dead && !disposed && (wrote = true))
           term.writeln('\x1b[33m' + String(event.notice).replace(/[\x00-\x1f]/g, ' ') + '\x1b[0m');
         if (event.replay) {
@@ -504,12 +518,15 @@
       write(text, lines = false) {
         if (!dead && !disposed) {
           const keep = lines && term.modes?.bracketedPasteMode === true;
-          const clean = keep ? String(text).replace(/\r\n?/g,'\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029]+/g,' ').replace(/\n+$/,'')
+          // Inside the paste a tab is text too. ESC is not, so the text cannot end the paste early.
+          const clean = keep ? String(text).replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]+/g,' ').replace(/\n+$/,'')
             : String(text).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g,' ');
           term.paste(clean);
           renderer.focus();
         }
       },
+      // Whether the program at the prompt asked for bracketed paste, so line breaks can arrive as text.
+      pastes: () => !dead && !disposed && term.modes?.bracketedPasteMode === true,
       // Command blocks of a shell session: {cwd, selected, running, blocks}, or null when not followed.
       blocks: () => blocks ? blocks.list() : null,
       block: (name, index) => { const all = blocks?.pick(index); return all ? blocks.act(name, all) : false; },

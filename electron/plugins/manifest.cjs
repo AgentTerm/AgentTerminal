@@ -15,12 +15,17 @@ const LANGUAGE = /^[a-z0-9][a-z0-9+#._-]{0,39}$/;
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 // Anything that could move the cursor, end a line or hide text.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u;
+// A snippet's multi-line text keeps line feeds and tabs. Carriage returns and everything else are refused.
+const CONTROL_TEXT = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/u;
+// {{name}} in a snippet. Anything else between braces (a Go template, say) is ordinary text.
+const PARAM = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, PLACEHOLDER = /\{\{([A-Za-z][A-Za-z0-9_]{0,31})\}\}/g;
+const SNIPPET_TARGETS = ['shell', 'agent', 'any'];
 const BUILTIN_AGENTS = ['claude', 'codex', 'gemini', 'grok', 'shell'];
-const PERMISSIONS = ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications'];
+const PERMISSIONS = ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications', 'navigate', 'terminal:fill'];
 const THEME_COLORS = ['bg', 'side', 'panel', 'tile', 'line', 'muted', 'ink', 'accent', 'red', 'green'];
 const THEME_EDITOR = ['comment', 'keyword', 'string', 'number', 'type', 'function', 'variable'];
 // The specification sets no count for these; the caps keep one manifest from flooding a menu.
-const ITEMS = 50, PANELS = 8, LANGUAGES = 20, OPTIONS = 16 * 1024;
+const ITEMS = 50, PANELS = 8, LANGUAGES = 20, OPTIONS = 16 * 1024, PARAMS = 8;
 
 const plain = value => !!value && typeof value === 'object' && !Array.isArray(value) &&
   (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
@@ -77,13 +82,23 @@ function checker(errors) {
         return fail(at, '每项应为不超过 200 个字符、不含控制字符的字符串');
       return [...list];
     },
-    color(value, at) { return c.match(value, at, COLOR, '应为 #rgb、#rrggbb 或 #rrggbbaa'); }
+    color(value, at) { return c.match(value, at, COLOR, '应为 #rgb、#rrggbb 或 #rrggbbaa'); },
+    // A page the user may open in the browser. Shown and opened, never fetched or run by the app.
+    https(value, at) {
+      let url;
+      try { url = typeof value === 'string' && value.length <= 300 && !CONTROL.test(value) && !/\s/.test(value) ? new URL(value) : null; } catch { url = null; }
+      // A named host on the public side: the user is shown the name before the page opens.
+      if (!url || url.protocol !== 'https:' || !value.startsWith('https://') || url.username || url.password || /^https:\/\/[^/?#]*@/.test(value) || value.includes('\\') ||
+          !/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(url.hostname) || url.hostname.endsWith('.localhost'))
+        return fail(at, '必须是 https:// 地址（域名，不能是 IP 或 localhost），最多 300 个字符');
+      return value;
+    }
   };
   return c;
 }
 
 function agent(c, item, at) {
-  if (!c.object(item, at, ['id', 'name', 'commands', 'args', 'icon'])) return;
+  if (!c.object(item, at, ['id', 'name', 'commands', 'args', 'icon', 'install'])) return;
   const out = { id: item.id, name: c.text(item.name, at + '.name', 60), commands: c.commands(item.commands, at + '.commands'),
     args: c.args(item.args, at + '.args') };
   if (BUILTIN_AGENTS.includes(item.id)) c.fail(at + '.id', '不能与内置助手同名');
@@ -92,11 +107,12 @@ function agent(c, item, at) {
       c.fail(at + '.icon', '应为单个 SVG path 的 d 属性（只含路径命令和数字，最多 4000 个字符）');
     else out.icon = item.icon;
   }
+  if (item.install !== undefined) out.install = c.https(item.install, at + '.install');
   return out;
 }
 
 function server(c, item, at) {
-  if (!c.object(item, at, ['id', 'languages', 'commands', 'args', 'options'])) return;
+  if (!c.object(item, at, ['id', 'languages', 'commands', 'args', 'options', 'install'])) return;
   const out = { id: item.id, languages: undefined, commands: c.commands(item.commands, at + '.commands'), args: c.args(item.args, at + '.args') };
   const languages = c.list(item.languages, at + '.languages', 1, LANGUAGES);
   if (languages) {
@@ -110,13 +126,14 @@ function server(c, item, at) {
     if (size > OPTIONS) c.fail(at + '.options', '应为不超过 16 KiB 的 JSON 对象');
     else out.options = JSON.parse(JSON.stringify(item.options));
   }
+  if (item.install !== undefined) out.install = c.https(item.install, at + '.install');
   return out;
 }
 
 function theme(c, item, at) {
   if (!c.object(item, at, ['id', 'name', 'appearance', 'colors', 'terminal', 'editor'])) return;
-  const out = { id: item.id, name: c.text(item.name, at + '.name', 60), appearance: 'dark' };
-  if (item.appearance !== undefined && item.appearance !== 'dark') c.fail(at + '.appearance', '目前只能是 dark');
+  const out = { id: item.id, name: c.text(item.name, at + '.name', 60), appearance: item.appearance === 'light' ? 'light' : 'dark' };
+  if (item.appearance !== undefined && item.appearance !== 'dark' && item.appearance !== 'light') c.fail(at + '.appearance', '只能是 dark 或 light');
   const colors = (value, where, known) => {
     if (value === undefined || !c.object(value, where, known)) return;
     const set = {};
@@ -136,9 +153,42 @@ function theme(c, item, at) {
 }
 
 function snippet(c, item, at) {
-  if (!c.object(item, at, ['id', 'title', 'command'])) return;
-  // One line and no control characters: the text is typed at a prompt and must not submit itself.
-  return { id: item.id, title: c.text(item.title, at + '.title', 60), command: c.text(item.command, at + '.command', 500) };
+  if (!c.object(item, at, ['id', 'title', 'command', 'text', 'target', 'params', 'description', 'group'])) return;
+  const out = { id: item.id, title: c.text(item.title, at + '.title', 60) };
+  // `command` is one line and no control characters: it is typed at a prompt and must not submit
+  // itself. `text` may span lines, which only ever reach the terminal inside a bracketed paste.
+  let body;
+  if ((item.command === undefined) === (item.text === undefined)) c.fail(at, '需要 command（单行）或 text（可多行）其中之一');
+  else if (item.command !== undefined) body = out.command = c.text(item.command, at + '.command', 500);
+  else if (typeof item.text !== 'string') c.fail(at + '.text', '应为字符串');
+  else if (CONTROL_TEXT.test(item.text)) c.fail(at + '.text', '除换行（\\n）和制表符外不能含控制字符');
+  else if (!item.text.trim() || length(item.text) > 4000) c.fail(at + '.text', '长度应为 1–4000 个字符');
+  else body = out.text = item.text;
+  if (item.target !== undefined && !SNIPPET_TARGETS.includes(item.target)) c.fail(at + '.target', '应为 shell、agent 或 any');
+  else out.target = item.target || 'shell';
+  for (const [name, max] of [['description', 200], ['group', 30]]) if (item[name] !== undefined) out[name] = c.text(item[name], at + '.' + name, max);
+  const names = new Set();
+  if (item.params !== undefined) {
+    const list = c.list(item.params, at + '.params', 1, PARAMS);
+    if (list) out.params = list.map((entry, n) => {
+      const where = at + '.params[' + n + ']';
+      if (!c.object(entry, where, ['name', 'label', 'default'])) return;
+      const param = { name: c.match(entry.name, where + '.name', PARAM, '应匹配 ^[A-Za-z][A-Za-z0-9_]{0,31}$') };
+      if (param.name && names.has(param.name)) c.fail(where + '.name', '与另一个参数重名');
+      if (param.name) names.add(param.name);
+      if (entry.label !== undefined) param.label = c.text(entry.label, where + '.label', 60);
+      if (entry.default !== undefined) param.default = c.text(entry.default, where + '.default', 200, 0);
+      return param;
+    });
+  }
+  // Both directions are mistakes an author wants to hear about: a placeholder nobody fills in
+  // would be typed literally, and a parameter nobody uses asks a pointless question.
+  if (typeof body === 'string') {
+    const used = new Set([...body.matchAll(PLACEHOLDER)].map(found => found[1]));
+    for (const name of used) if (!names.has(name)) c.fail(at + (out.text === undefined ? '.command' : '.text'), '占位符 {{' + name + '}} 没有在 params 里声明');
+    for (const name of names) if (!used.has(name)) c.fail(at + '.params', '参数 ' + name + ' 没有在片段里用到');
+  }
+  return out;
 }
 
 function template(c, item, at, own) {

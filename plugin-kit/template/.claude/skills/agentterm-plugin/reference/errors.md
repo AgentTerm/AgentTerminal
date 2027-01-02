@@ -14,10 +14,13 @@ Messages from `node tools/validate.mjs plugin` have the form `<field>: <reason>`
 | `engines.agentterm: … must look like ">=0.3.0"` | Only `>=` with a full three-part version. No `^`, `~`, spaces or ranges |
 | `…commands[0]: must be an executable name …, not a path` | Write `aider`, not `/usr/local/bin/aider` or `./aider`. The CLI must be on the user's `PATH` |
 | `…languages[0]: "…" is covered by a built-in language server` | C, C++, Objective-C, Swift, Go, Rust and Python cannot be replaced by a plugin |
-| `…appearance: must be "dark"` | Light themes are not supported in version 1 |
+| `…appearance: must be "dark" or "light"` | `appearance` is required and takes one of these two values |
 | `…colors.bg: must be #rgb, #rrggbb or #rrggbbaa` | No colour names, `rgb()`, variables or CSS |
 | `…terminal.ansi: must be an array of exactly 16 colours` | 8 normal colours then 8 bright ones |
-| `…command: must be a single line without control characters` | A snippet is one line. Join steps with `&&`; replace tabs with spaces |
+| `…command: must be a single line without control characters` | `command` is one line. Use `text` for several lines, or join steps with `&&`; replace tabs with spaces |
+| `…: needs exactly one of "command" (one line) or "text" (may span lines)` | A snippet has one of the two, never both |
+| `…: placeholder {{name}} is not declared in params` / `parameter "name" is not used in the snippet` | Placeholders and `params` must match one to one |
+| `…install: must be an https:// URL of at most 300 characters` | A plain `https://` address of the install page. No `http://`, spaces or credentials |
 | `…sessions[0].agent: must be a built-in assistant … or the id of an agent in this plugin` | A template cannot use an assistant from another plugin |
 | `"…" is already used by …` | Two contributions share an id. Ids are unique across the whole plugin |
 | `main: file "…" is not in the package` | The file is missing, misspelt, or outside `plugin/`. Names are case-sensitive |

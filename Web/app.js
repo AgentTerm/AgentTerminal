@@ -79,7 +79,7 @@ function plugIn(data){
   const text=value=>typeof value==='string'&&value.length>0;
   for(const kind of pluginKinds)plugged[kind]=Array.isArray(given[kind])?given[kind].filter(item=>item&&typeof item==='object'&&text(item.key)&&text(item.plugin)&&text(item.id)):[];
   plugged.agents=plugged.agents.filter(item=>pluginAgent.test(item.key)&&text(item.name));
-  plugged.snippets=plugged.snippets.filter(item=>text(item.title)&&text(item.command));
+  plugged.snippets=plugged.snippets.filter(item=>text(item.title)&&(text(item.command)||text(item.text)));
   plugged.templates=plugged.templates.filter(item=>text(item.name)&&Array.isArray(item.sessions));
   plugged.themes=plugged.themes.filter(item=>text(item.name));
   plugged.commands=plugged.commands.filter(item=>text(item.title));
@@ -95,10 +95,14 @@ function applyTheme(){
   const theme=plugged.themes.find(item=>item.key===layout.theme)||null,colors=theme?.colors||{};
   // An empty value removes the override, so the stylesheet's own colour shows again.
   for(const [name,property] of Object.entries(themeVars))document.documentElement.style.setProperty(property,hexColor(colors[name]));
-  const clean=theme&&{colors:theme.colors||{},terminal:theme.terminal||{},editor:theme.editor||{}};
+  // The stylesheet keys its light values (colour scheme, warning and danger colours, shadows) on this.
+  const light=theme?.appearance==='light';
+  if(light)document.documentElement.dataset.appearance='light';else delete document.documentElement.dataset.appearance;
+  const clean=theme&&{appearance:light?'light':'dark',colors:theme.colors||{},terminal:theme.terminal||{},editor:theme.editor||{}};
   // The editor loads later than this file and reads the state when it arrives.
   window.agentTermPluginState={theme:clean,languages:plugged.languageServers.flatMap(item=>Array.isArray(item.languages)?item.languages:[])};
-  window.agentTermTerminalTheme?.(clean?.terminal);
+  // A light theme that leaves the terminal out still needs dark text on its light surface.
+  window.agentTermTerminalTheme?.(light?{background:hexColor(colors.bg),foreground:hexColor(colors.ink),cursor:hexColor(colors.accent),...clean.terminal}:clean?.terminal,light);
   window.agentTermEditor?.theme?.(clean);
   window.agentTermEditor?.serveLanguages?.(window.agentTermPluginState.languages);
 }
@@ -358,6 +362,38 @@ function welcome(){
     <div class="hint">使用本机安装的命令行工具和各自的登录状态。</div>
     </div>`;
 }
+// ==== Panes inside the inspector: a side pane with a draggable edge. `wide`: there is room for two columns ====
+// Each pane has a stored size in `layout`. Column panes leave at least 340 px to the content beside them.
+let wide=false;
+const panes={tree:{size:220,min:150,max:420},list:{size:250,min:170,max:460},rows:{size:170,min:64,max:520,row:true}};
+function paneSize(key,right=parseFloat(document.documentElement.style.getPropertyValue?.('--right'))||layout.right){
+  const pane=panes[key],size=Number.isFinite(layout[key])?layout[key]:pane.size;
+  return Math.round(clamp(size,pane.min,pane.row?pane.max:Math.max(pane.min,Math.min(pane.max,right-340))));
+}
+// `side` and `main` are markup. A `rows` pane sits above the content, the others to its left.
+const split=(key,side,main)=>`<div class="split grow ${panes[key].row?'rows':'cols'}"><div class="splitSide col" style="flex-basis:var(--pane-${key})">${side}</div>
+  <div class="splitGrip" data-pane="${key}" role="separator" tabindex="0" aria-orientation="${panes[key].row?'horizontal':'vertical'}" aria-label="调整分栏大小" title="拖动调整，双击恢复默认"></div>
+  <div class="splitMain grow col">${main}</div></div>`;
+function paneSet(key,size){layout[key]=size===undefined?undefined:Math.round(clamp(size,panes[key].min,panes[key].max));sizes()}
+document.addEventListener('pointerdown',e=>{
+  const grip=e.target.closest?.('.splitGrip');
+  if(!grip||e.button)return;
+  e.preventDefault();grip.setPointerCapture(e.pointerId);
+  const key=grip.dataset.pane,row=panes[key].row,box=grip.previousElementSibling.getBoundingClientRect();
+  grip.onpointermove=event=>paneSet(key,row?event.clientY-box.top:event.clientX-box.left);
+  grip.onlostpointercapture=()=>{grip.onpointermove=null;store()};
+});
+document.addEventListener('dblclick',e=>{
+  const key=e.target.closest?.('.splitGrip')?.dataset.pane;
+  if(key){paneSet(key);store();return}
+  // The panel's own edge: between the compact width and one with room for two columns.
+  if(e.target.closest?.('#inspector>.grip')&&!zoom){layout.right=wide?390:Math.round(Math.max(700,innerWidth*.56));sizes();store()}
+});
+document.addEventListener('keydown',e=>{
+  const key=e.target.dataset?.pane&&e.target.matches?.('.splitGrip')?e.target.dataset.pane:'';
+  const step=key&&({ArrowLeft:-16,ArrowUp:-16,ArrowRight:16,ArrowDown:16})[e.key];
+  if(step){e.preventDefault();paneSet(key,paneSize(key)+step);store()}
+});
 function sizes(){
   const showRight=(!!current||!!plug.solo)&&layout.inspector;
   const available=innerWidth;
@@ -369,6 +405,12 @@ function sizes(){
   root.hidden=zoom;
   document.documentElement.style.setProperty('--left',left+'px');
   document.documentElement.style.setProperty('--right',right+'px');
+  // Two panes side by side from 640 px on, one below 600. In between the panel stays as it is,
+  // so dragging its edge across the limit does not flicker.
+  const was=wide;
+  wide=showRight&&right>=(wide?600:640);
+  for(const key of Object.keys(panes))document.documentElement.style.setProperty('--pane-'+key,paneSize(key,right)+'px');
+  if(was!==wide&&showRight&&ready)queueMicrotask(()=>{if(layout.inspector)inspector()});
   requestAnimationFrame(()=>[current,pair].forEach(id=>{
     const item=running.get(id);
     if(item?.host.clientWidth&&live(id))item.term?.fit();
@@ -390,6 +432,7 @@ function heading(s){
     ${item.cwd&&liveNow?`<span class="cwd clip" title="当前目录：${esc(item.cwd)}">${esc(place(s,item.cwd))}</span>`:''}
     <span class="tag state s-${state.key}" title="${esc(tip(state))}">${ic(state.icon)}${state.label}</span>
     ${liveNow?'':ib('restart:'+s.id,'refresh','重新启动会话')}
+    ${!liveNow&&item.missing&&guideHost(plugged.agents.find(a=>a.key===s.agent))?btn('agentGuide:'+s.id,'安装说明 · '+guideHost(plugged.agents.find(a=>a.key===s.agent)),'info','linebtn'):''}
     ${ib('new:'+projects.indexOf(s.base),'plus','新建会话')}
     ${ib('sessionMenu:'+s.id,'more','会话菜单')}
     ${ib('close:'+s.id,'close','关闭并移除会话')}`;
@@ -417,16 +460,25 @@ function start(s){
     if(current===id&&layout.inspector)refreshGit(s);
   }
   // Shell sessions report their directory and offer the output of a command block to an assistant.
-  const hooks={cwd(path){if(running.get(id)===item&&typeof path==='string'){item.cwd=path;heading(s);if(current===id)status()}},send:text=>share(text)};
+  const hooks={cwd(path){if(running.get(id)===item&&typeof path==='string'){item.cwd=path;heading(s);if(current===id)status()}},send:text=>share(text),
+    // The CLI was not found. The heading offers the plugin's install instructions once the session has ended.
+    missing(){if(running.get(id)===item){item.missing=true;heading(s)}}};
   try{item.term=window.mountTerminal(item.host,s,exited,hooks)}
   catch(e){exited(1);item.host.innerHTML=empty(message(e),'alert')}
 }
+// Add to chat: a file, a folder or some lines become a reference in an assistant's input. `@path` is what
+// assistant CLIs read as a file; the lines follow as #L. Like everything put there, it is not submitted.
+function mention(path,dir=false,from=0,to=0){
+  const name=path+(dir&&!path.endsWith('/')?'/':''),lines=from>0?'#L'+from+(to>from?'-'+to:''):'';
+  return '@'+(/[\s"]/.test(name)?'"'+name.replace(/"/g,'\\"')+'"':name)+lines+' ';
+}
 // Block output becomes a draft in an assistant's input. It is never submitted for the user.
-function share(text,id){
-  const list=sessions.filter(o=>o.agent!=='shell'&&live(o.id)&&running.get(o.id).term);
+// `from`: the session the text refers to by path, so only assistants in the same directory can take it.
+function share(text,id,from){
+  const list=sessions.filter(o=>o.agent!=='shell'&&live(o.id)&&running.get(o.id).term&&(!from||o.project===from.project));
   const target=id?list.find(o=>o.id===id):list.length===1?list[0]:list.find(o=>o.id===current||o.id===pair);
   if(typeof text!=='string'||!text)return;
-  if(!list.length)return notify('没有正在运行的助手会话。请先打开一个助手会话，再发送输出。');
+  if(!list.length)return notify(from?'这个目录下没有正在运行的助手会话。请先在这里打开一个助手会话。':'没有正在运行的助手会话。请先打开一个助手会话，再发送输出。');
   if(!target){
     form.share=text;
     return show('发送到哪个助手会话？','<p class="tiny dim">输出会填入所选会话的输入区，不会自动回车。</p>'+
@@ -647,28 +699,72 @@ window.agentTermHasDrafts=()=>[...views.values()].some(v=>drafts(v).length>0);
 // only while their initiating view is still active.
 function tabs(v){
   const count=v.git?.files?.length;
-  const choices=[['file','文件','folder'],['edit','编辑器','edit'],['review','审阅','diff'],['git','Git','branch']];
+  // Two columns show the tree and the editor together, under one tab.
+  const choices=[['file','文件','folder'],...(wide?[]:[['edit','编辑器','edit']]),['review','审阅','diff'],['git','Git','branch']];
   $('tabs').innerHTML=choices.map(([id,t,i])=>btn(id,t+(id==='review'&&count?' <span class="badge">'+count+'</span>':''),
-    i,'tab '+(id===v.tab?'cur':''))).join('')+pluginTabs(v)+
+    i,'tab '+(id===v.tab||wide&&id==='file'&&v.tab==='edit'?'cur':''))).join('')+pluginTabs(v)+
     '<span class="end"></span>'+ib('zoom','expand',zoom?'还原面板':'展开面板')+ib('right','close','关闭面板');
 }
+// `v.tab` is 'file' or 'edit' in both layouts. With one column it says which half is shown; with two both
+// are, and it is the half used last, so that narrowing the panel stays there.
+const filesTab=v=>v?.tab==='file'||v?.tab==='edit';
+const treeShown=v=>!!layout.inspector&&(wide?filesTab(v)&&!layout.treeOff:v?.tab==='file');
+const editorShown=v=>!!layout.inspector&&(wide?filesTab(v):v?.tab==='edit');
+// The tree and the editor stay in the page while they belong to the shown workspace. Going between one column
+// and two only hides or shows a half: the editor keeps its cursor, scroll position, undo history and focus.
+let halves=null;
+function filesPanel(s,v,ticket){
+  const panel=$('panel'),tree=treeShown(v),edit=editorShown(v);
+  const kept=!!halves?.box&&halves.box===panel.firstElementChild&&halves.v===v;
+  if(!kept){
+    panel.innerHTML=split('tree',`<div class="tools row"><strong class="clip grow" title="${esc(s.project)}">${esc(basename(s.project))}</strong>
+      ${ib('locate','radio','在文件树中定位当前打开的文件')}${ib('collapse','chevs','折叠所有目录')}${ib('refresh','refresh','重新读取目录')}</div>
+      <div class="tree grow scroll" id="tree"></div>`,'<div class="grow col" id="editorPane"></div>');
+    halves={v,box:panel.firstElementChild,look:null};
+    $('tree').onscroll=()=>{if(treeShown(v))v.treeTop=$('tree').scrollTop};
+  }
+  const part=name=>panel.querySelector(name),again=!kept||part('.splitSide').hidden;
+  part('.splitSide').hidden=!tree;
+  part('.splitMain').hidden=!edit;
+  part('.splitGrip').hidden=!tree||!edit;
+  part('.split').classList.toggle('alone',!tree||!edit);
+  if(edit)editor(s);else{$('editorPane').innerHTML='';halves.look=null}
+  if(tree)followTree(s,v,ticket,again||!!v.reveal||halves.tree!==v.tree||halves.git!==(v.git||null));
+}
+// The tree follows the open file: its row is opened up and scrolled to once, when another file comes up.
+function followTree(s,v,ticket,redraw){
+  const path=v.file?.path,at=redraw||!path?-1:treeAt(v,path);
+  if(path&&v.followed!==path){
+    v.followed=path;
+    if(at>=0)$('tree').querySelector('[data-act="path:'+at+'"]')?.scrollIntoView?.({block:'nearest'});
+    else{for(let n=path.indexOf('/');n>0;n=path.indexOf('/',n+1))v.dirs.add(path.slice(0,n));v.reveal=path;v.hush=redraw=true}
+  }
+  if(redraw)renderTree(s,ticket);else treeMark(v);
+}
+function treeToggle(v){
+  layout.treeOff=!layout.treeOff;
+  if(layout.treeOff&&v.file)v.tab='edit';
+  inspector();store();
+}
+// Which half is in use. Pressing counts as well: a Markdown preview takes no focus.
+function useHalf(e){
+  const v=wide&&workspace(active()),half=filesTab(v)&&e.target.closest?.('#panel .splitSide,#panel .splitMain');
+  if(half)v.tab=half.matches('.splitMain')&&v.file?'edit':'file';
+}
+document.addEventListener('focusin',useHalf);
+document.addEventListener('pointerdown',useHalf);
 function inspector(){
   const ticket=++renderID,s=active(),v=workspace(s);
   if(pluginInspector(v))return;
   if(!s||!layout.inspector)return;
   tabs(v);
   const panel=$('panel');
-  if(v.tab==='file'){
-    panel.innerHTML=`<div class="tools row"><strong class="clip grow" title="${esc(s.project)}">${esc(basename(s.project))}</strong>
-      ${ib('collapse','chevs','折叠所有目录')}${ib('refresh','refresh','重新读取目录')}</div>
-      <div class="tree grow scroll" id="tree"></div>`;
-    renderTree(s,ticket);
-  }else if(v.tab==='edit'){
-    editor(s);
+  if(filesTab(v)){
+    filesPanel(s,v,ticket);
   }else if(v.tab==='git'){
     gitPanel(s);
   }else{
-    panel.innerHTML=empty('正在读取 Git 状态…','branch');
+    if(v.flow&&v.git)review(s);else panel.innerHTML=empty('正在读取 Git 状态…','branch');
     refreshGit(s,true);
   }
 }
@@ -679,60 +775,157 @@ function changeTab(tab){
   if(pair){pair='';display()}else{sizes();inspector()}
   store();
 }
+// ==== File tree: folders that only hold one folder share a row, arrow keys move, a file can be located ====
+const treeSkip=/^(node_modules|\.git)$/;
+function treeLoad(s,v,path){
+  v.loading||=new Set();
+  if(v.tree.has(path)||v.loading.has(path))return;
+  v.loading.add(path);
+  const tree=v.tree,loading=v.loading;
+  request(s,'list',{path}).then(list=>tree.set(path,list),e=>tree.set(path,message(e))).finally(()=>{
+    loading.delete(path);
+    if(tree!==v.tree)return;
+    // Many folders answer at once: one redraw when the last has, or shortly after when more are still out.
+    const draw=()=>{if(v===workspace(active())&&treeShown(v)&&tree===v.tree)renderTree(active(),renderID)};
+    clearTimeout(v.redraw);
+    if(loading.size)v.redraw=setTimeout(draw,40);else draw();
+  });
+}
+// Everything below this folder opens as it is read. Each folder is opened once, so closing one holds.
+function treeDeep(v,node){v.deep.add(node.path);for(const at of [...v.seen])if(at===node.path||at.startsWith(node.path+'/'))v.seen.delete(at)}
+const treeNode=row=>workspace(active())?.paths?.[Number(row?.dataset.act.split(':')[1])];
+// The row of a path, which for a folder may be one it shares with the folders around it.
+const treeAt=(v,path)=>v.paths?.findIndex(node=>node.path===path||node.dir&&node.first!==node.path&&(node.first===path||node.path.startsWith(path+'/')&&path.startsWith(node.first+'/')))??-1;
+// The open file and the unsaved marks, without replacing the rows: the focus and a click in progress stay.
+function treeMark(v){
+  if(!treeShown(v))return;
+  const unsaved=new Set(drafts(v).map(f=>f.path));
+  for(const row of $('tree')?.querySelectorAll('.file')||[]){
+    const node=treeNode(row),dot=row.querySelector('.dot.on'),on=!!node&&!node.dir&&unsaved.has(node.path);
+    row.classList.toggle('selected',!!node&&v.file?.path===node.path);
+    if(!on)dot?.remove();
+    else if(!dot)row.querySelector('.clip').insertAdjacentHTML('afterend','<span class="dot on" title="未保存"></span>');
+  }
+}
 function renderTree(s,ticket){
   const v=workspace(s);
   if(ticket!==renderID||!$('tree'))return;
-  const old=$('tree').scrollTop;
+  if(halves?.v===v){halves.tree=v.tree;halves.git=v.git||null}
+  const box=$('tree'),old=box.scrollTop||v.treeTop||0,focused=!!box.contains?.(document.activeElement);
   const rows=[];
-  v.paths=[];
-  function visit(path,indent){
+  v.paths=[];v.seen||=new Set();v.deep||=new Set();
+  // What Git reports as changed, and the folders those files are in.
+  const changed=new Set(),holds=new Set();
+  for(const f of v.git?.files||[]){
+    changed.add(f.path);
+    for(let at=f.path.lastIndexOf('/');at>0;at=f.path.lastIndexOf('/',at-1))holds.add(f.path.slice(0,at));
+  }
+  // Folders looked into before they are opened, to learn which ones hold a single folder.
+  let ahead=150;
+  function visit(path,indent,parent,deep){
     const children=v.tree.get(path);
-    if(!children){
-      if(!v.loading)v.loading=new Set();
-      rows.push(smallNotice('正在读取…'));
-      if(v.loading.has(path))return;
-      v.loading.add(path);
-      const tree=v.tree,loading=v.loading;
-      request(s,'list',{path}).then(list=>tree.set(path,list),e=>tree.set(path,message(e))).finally(()=>{
-        loading.delete(path);
-        if(v===workspace(active())&&v.tab==='file'&&tree===v.tree)renderTree(active(),renderID);
-      });
-      return;
-    }
+    if(!children){treeLoad(s,v,path);rows.push(smallNotice('正在读取…'));return}
     if(typeof children==='string'){rows.push(smallNotice(children));return}
     if(!children.length){rows.push(smallNotice('此目录为空'));return}
-    for(const node of children){
-      const {dir,name,path}=node,index=v.paths.push(node)-1;
-      const isOpen=v.dirs.has(path),chosen=v.file?.path===path,draft=!dir&&drafts(v).some(f=>f.path===path);
-      rows.push(`<button class="file ${chosen?'selected':''}" style="padding-left:${7+indent*15+(dir?0:23)}px" data-act="path:${index}" title="${esc(path)}">
+    for(let node of children){
+      const first=node.path;let label=esc(node.name);
+      // A folder whose only entry is another folder shares its row with it, the way editors show a/b/c.
+      for(let depth=0;node.dir&&!treeSkip.test(node.name)&&depth<40;depth++){
+        const inner=v.tree.get(node.path);
+        if(!inner){if(ahead-->0)treeLoad(s,v,node.path);break}
+        if(!Array.isArray(inner)||inner.length!==1||!inner[0].dir)break;
+        node=inner[0];label+='<span class="sep">/</span>'+esc(node.name);
+      }
+      const {dir,path:at}=node,index=v.paths.push({...node,first,parent})-1;
+      const under=deep||v.deep.has(at)||v.deep.has(first);
+      // "Expand all" opens each folder below once; one the user closes again stays closed.
+      if(dir&&under&&!v.seen.has(at)&&!treeSkip.test(node.name)&&v.seen.size<400){v.seen.add(at);v.dirs.add(at)}
+      const isOpen=v.dirs.has(at),chosen=v.file?.path===at,draft=!dir&&drafts(v).some(f=>f.path===at);
+      const mark=dir?holds.has(at)||holds.has(first):changed.has(at);
+      rows.push(`<button class="file ${chosen?'selected':''} ${mark?'changed':''}" style="--d:${indent};padding-left:${7+indent*15+(dir?0:23)}px" data-act="path:${index}" draggable="true" data-drag="f:${index}"
+        ${dir?'aria-expanded="'+isOpen+'"':''} title="${esc(at)}${mark?(dir?'（含未提交的更改）':'（有未提交的更改）'):''}">
         ${dir?ic(isOpen?'down':'right')+'<span class="folderIcon">'+ic('folder')+'</span>':ic('file')}
-        <span class="clip grow">${esc(name)}</span>${draft?'<span class="dot on" title="未保存"></span>':''}</button>`);
-      if(dir&&isOpen&&indent<60)visit(path,indent+1);
+        <span class="clip grow">${label}</span>${draft?'<span class="dot on" title="未保存"></span>':''}${mark&&dir?'<span class="dot mod"></span>':''}</button>`);
+      if(dir&&isOpen&&indent<60)visit(at,indent+1,at,under);
     }
   }
-  visit('',0);
-  $('tree').innerHTML=rows.join('');
-  $('tree').scrollTop=old;
+  visit('',0,'',false);
+  // Rows that came out the same stay in place: replacing them between press and release would lose a click.
+  put(box,rows.join(''));treeMark(v);
+  box.scrollTop=old;
+  const rowAt=n=>n<0?null:box.querySelector?.('[data-act="path:'+n+'"]');
+  // Locating a file waits until every folder on the way has been read.
+  if(v.reveal){
+    const n=treeAt(v,v.reveal),row=rowAt(n);
+    if(n>=0){
+      v.cursor=v.paths[n].path;v.reveal='';
+      row?.scrollIntoView?.({block:'nearest'});
+      if(!v.hush&&row)row.classList?.add('located');
+      if(!v.hush||focused)row?.focus?.({preventScroll:true});
+    }else if(!v.loading?.size){v.reveal='';if(!v.hush)notify('在文件树里没有找到这个文件（可能已被删除或被忽略）')}
+  }else if(focused&&v.cursor)rowAt(treeAt(v,v.cursor))?.focus?.({preventScroll:true});
 }
+// Opens every folder on the way to `path` and brings its row into view.
+// `hush`: the tree follows the open file by itself; it then neither takes the focus nor reports a miss.
+function locate(s,path,hush=false){
+  const v=workspace(s);
+  v.hush=hush;
+  for(let at=path.indexOf('/');at>0;at=path.indexOf('/',at+1))v.dirs.add(path.slice(0,at));
+  v.reveal=v.followed=path;
+  if(!treeShown(v)){
+    if(wide&&!hush)layout.treeOff=false;
+    return changeTab('file');
+  }
+  renderTree(s,renderID);
+}
+document.addEventListener('focusin',e=>{const node=e.target.closest?.('#tree .file')&&treeNode(e.target.closest('#tree .file'));if(node)workspace(active()).cursor=node.path});
+// Arrow keys as in a file explorer: up and down move, right opens or steps in, left closes or steps out.
+document.addEventListener('keydown',e=>{
+  const row=e.target.closest?.('#tree .file');
+  if(!row||dialog.open||e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
+  const s=active(),v=workspace(s),rows=[...$('tree').querySelectorAll('.file')],at=rows.indexOf(row),node=treeNode(row);
+  const go=n=>rows[Math.max(0,Math.min(rows.length-1,n))]?.focus();
+  const set=open=>{v.cursor=node.path;if(open)v.dirs.add(node.path);else{v.dirs.delete(node.path);v.deep.delete(node.path);v.deep.delete(node.first)}renderTree(s,renderID)};
+  switch(e.key){
+    case 'ArrowDown':go(at+1);break;
+    case 'ArrowUp':go(at-1);break;
+    case 'Home':go(0);break;
+    case 'End':go(rows.length-1);break;
+    // Space, like a click, opens a file and leaves the focus here to go on through the tree. Return goes to the editor.
+    case 'Enter':if(!node||node.dir)return;if(!e.repeat)readFile(s,node.path).catch(error=>notify(message(error)));break;
+    case 'ArrowRight':if(!node?.dir)return;if(v.dirs.has(node.path))go(at+1);else set(true);break;
+    case 'ArrowLeft':
+      if(node?.dir&&v.dirs.has(node.path))set(false);
+      else if(node?.parent)rows.find(item=>treeNode(item)?.path===node.parent)?.focus();
+      break;
+    default:return;
+  }
+  e.preventDefault();
+});
+// Alt while clicking a folder opens or closes everything below it.
+let treeAlt=false;
+document.addEventListener('click',e=>{treeAlt=e.altKey},true);
 const previewKind=path=>/\.(md|markdown|mdown|mkd)$/i.test(path)?'markdown':/\.svg$/i.test(path)?'svg':'';
-const shownFile=(v,f)=>workspace(active())===v&&v.tab==='edit'&&v.file===f&&layout.inspector;
+const shownFile=(v,f)=>workspace(active())===v&&editorShown(v)&&v.file===f;
 function endCompare(f){
   f.compare=false;
   if(f.zoomed){f.zoomed=false;zoom=false;sizes()}
 }
 function loadFile(f,result){
+  f.loads=(f.loads||0)+1;
   f.version=result.version;f.stale=null;f.gone='';f.checked=Date.now();
   endCompare(f);
   if(f.doc)f.doc.load(result.text);else f.base=f.text=result.text;
   f.dirty=false;
 }
-async function readFile(s,path,force=false,line=0,quiet=false){
-  const v=workspace(s),files=opened(v);
+// `stay`: opened from the tree, which keeps the focus while the editor is beside it.
+async function readFile(s,path,force=false,line=0,quiet=false,column=0,stay=false){
+  const v=workspace(s),files=opened(v),beside=()=>stay&&wide&&treeShown(v);
   let f=files.find(f=>f.path===path);
   if(f&&!force){
-    v.file=f;f.focus=true;
-    if(line)f.line=line;
-    changeTab('edit');return;
+    v.file=f;f.focus=!beside();
+    if(line){f.line=line;f.column=column}
+    changeTab(beside()?'file':'edit');return;
   }
   if(f?.dirty&&!quiet&&!confirm('放弃对 '+path+' 的未保存修改，并从磁盘重新读取？'))return;
   const result=await request(s,'read',{path});
@@ -740,10 +933,10 @@ async function readFile(s,path,force=false,line=0,quiet=false){
   f=files.find(f=>f.path===path);
   if(f)loadFile(f,result);
   else files.push(f={path,text:result.text,base:result.text,version:result.version,dirty:false,checked:Date.now()});
-  f.focus=true;
-  if(line)f.line=line;
+  f.focus=!beside();
+  if(line){f.line=line;f.column=column}
   if(workspace(active())!==v)return;
-  v.file=f;status();changeTab('edit');
+  v.file=f;status();changeTab(beside()?'file':'edit');
 }
 function closeFile(s,index){
   const v=workspace(s),files=opened(v),f=files[index];
@@ -768,6 +961,7 @@ function fileTabs(v){
       ${f.dirty?'<span class="dot on" title="未保存"></span>':''}${ib('closeTab:'+i,'close','关闭 '+esc(names[i]))}</div>`;
   }).join('');
   $('ftabs').querySelector('.cur')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  treeMark(v);
 }
 function notice(f){
   const bar=$('stale');
@@ -777,24 +971,51 @@ function notice(f){
   else if(f.gone)bar.innerHTML=`${ic('alert')}<span class="grow">无法读取磁盘上的文件，标签页保留最后读到的内容。${esc(f.gone)}</span>`;
   bar.hidden=!f.stale&&!f.gone;
 }
-// ==== Language services: semantic highlighting from servers installed on this machine ====
+// ==== Language services: highlighting, diagnostics, hover and definitions from servers installed on this machine ====
 // (main process side: electron/lsp.cjs). The editor asks for tokens whenever it wants to
-// repaint; the text travels along only when it changed since the last answer. Nothing runs
-// until the user switches the service on for the project, because a language server reads
-// the project's build configuration and may run parts of it.
+// repaint; the text travels along only when it changed since the last answer, and that is
+// also how the server learns the text its diagnostics, hovers and definitions are about.
+// Nothing runs until the user switches the service on for the project, because a language
+// server reads the project's build configuration and may run parts of it.
 const langHome=s=>s.base||s.project;
+const langLive=['ok','plain','empty','retry'];
 function serve(s,v,f){
   if(!f.doc.serve||!api)return;
-  const language=f.doc.info().language,lang=f.lang={state:'',server:'',sent:0,tries:0};
+  const language=f.doc.info().language,lang=f.lang={state:'',server:'',sent:0,tries:0,features:{}};
+  const at=(op,line,character)=>request(s,op,{base:langHome(s),path:f.path,language,line,character,version:f.doc.version()});
+  const hover=async(line,character)=>{
+    let reply=await at('languageHover',line,character);
+    // The server has not been given this text yet: the token request that does it is on its way.
+    if(reply.state==='stale'){await new Promise(done=>setTimeout(done,400));reply=await at('languageHover',line,character)}
+    return reply.state==='ok'?reply:null;
+  };
+  const define=async(line,character)=>{
+    const reply=await at('languageDefinition',line,character).catch(error=>({state:'failed',message:message(error)}));
+    if(f.lang!==lang||reply.state==='cancelled')return;
+    if(reply.state==='stale')return notify('文件刚修改过，请稍后再试');
+    if(reply.state!=='ok')return notify(reply.state==='failed'&&reply.message||'没有找到定义');
+    // The first target the project contains; the main process names no path outside it.
+    const target=reply.targets.find(item=>item.path)||reply.targets[0];
+    if(!target)return notify('没有找到定义');
+    if(!target.path)return notify('定义在项目目录之外（'+target.name+'），未打开');
+    if(target.path===f.path)return window.agentTermEditor.reveal(target.line+1,target.character+1);
+    return readFile(s,target.path,false,target.line+1,false,target.character+1).catch(error=>notify(message(error)));
+  };
   f.doc.serve(async()=>{
-    const version=f.doc.version(),ask=text=>request(s,'languageTokens',{base:langHome(s),path:f.path,language,text});
+    const version=f.doc.version(),ask=text=>request(s,'languageTokens',{base:langHome(s),path:f.path,language,text,version});
     let reply=await ask(lang.sent===version?undefined:f.doc.text()).catch(error=>({state:'failed',message:message(error)}));
     if(reply.state==='resync')reply=await ask(f.doc.text()).catch(error=>({state:'failed',message:message(error)}));
     if(f.lang!==lang)return null;
-    lang.sent=['ok','empty','retry'].includes(reply.state)?version:0;
-    const was=lang.state+lang.server;
-    Object.assign(lang,{state:reply.state,server:reply.server||'',note:reply.message||'',installed:reply.installed});
-    if(was!==lang.state+lang.server&&shownFile(v,f)&&$('langChip'))$('langChip').innerHTML=langChip(f);
+    lang.sent=langLive.includes(reply.state)?version:0;
+    const was=lang.state+lang.server+JSON.stringify(lang.features);
+    Object.assign(lang,{state:reply.state,server:reply.server||'',note:reply.message||'',installed:reply.installed,features:reply.features||{}});
+    if(was!==lang.state+lang.server+JSON.stringify(lang.features)){
+      f.doc.assist(langLive.includes(lang.state)?{hover:lang.features.hover?hover:undefined,define:lang.features.definition?define:undefined}:null);
+      if(shownFile(v,f)&&$('langChip'))$('langChip').innerHTML=langChip(f);
+    }
+    // No server behind this file any more (switched off, stopped, too large): what it reported goes too.
+    if(!langLive.includes(lang.state)){lang.late=null;f.doc.problems([])}
+    else if(lang.late)settle(f,lang);
     // Still indexing, or the text moved on while the server was answering: ask again shortly, a few times.
     if(reply.state==='retry'||reply.state==='empty'){if(lang.tries++<6)setTimeout(()=>f.lang===lang&&f.doc?.refresh(),1200)}
     else lang.tries=0;
@@ -803,21 +1024,48 @@ function serve(s,v,f){
 }
 function unserve(project,f){
   if(!f.lang)return;
-  const used=f.lang.sent||['ok','empty','retry'].includes(f.lang.state);
+  const used=f.lang.sent||langLive.includes(f.lang.state);
+  clearTimeout(f.lang.timer);
   f.lang=null;
+  f.doc?.assist?.(null);f.doc?.problems?.([]);
   if(used)api('languageClose',{project,path:f.path}).catch(()=>{});
 }
+// Diagnostics a server pushed for an open file. They are shown when they were computed for the text
+// the editor has now. Ones for an older text wait: a server that has nothing new to say about the
+// newer text stays silent, and then they still stand; otherwise its next message replaces them.
+window.agentTermDiagnostics=payload=>{
+  const f=opened(views.get(payload?.root)).find(f=>f.path===payload.path),lang=f?.lang;
+  if(!lang||!f.doc?.problems||!Array.isArray(payload.items))return;
+  clearTimeout(lang.timer);
+  if(payload.version===null||(!payload.late&&payload.version===f.doc.version())){lang.late=null;return f.doc.problems(payload.items)}
+  lang.late=payload.items;
+  settle(f,lang);
+};
+function settle(f,lang){
+  clearTimeout(lang.timer);
+  lang.timer=setTimeout(()=>{
+    if(f.lang!==lang||!lang.late||lang.sent!==f.doc.version())return;
+    f.doc.problems(lang.late);lang.late=null;
+  },2500);
+}
+const langOffers=lang=>[lang.features?.tokens&&'语义高亮','诊断',lang.features?.hover&&'悬停',lang.features?.definition&&'跳转定义'].filter(Boolean).join('、');
 const langNames={clangd:'clangd','sourcekit-lsp':'SourceKit-LSP',gopls:'gopls','rust-analyzer':'rust-analyzer',python:'basedpyright / Pyright'};
+// A plugin's server may come with install instructions; built-in ones are named after well-known tools.
+// The host is shown on the button: the page opens in the browser and the user should see where.
+function guideHost(item){return typeof item?.install==='string'&&/^[a-z0-9.-]{1,253}$/.test(item.install)?item.install:''}
+const langGuide=id=>{const n=plugged.languageServers.findIndex(item=>item.key===id&&guideHost(item));return n<0?'':btn('serverGuide:'+n,'安装说明 · '+guideHost(plugged.languageServers[n]),'info','linebtn')};
 const langBtn=(act,text,cls,title)=>`<button class="linebtn ${cls}" data-act="${act}" title="${title}">${text}</button>`;
 function langChip(f){
   const lang=f.lang,name=esc(langNames[lang?.server]||lang?.server||'');
   switch(lang?.state){
-    case 'ok':case 'empty':case 'retry':return langBtn('languageAsk','语义 · '+name,'langOn',`语义高亮来自本机的 ${name}。点击管理语言服务。`);
-    case 'off':return lang.installed?langBtn('languageAsk','启用语义高亮','',`本机已安装 ${name}，启用后可提供语义高亮。`):
-      `<span class="dim tiny" title="安装 ${name} 后可为此语言提供语义高亮。">未安装 ${name}</span>`;
-    case 'missing':return `<span class="dim tiny" title="语言服务已启用，但在本机没有找到 ${name}。">未安装 ${name}</span>`;
-    case 'unsupported':return `<span class="dim tiny" title="${name} 没有提供语义高亮。">${name} 不提供语义高亮</span>`;
-    case 'large':return '<span class="dim tiny">文件过大，未做语义高亮</span>';
+    case 'ok':case 'empty':case 'retry':return langBtn('languageAsk','语义 · '+name,'langOn',`${langOffers(lang)}来自本机的 ${name}。点击管理语言服务。`);
+    // Connected, but the server does not colour: diagnostics and whatever else it offers still work.
+    case 'plain':return langBtn('languageAsk','语言服务 · '+name,'langOn',`${langOffers(lang)}来自本机的 ${name}，它不提供语义高亮。点击管理语言服务。`);
+    case 'off':return lang.installed?langBtn('languageAsk','启用语言服务','',`本机已安装 ${name}，启用后可提供语义高亮、诊断、悬停和跳转定义（取决于服务器）。`):
+      `<span class="dim tiny" title="安装 ${name} 后可为此语言提供语言服务。">未安装 ${name}</span>`+langGuide(lang.server);
+    case 'missing':return `<span class="dim tiny" title="语言服务已启用，但在本机没有找到 ${name}。">未安装 ${name}</span>`+langGuide(lang.server);
+    case 'unsupported':return `<span class="dim tiny" title="${name} 使用了本应用不支持的位置编码，未启用。">${name} 不兼容</span>`;
+    case 'large':return '<span class="dim tiny">文件过大，未启用语言服务</span>';
     case 'failed':return langBtn('languageRetry',name+' 已停止','gitWarn',`${esc(lang.note||'语言服务器已停止。')} 点击重试。`);
     default:return '';
   }
@@ -825,8 +1073,8 @@ function langChip(f){
 async function languageAsk(s){
   const info=await request({project:langHome(s)},'languageStatus');
   const rows=info.servers.map(item=>`<div class="row item"><span class="grow">${esc(langNames[item.id]||item.id)} <small class="dim">${esc(item.languages.join('、'))}</small></span>
-    <span class="${item.installed?'':'dim'}">${item.running?'运行中':item.installed?'已安装':'未安装'}</span></div>`).join('');
-  show('语言服务',`<p class="dim">语言服务使用本机已安装的语言服务器，为 TypeScript 和 JavaScript 以外的语言提供语义高亮。应用不下载也不内置这些程序。</p>
+    <span class="${item.installed?'':'dim'}">${item.running?'运行中':item.installed?'已安装':'未安装'}</span>${item.installed?'':langGuide(item.id)}</div>`).join('');
+  show('语言服务',`<p class="dim">语言服务使用本机已安装的语言服务器，为 TypeScript 和 JavaScript 以外的语言提供语义高亮、诊断、悬停说明和跳转定义（⌘ 点击或 F12），具体取决于服务器。应用不下载也不内置这些程序。</p>
     ${rows}
     <p class="dim tiny">语言服务器会读取项目的构建配置，并可能执行其中的内容（例如 Swift 包清单、Go 工具链、Rust 构建脚本），权限与你在终端里运行它们相同。请只为可信的项目启用。启用只对这一个项目生效，服务器在最后一个相关文件关闭约两分钟后停止。</p>
     <div class="row footer">${btn('dismiss','关闭')}${info.enabled?btn('languageOff','为此项目停用','','danger'):btn('languageOn','为此项目启用','','primary')}</div>`);
@@ -855,15 +1103,35 @@ function changed(v,f){
   }
   if(was!==f.dirty)status();
 }
+// Left end of the editor toolbar: shows or hides the tree beside it, or goes back to the tree when there is one column.
+function treeButton(){
+  const box=$('treeButton'),look=!wide?'back':layout.treeOff?'show':'hide';
+  if(!box||box.dataset.look===look)return;
+  const focused=!!box.contains?.(document.activeElement);
+  box.dataset.look=look;
+  box.innerHTML=look==='back'?`<button class="linebtn" data-act="locate" title="返回文件树并定位当前文件" aria-label="返回文件树并定位当前文件">${ic('folder')}<span>文件树</span></button>`:
+    ib('treeToggle','panelL',look==='show'?'显示文件树':'收起文件树',look==='hide'?'active':'');
+  if(focused)box.querySelector('button')?.focus();
+}
 function editor(s){
-  const v=workspace(s),f=v.file,panel=$('panel'),monaco=window.agentTermEditor;
+  const v=workspace(s),f=v.file,panel=$('editorPane'),monaco=window.agentTermEditor;
+  const showing=monaco&&f?.preview&&previewKind(f.path),comparing=!!monaco&&!!f?.compare&&!!f.stale;
+  // Drawn again only for something else to show, or to take the focus or go to a line. A preview also follows the text.
+  const look=[f||(wide?layout.treeOff?'off':'wide':'narrow'),monaco||!!window.agentTermEditorLoading,showing?'='+textOf(f):'',comparing,f?.loads];
+  const same=halves.look&&look.every((item,i)=>item===halves.look[i]);
+  halves.look=look;
+  if(same&&!f?.focus&&!f?.line){
+    treeButton();
+    if(f&&$('ftabs')){fileTabs(v);notice(f);f.update?.();checkFile(s,f)}
+    return;
+  }
   if(!monaco&&window.agentTermEditorLoading){
     panel.innerHTML=empty('正在加载编辑器…','edit');
-    window.agentTermEditorLoading.then(()=>{if(workspace(active())===v&&v.tab==='edit'&&layout.inspector)inspector()});
+    window.agentTermEditorLoading.then(()=>{if(workspace(active())===v&&editorShown(v))inspector()});
     return;
   }
   if(!f){
-    panel.innerHTML=empty('选择文本文件以查看或编辑','edit',btn('file','浏览文件','folder','linebtn')+' '+btn('quickOpen','快速打开 ⌘P','search','linebtn'));
+    panel.innerHTML=empty('选择文本文件以查看或编辑','edit',(wide?layout.treeOff?btn('treeToggle','显示文件树','panelL','linebtn')+' ':'':btn('file','浏览文件','folder','linebtn')+' ')+btn('quickOpen','快速打开 ⌘P','search','linebtn'));
     return;
   }
   if(monaco&&!f.doc){
@@ -874,29 +1142,36 @@ function editor(s){
     f.text=f.base=undefined;
     serve(s,v,f);
   }
-  const kind=monaco?previewKind(f.path):'',preview=!!kind&&!!f.preview,compare=!!monaco&&!!f.compare&&!!f.stale;
+  const kind=monaco?previewKind(f.path):'',preview=!!kind&&!!f.preview,compare=comparing,cut=f.path.lastIndexOf('/')+1;
   panel.innerHTML=`<div class="ftabs row" id="ftabs"></div>
-    <div class="tools row"><span class="clip grow" title="${esc(f.path)}">${esc(f.path)}</span>
+    <div class="tools row"><span id="treeButton" class="row"></span><span class="filePath grow" title="${esc(f.path)}"><span class="clip dim">${esc(f.path.slice(0,cut))}</span><span class="clip">${esc(f.path.slice(cut))}</span></span>
     <span id="langChip" class="row">${langChip(f)}</span>${kind?btn('preview',preview?'编辑':'预览','','linebtn'):''}
     ${ib('reload','refresh','从磁盘重新读取')}${btn('save','保存','','linebtn')}</div>
     <div class="notice row" id="stale" hidden></div>
     <div class="grow editor" id="editorHost">${monaco?'':`<div id="gutter"></div>
     <textarea class="scroll" id="text" wrap="off" aria-label="文件内容" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>`}</div>
-    <div class="row bar dim tiny"><span id="editStatus" class="clip"></span><span class="end">⌘ S 保存 · ⌘ P 打开</span></div>`;
-  fileTabs(v);notice(f);
+    <div class="row bar dim tiny"><span id="editStatus" class="clip"></span><span id="problems"></span><span class="end editHint">⌘ S 保存 · ⌘ P 打开</span></div>`;
+  treeButton();fileTabs(v);notice(f);
   if(monaco){
     const host=$('editorHost');
     if(preview)monaco.preview(host,kind,textOf(f));
     else if(compare)monaco.compare(host,f.doc,f.stale.text);
-    else monaco.show(host,f.doc,f.line);
-    f.line=0;
+    else monaco.show(host,f.doc,f.line,f.column);
+    f.line=f.column=0;
     f.update=()=>{
       const info=f.doc.info();
       $('editStatus').textContent=f.saving?'正在保存…':(f.dirty?'未保存 · ':'')+
         `行 ${info.line}，列 ${info.column} · 共 ${info.lines} 行 · UTF-8 · ${info.eol} · ${info.language}`;
       document.querySelector('[data-act="save"]').disabled=f.saving||!f.dirty;
+      const found=f.doc.counts?.()||{},count=[[found.errors,'个错误'],[found.warnings,'个警告'],[found.infos,'条信息'],[found.hints,'条提示']]
+        .filter(item=>item[0]).map(item=>item[0]+' '+item[1]).join(' · ');
+      if($('problems').dataset.count!==count){
+        $('problems').dataset.count=count;
+        $('problems').innerHTML=count?`<button class="linebtn ${found.errors?'gitWarn':''}" data-act="nextProblem" title="跳到下一个问题（F8）">${count}</button>`:'';
+      }
     };
     monaco.oncursor=()=>{if(shownFile(v,f))f.update()};
+    monaco.onmention=(from,to)=>{const now=active(),file=now&&workspace(now).file;if(file)share(mention(file.path,false,from,to),'',now)};
     f.update();
     if(f.focus&&!preview)monaco.focus();
   }else{
@@ -922,6 +1197,9 @@ function editor(s){
     update();
     if(f.line){f.scroll=Math.max(0,(f.line-4)*22);f.line=0}
     field.scrollTop=f.scroll||0;
+    field.onblur=()=>{f.range=[field.selectionStart,field.selectionEnd]};
+    if(f.range)field.setSelectionRange?.(...f.range);
+    if(f.focus)field.focus({preventScroll:true});
   }
   f.focus=false;
   checkFile(s,f);
@@ -998,7 +1276,7 @@ function compareDraft(v,f,on){
   else{
     f.compare=true;f.preview=false;
     // Side by side needs room: borrow the whole window until the comparison ends.
-    if(!zoom&&$('inspector').clientWidth<760){zoom=true;f.zoomed=true;sizes()}
+    if(!zoom&&$('editorPane').clientWidth<760){zoom=true;f.zoomed=true;sizes()}
   }
   f.focus=true;inspector();
 }
@@ -1013,25 +1291,18 @@ function keepDraft(v,f){
   f.stale=null;endCompare(f);
   f.focus=true;status();inspector();
 }
-// First changed line of the hunk at the top of the visible diff.
-function diffLine(v){
-  const panel=$('diff'),rows=[...(panel?.querySelectorAll?.('.line.hunk')||[])];
-  let index=0,hunk=-1,to=0;
-  if(rows.length){
-    const limit=panel.getBoundingClientRect().top+panel.clientHeight/3;
-    rows.forEach((row,n)=>{if(row.getBoundingClientRect().top<=limit)index=n});
+// First changed line of the hunk shown at the top of the visible diff; the first hunk of a file further down.
+function diffLine(flow,item){
+  const rows=item.data?.rows||[],limit=Math.floor((flow.box.scrollTop-item.top-headH+(flow.box.clientHeight||0)/3)/rowH);
+  let at=-1;
+  rows.forEach((row,n)=>{if(row.hunk!=null&&(at<0||n<=limit))at=n});
+  for(let n=at+1,to=rows[at]?.to;at>=0;n++){
+    const row=rows[n];
+    if(!row||row.hunk!=null)return Math.max(1,to);
+    if(row.cls)return Math.max(1,row.cls==='add'?row.num:to);
+    if(row.num)to=row.num+1;
   }
-  for(const line of (v.lastDiff||'').split('\n')){
-    const match=line.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
-    if(match){
-      if(hunk===index)return to;
-      hunk++;to=Number(match[1]);
-    }else if(hunk>=0){
-      if(hunk===index&&(line[0]==='+'||line[0]==='-'))return Math.max(1,to);
-      if(line[0]==='+'||line[0]===' ')to++;
-    }
-  }
-  return hunk===index?Math.max(1,to):0;
+  return 0;
 }
 function fuzzy(query,path){
   const base=path.lastIndexOf('/')+1,inName=path.indexOf(query,base);
@@ -1102,7 +1373,8 @@ async function refreshGit(s,force=false){
       if(v.refreshing!==token)return;
       v.scoped={...scoped,session:s.id};
     }
-    v.git=data;v.gitError='';
+    // The same state keeps its object, so a later look at it by identity sees no change.
+    v.git=JSON.stringify(oldGit)===JSON.stringify(data)?oldGit:data;v.gitError='';
   }catch(error){
     if(v.refreshing!==token)return;
     v.git=null;v.gitError=message(error);
@@ -1112,13 +1384,12 @@ async function refreshGit(s,force=false){
     v.refreshing=null;
     if(workspace(active())!==v)return;
     status();tabs(v);
+    if(treeShown(v)&&(oldGit||null)!==(v.git||null))renderTree(active(),renderID);
     if(v.tab!=='review'||!layout.inspector||!$('panel').isConnected)return;
     const changed=JSON.stringify(oldGit)!==JSON.stringify(v.git)||oldError!==v.gitError||!!v.scope&&oldScoped!==JSON.stringify(v.scoped);
-    if(force||changed||!$('diff')){
-      const focused=document.activeElement?.id==='commit';
-      if(focused&&!force)return;
-      review(active());
-    }else if(v.pick)showDiff(active(),true);
+    // Diffs already shown stay until their new text is known to differ.
+    if(v.flow)v.flow.round++;
+    if(force||changed||!flowShown(v.flow))review(active());else flowPump(v.flow);
   }
 }
 const reasons={prompt:'提交提示时',resume:'继续运行时',manual:'手动创建',restore:'恢复前自动保存',discard:'丢弃差异块前自动保存'};
@@ -1136,141 +1407,359 @@ function scopeBar(v){
     ${seg('timeline',v.scope?.seq?'检查点 #'+v.scope.seq:'指定检查点…',!!v.scope?.seq,'自某个检查点以来的改动')}
     <span class="grow"></span>${ib('checkpoint','pin','创建检查点')}${ib('timeline','history','检查点时间线与恢复')}</div>`;
 }
+// ==== Diff stream: the differences of every listed file, one below the other in a single scroll box ====
+// Used by the review panel (v.flow) and by a commit's detail in the Git tab (g.detail.flow).
+// Every height is known in advance (a fixed header, fixed rows), so positions are computed and not
+// measured: a file that is not loaded yet is an empty box of an estimated height, and the scroll offset
+// is corrected whenever a height above it turns out different. Only files near the view are read and drawn.
+const headH=34,rowH=22,noteH=52,diffLimit=8000,diffReads=3,tintRows=800;
+let flowSerial=0;
+const flowNew=(boxId,key,ask)=>({boxId,key,ask,items:[],pick:null,want:null,at:null,hold:NaN,last:0,up:false,round:0,busy:0});
+const flowOf=v=>v?.tab==='git'?v.g?.detail?.flow:v?.tab==='review'?v.flow:null;
+const flowItem=(flow,id)=>flow?.items.find(item=>item.id===Number(id));
+const flowSize=item=>headH+(item.folded?0:item.height);
+// On screen: answers that arrive after the user went elsewhere are kept or dropped, but never drawn.
+const flowShown=flow=>!!flow&&flow.ticket===renderID&&layout.inspector&&flowOf(workspace(active()))===flow&&flow.box===$(flow.boxId)&&flow.box.isConnected;
+// Replaces markup only when it differs, so a refresh does not disturb hover, focus or selection.
+const put=(el,html)=>{if(el&&el.drawnHtml!==html)el.innerHTML=el.drawnHtml=html};
+const flowWatch=window.ResizeObserver?new ResizeObserver(()=>flowPump(flowOf(workspace(active())))):null;
+
+// Git's text as rows. The file header is left out (the title above the rows says the same), a mode change stays.
+function diffParse({text,version,hunks=0}){
+  const all=text.split('\n'),data={text,version,hunks,rows:[],add:0,del:0,cut:false,note:''};
+  if(all.at(-1)==='')all.pop();
+  const first=all.findIndex(line=>/^@@ -\d/.test(line)),mode=text.match(/^old mode (\d+)\nnew mode (\d+)$/m);
+  if(first<0){
+    data.note=/^(Binary files |GIT binary patch)/m.test(text)?'二进制文件，无可展示的文本差异':mode?'只有文件模式变化（'+mode[1]+' → '+mode[2]+'），无可展示的文本差异':
+      all.every(line=>/^(diff --git |index |new file mode |deleted file mode )/.test(line))?(all.length?'空文件，':'')+'无可展示的文本差异':'';
+    if(!data.note){data.rows=all.slice(0,diffLimit).map(line=>({text:line,cls:'',num:0}));data.cut=all.length>diffLimit}
+    return data;
+  }
+  let hunk=0,from=0,to=0,inside=false;
+  for(const line of [...all.slice(0,first).filter(line=>/^(old|new) mode /.test(line)),...all.slice(first)]){
+    const row={text:line,cls:'',num:0},match=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+    if(match){from=Number(match[1]);to=Number(match[2]);inside=true;row.cls='hunk';row.hunk=hunk++;row.to=to}
+    else if(line.startsWith('diff --git '))inside=false;
+    else if(inside&&line[0]==='+'){row.cls='add';row.num=to++;data.add++}
+    else if(inside&&line[0]==='-'){row.cls='del';row.num=from++;data.del++}
+    else if(inside&&line[0]===' '){row.num=to++;from++}
+    if(data.rows.length<diffLimit)data.rows.push(row);else data.cut=true;
+  }
+  return data;
+}
+function flowBody(flow,item){
+  const f=item.f,data=item.data,id=item.id;
+  if(!data)return '<div class="fileNote">正在读取差异…</div>';
+  if(data.error)return `<div class="fileNote"><span class="red">${esc(data.error)}</span> ${btn('flowRetry:'+id,'重试','refresh','linebtn')}</div>`;
+  if(!data.rows.length)return `<div class="fileNote">${esc(data.note)}</div>`;
+  return data.rows.map((row,n)=>{
+    let tools='';
+    // Discarding reverts the hunk on disk: unstaged, tracked files only.
+    if(row.hunk!=null){if(f.group!=null&&row.hunk<data.hunks)tools='<span class="hunkTools">'+btn('hunk:'+id+'-'+row.hunk,f.group?'取消暂存此块':'暂存此块',f.group?'minus':'plus','hunkBtn')+
+      (f.group||f.kind==='?'?'':btn('discard:'+id+'-'+row.hunk,'丢弃此块','undo','hunkBtn danger'))+'</span>'}
+    else if(row.num&&flow.quote)tools=ib('comment:'+id+'-'+n,'chat','将行内评论引用到终端','ref primary');
+    return `<div class="line ${row.cls}"><span class="num">${row.num||''}</span>${esc(row.text.length>5000?row.text.slice(0,5000)+' …（此行过长，已截断）':row.text)}${tools}</div>`;
+  }).join('')+(data.cut?'<div class="line"><span class="num"></span>仅显示前 '+diffLimit+' 行</div>':'');
+}
+// File name first, directory after it: in a narrow panel the directory is what gives way.
+function fileLabel(path){
+  const cut=path.lastIndexOf('/')+1;
+  return `<span class="fileName row grow"><span class="clip name">${esc(path.slice(cut))}</span><span class="clip dir">${esc(path.slice(0,Math.max(0,cut-1)))}</span></span>`;
+}
+const plusMinus=(add,del)=>add==null?'':`<span class="mono tiny counts"><span class="green">+${add}</span> <span class="red">-${del}</span></span>`;
+function flowDraw(flow,item){
+  const f=item.f,data=item.data,id=item.id,known=data?.rows?.length;
+  item.drawn=true;
+  item.el.innerHTML=`<div class="fileHead row"><button class="icon fold" data-act="flowFold:${id}" title="折叠或展开此文件" aria-label="折叠或展开此文件">${ic('down')}</button>
+    <span class="row grow" title="${esc(f.path)}">${fileLabel(f.path)}</span>${f.group?'<span class="fileTag">已暂存</span>':''}${plusMinus(known?data.add:f.add,known?data.del:f.del)}
+    ${(f.group!=null||f.scope)&&f.kind!=='D'?ib('editDiff:'+id,'file','在编辑器中打开'):''}
+    ${f.group!=null?`<button class="linebtn" data-act="stage:${id}" title="${f.group?'取消暂存此文件':'暂存此文件'}">${ic(f.group?'minus':'plus')}<span>${f.group?'取消暂存':'暂存'}</span></button>`:''}</div>
+    <div class="fileBody">${flowBody(flow,item)}</div>`;
+  if(known)tint(item,data).catch(()=>{});
+}
+// Syntax colours for one file on screen. The editor bundle tokenizes the new side (context and
+// added lines) and the old side (context and removed lines) separately, so each side reads as
+// continuous code. Without the bundle, or when the file changed or was unloaded meanwhile, the plain text stays.
+async function tint(item,data){
+  const editor=window.agentTermEditor,path=item.f.path;
+  if(!editor?.colorize||!item.el.querySelectorAll)return;
+  const rows=[...item.el.querySelectorAll('.line:not(.hunk)')].map(row=>({row,node:row.childNodes[1]}))
+    .filter(line=>line.row.firstChild?.textContent&&line.node?.nodeType===3&&'+- '.includes(line.node.nodeValue[0]));
+  // In slices with a pause between them, so a file with thousands of lines does not stop the scrolling.
+  for(let from=0;from<rows.length;from+=tintRows){
+    if(from)await new Promise(done=>setTimeout(done,20));
+    const part=rows.slice(from,from+tintRows),side=skip=>part.filter(line=>line.node.nodeValue[0]!==skip);
+    const current=()=>!item.gone&&item.data===data&&item.el.contains(part[0].row);
+    if(!current())return;
+    const fresh=side('-'),old=side('+'),text=list=>list.map(line=>line.node.nodeValue.slice(1)).join('\n');
+    // A new or deleted file has one side only; colouring no lines would still answer with one.
+    const [next,past]=await Promise.all([fresh,old].map(list=>list.length?editor.colorize(text(list),path):[]));
+    if(!current()||next.length!==fresh.length||past.length!==old.length)return;
+    const html=new Map();
+    old.forEach((line,i)=>html.set(line,past[i]));
+    fresh.forEach((line,i)=>html.set(line,next[i]));
+    for(const line of part){
+      if(line.node.parentNode!==line.row)continue;
+      const span=document.createElement('span');
+      span.className='code';
+      span.innerHTML=esc(line.node.nodeValue[0])+html.get(line);
+      line.row.replaceChild(span,line.node);
+    }
+  }
+}
+function flowMeasure(flow){
+  let top=0;
+  for(const item of flow.items){
+    const size=flowSize(item);
+    item.top=top;top+=size;
+    if(item.px!==size){item.px=size;item.el.style.height=size+'px'}
+    item.el.classList.toggle('folded',!!item.folded);
+  }
+}
+// What is at the top of the view: the file, how far into it, and how much of it is left below.
+function flowAt(flow){
+  const y=flow.box.scrollTop;
+  let item=flow.items[0];
+  for(const next of flow.items){if(next.top>y)break;item=next}
+  return {item,at:y-item.top,end:item.top+flowSize(item)-y,known:item.known};
+}
+// Puts that place back after heights changed. A file the user jumped to stays at the top until they scroll.
+function flowPlace(flow,p){
+  const item=p.item,size=flowSize(item);
+  const y=flow.want?flow.want.top:!p.known&&item.known&&flow.up?item.top+size-p.end:item.top+Math.min(p.at,Math.max(0,size-headH));
+  flow.box.scrollTop=Math.max(0,y);
+  // Read back: the browser limits and rounds it. The scroll event for this offset is ours, not the user's.
+  flow.hold=flow.last=flow.box.scrollTop;
+  flow.at=flowAt(flow);
+}
+const flowEnd=({box})=>box.scrollTop>0&&box.scrollTop+box.clientHeight>=box.scrollHeight-1;
+// Takes note of a scroll by the user. Asked before every correction too: the scroll event is delivered
+// later than the scroll, and a file read in between must not pull the view back to where it was.
+function flowMoved(flow){
+  const box=flow.box,y=box.scrollTop;
+  if(Math.abs(y-flow.hold)<=1||y===flow.last)return;
+  flow.up=y<flow.last;flow.hold=NaN;flow.want=null;flow.last=y;flow.at=flowAt(flow);
+  // The last files may be too short to ever reach the top: the end of the box belongs to the last one.
+  flow.pick=flowEnd(flow)?flow.items.at(-1):flow.at.item;
+  flowMark(flow);
+}
+function flowScroll(flow){
+  if(!flowShown(flow))return;
+  flowMoved(flow);flowPump(flow);
+}
+// Draws and reads what is near the view, and empties what is far from it (its height stays).
+function flowPump(flow){
+  if(!flowShown(flow))return;
+  const box=flow.box,y=box.scrollTop,h=box.clientHeight||600,wait=[];
+  let held=false;
+  for(const item of flow.items){
+    const end=item.top+flowSize(item),gap=Math.max(0,y-end,item.top-y-h);
+    if(gap<=3*h){if(!item.drawn)flowDraw(flow,item)}
+    else if(item.drawn){
+      // The box keeps the width it had, otherwise a sideways scroll offset would jump.
+      if(!held){held=true;flow.wrap.style.minWidth=(flow.wrap.offsetWidth||0)+'px'}
+      item.el.innerHTML='';item.drawn=false;item.data=null;
+    }
+    if(!item.loading&&!item.folded&&(item.data?end>y&&item.top<y+h&&item.round!==flow.round:gap<=h))wait.push([gap,item]);
+  }
+  wait.sort((a,b)=>a[0]-b[0]);
+  while(flow.busy<diffReads&&wait.length)flowLoad(flow,wait.shift()[1]);
+}
+async function flowLoad(flow,item){
+  const round=flow.round;
+  let data;
+  item.loading=true;flow.busy++;
+  // Electron answers {text,version,hunks}; the Swift host answers with plain text and gets no hunk buttons.
+  try{const answer=await flow.ask(item.f);data=diffParse(typeof answer==='string'?{text:answer}:answer)}
+  catch(error){data={error:message(error),rows:[]}}
+  item.loading=false;flow.busy--;
+  if(!item.gone){
+    item.round=round;
+    const old=item.data;
+    if(!old||old.text!==data.text||old.version!==data.version||old.error!==data.error)flowFill(flow,item,data);
+  }
+  flowPump(flow);
+}
+function flowFill(flow,item,data){
+  const old=item.data,shown=flowShown(flow);
+  if(shown)flowMoved(flow);
+  const p=shown&&flowAt(flow);
+  // Lines may have come or gone above the one being read: follow its text, not its index.
+  if(p&&p.item===item&&old?.rows.length&&data.rows.length&&p.at>=rowH){
+    const row=Math.floor(p.at/rowH),text=old.rows[row]?.text;
+    for(let d=0;d<data.rows.length+row;d++){
+      const at=[row-d,row+d].find(n=>data.rows[n]?.text===text);
+      if(at!=null){p.at+=(at-row)*rowH;break}
+    }
+  }
+  Object.assign(item,{data,known:true,drawn:false,height:data.rows.length?(data.rows.length+(data.cut?1:0))*rowH:noteH});
+  if(!shown)return;
+  flowMeasure(flow);flowDraw(flow,item);flowPlace(flow,p);
+  // A file shorter than estimated can bring the end into view, and the browser reports no scroll for that.
+  if(!flow.want&&flowEnd(flow)&&flow.pick!==flow.items.at(-1)){flow.pick=flow.items.at(-1);flowMark(flow)}
+}
+// Takes a new list of files. Files that stay keep their element, content, fold and place.
+function flowSet(flow,files){
+  const was=flow.items,old=new Map(was.map(item=>[item.key,item])),shown=flowShown(flow);
+  if(shown)flowMoved(flow);
+  let at=shown?flowAt(flow):flow.at;
+  const items=files.map(f=>{
+    const key=(f.group?'staged':'')+'\0'+f.path,item=old.get(key);
+    if(item){old.delete(key);if(item.f.kind!==f.kind)item.drawn=false;item.f=f;return item}
+    const el=document.createElement('section');
+    el.className='flowFile';
+    const lines=f.add==null?12:Math.min(diffLimit,f.add+f.del+8);
+    return {id:++flowSerial,key,f,el,height:lines*rowH,known:false,drawn:false,loading:false,folded:false,data:null,round:0,top:0};
+  });
+  const focused=shown&&[...old.values()].some(item=>item.el.contains?.(document.activeElement));
+  for(const item of old.values()){item.gone=true;item.el.remove()}
+  // A file that left the list (staged, committed) hands over to the next one of its group.
+  const heir=item=>{
+    if(!item?.gone)return item;
+    const near=step=>{for(let n=was.indexOf(item);was[n];n+=step)if(!was[n].gone&&was[n].f.group===item.f.group)return was[n]};
+    return near(1)||near(-1)||items.find(other=>other.f.path===item.f.path)||items[0];
+  };
+  if(at?.item.gone)at={item:heir(at.item),at:0,end:0,known:true};
+  Object.assign(flow,{items,at,pick:heir(flow.pick)||items[0],want:heir(flow.want)});
+  if(!shown)return;
+  let next=flow.wrap.firstElementChild;
+  for(const {el} of items){
+    if(el===next)next=next.nextElementSibling;
+    else if(next)next.before(el);
+    else flow.wrap.append(el);
+  }
+  flowList(flow);flowMeasure(flow);flowPlace(flow,at);flowMark(flow);flowPump(flow);
+  if(focused)flow.box.focus({preventScroll:true});
+}
+function flowList(flow){
+  const mark=f=>`<span class="mono kind ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span>`;
+  const sum=flag=>flow.items.filter(item=>item.f.group===flag).length;
+  put($('flowList'),flow.items.map(({id,f},i)=>(f.group!=null&&f.group!==flow.items[i-1]?.f.group?`<div class="groupLabel">${f.group?'已暂存':'未暂存'} · ${sum(f.group)}</div>`:'')+
+    `<button class="file" id="flowRow${id}" data-act="diff:${i}" title="${esc(f.path)}">${ic('file')}${fileLabel(f.path)}${f.add!==undefined?f.add===null?'<span class="dim tiny">二进制</span>':plusMinus(f.add,f.del):''}${mark(f)}</button>`).join(''));
+}
+function flowMark(flow){
+  const item=flow.pick,n=flow.items.indexOf(item),all=flow.items.length;
+  put($('flowBar'),`${ib('flowList',layout.listOff?'right':wide?'panelL':'down',layout.listOff?'展开文件列表':'收起文件列表')}<span class="dim pos">第 ${n+1} / 共 ${all} 个</span>
+    ${layout.listOff?`<span class="row grow" title="${esc(item.f.path)}">${fileLabel(item.f.path)}</span>`:'<span class="grow"></span>'}
+    ${ib('flowPrev','up','上一个文件  [')}${ib('flowNext','arrowDown','下一个文件  ]')}`);
+  const row=$('flowRow'+item.id),list=$('flowList');
+  row?.classList.toggle('selected',true);
+  if(flow.marked===item)return;
+  if(flow.marked){$('flowRow'+flow.marked.id)?.classList.toggle('selected',false);flow.marked.el.classList.toggle('cur',false)}
+  flow.marked=item;item.el.classList.toggle('cur',true);
+  const a=row?.getBoundingClientRect?.(),b=list?.getBoundingClientRect?.();
+  if(a&&b?.height&&(a.top<b.top||a.bottom>b.bottom))list.scrollTop+=a.top<b.top?a.top-b.top-28:a.bottom-b.bottom+8;
+}
+// The list and the stream. Two columns when the panel is wide, one above the other when it is not;
+// with the list put away one line says which file this is. `foot` goes below the list, or below everything.
+function flowShell(flow,foot=''){
+  const list='<div id="flowBar" class="flowBar row"></div><div class="files scroll" id="flowList"></div>';
+  const main=`<div class="lines scroll grow flowBox" id="${flow.boxId}" tabindex="0" role="region" aria-label="差异内容"></div>`;
+  return layout.listOff?'<div id="flowBar" class="flowBar row"></div>'+main+foot:wide?split('list',list+foot,main):split('rows',list,main)+foot;
+}
+// Fills the markup of flowShell. The files keep their elements, so coming back redraws nothing that is still loaded.
+function flowMount(flow,s){
+  const quote=flow.boxId==='diff'&&s.agent!=='shell'&&live(s.id);
+  if(flow.quote!==quote){flow.quote=quote;for(const item of flow.items)item.drawn=false}
+  const box=flow.box=$(flow.boxId);
+  flow.ticket=renderID;flow.wrap=document.createElement('div');flow.wrap.className='flow';
+  flow.wrap.append(...flow.items.map(item=>item.el));
+  box.textContent='';box.append(flow.wrap);
+  flow.marked?.el.classList.toggle('cur',false);flow.marked=null;
+  flowList(flow);flowMeasure(flow);
+  flowPlace(flow,flow.at||{item:flow.items[0],at:0,end:0,known:true});
+  flowMark(flow);
+  box.onscroll=()=>flowScroll(flow);
+  flowWatch?.disconnect();flowWatch?.observe(box);
+  flowPump(flow);
+}
+function flowGo(flow,item,open){
+  if(!item||!flowShown(flow))return;
+  if(open)item.folded=false;
+  flow.pick=flow.want=item;
+  flowMeasure(flow);flowPlace(flow,flowAt(flow));flowMark(flow);flowPump(flow);
+}
+const flowStep=(flow,by)=>flowGo(flow,flow?.items[flow.items.indexOf(flow.pick)+by]);
+function flowFold(flow,item){
+  if(!item||!flowShown(flow))return;
+  flowMoved(flow);
+  const p=flowAt(flow);
+  item.folded=!item.folded;
+  if(p.item===item)p.at=0;
+  if(flow.want!==item)flow.want=null;
+  flowMeasure(flow);flowPlace(flow,p);flowPump(flow);
+}
+document.addEventListener('keydown',e=>{
+  const by=e.metaKey||e.ctrlKey?0:e.altKey?({ArrowDown:1,ArrowUp:-1})[e.key]:({']':1,'[':-1})[e.key];
+  if(!by||e.isComposing||dialog.open||!e.target.closest?.('.flowBox,.files,.flowBar')||e.target.closest('input,textarea,select'))return;
+  const flow=flowOf(workspace(active()));
+  if(flowShown(flow)){e.preventDefault();flowStep(flow,by)}
+});
+// ==== end of diff stream ====
 function review(s){
-  const v=workspace(s),git=v.git;
-  const panel=$('panel');
-  if(!git){panel.innerHTML=empty(v.gitError||'无法读取仓库','branch',btn('refresh','重试','refresh','linebtn'));return}
-  const refresh=gitRow(s,git)+scopeBar(v);
+  const v=workspace(s),git=v.git,panel=$('panel');
+  const blank=html=>{v.flow=null;panel.innerHTML=html};
+  if(!git)return blank(empty(v.gitError||'无法读取仓库','branch',btn('refresh','重试','refresh','linebtn')));
+  let top=gitRow(s,git)+scopeBar(v),files,ready=0;
   if(v.scope){
     // Read-only: no staging, no commit. Inline comments still go to the terminal.
     const data=v.scoped?.session===s.id?v.scoped:null;
-    if(!data||data.error){
-      v.list=[];v.pick=null;
-      panel.innerHTML=refresh+empty(data?data.error:'正在比较检查点…','history',btn('checkpoint','创建检查点','pin','linebtn'));return
-    }
-    v.list=data.files.map(f=>({...f,scope:true}));
-    v.pick=v.list.find(f=>f.path===v.pick?.path)||v.list[0];
-    const label=`<div class="groupLabel">自检查点 #${data.seq}（${stamp(data.time)} · ${reasons[data.reason]||''}）以来 · ${v.list.length}</div>`+
-      (data.skipped?`<div class="groupLabel">另有 ${data.skipped} 个过大或属于嵌套仓库的未跟踪文件不在比较范围内</div>`:'');
-    if(!v.list.length){panel.innerHTML=refresh+label+empty('自此检查点以来没有文件改动','tick');return}
-    panel.innerHTML=refresh+`<div class="files scroll">${label}${v.list.map((f,i)=>`<button class="file ${v.pick===f?'selected':''}" data-act="diff:${i}" title="${esc(f.path)}">
-      ${ic('file')}<span class="clip grow">${esc(f.path)}</span><span class="mono ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span></button>`).join('')}</div>
-    <div class="bar row"><span class="clip grow" title="${esc(v.pick.path)}">${esc(basename(v.pick.path))}</span>
-      ${v.pick.kind!=='D'?ib('editDiff','file','在编辑器中打开'):''}${btn('restoreAsk:'+data.seq,'恢复到此检查点…','undo','linebtn')}</div>
-    <div class="lines scroll grow" id="diff"></div>`;
-    showDiff(s);
-    return;
+    if(!data||data.error)return blank(top+empty(data?data.error:'正在比较检查点…','history',btn('checkpoint','创建检查点','pin','linebtn')));
+    files=data.files.map(f=>({...f,scope:true}));
+    top+=`<div class="sinceBar row"><span class="grow">自检查点 #${data.seq}（${stamp(data.time)} · ${reasons[data.reason]||''}）以来 · ${files.length}${
+      data.skipped?`<br>另有 ${data.skipped} 个过大或属于嵌套仓库的未跟踪文件不在比较范围内`:''}</span>${files.length?btn('restoreAsk:'+data.seq,'恢复到此检查点…','undo','linebtn'):''}</div>`;
+    if(!files.length)return blank(top+empty('自此检查点以来没有文件改动','tick'));
+  }else{
+    files=[false,true].flatMap(flag=>git.files.filter(f=>flag?f.staged:f.unstaged).map(f=>({...f,group:flag})));
+    ready=files.filter(f=>f.group).length;
+    if(!files.length)return blank(top+empty('工作区没有更改','tick'));
   }
-  const files=git.files;
-  const groups=[false,true].map(flag=>files.filter(f=>flag?f.staged:f.unstaged).map(f=>({...f,group:flag})));
-  v.list=groups.flat();
-  v.pick=v.list.find(f=>f.path===v.pick?.path&&f.group===v.pick.group)||v.list.find(f=>f.path===v.pick?.path)||v.list[0];
-  if(!files.length){panel.innerHTML=refresh+empty('工作区没有更改','tick');return}
-  const list=groups.map((group,i)=>group.length?
-    `<div class="groupLabel">${i?'已暂存':'未暂存'} · ${group.length}</div>`+
-    group.map(f=>`<button class="file ${v.pick===f?'selected':''}" data-act="diff:${v.list.indexOf(f)}" title="${esc(f.path)}">
-      ${ic('file')}<span class="clip grow">${esc(f.path)}</span><span class="mono ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span></button>`).join(''):'').join('');
-  panel.innerHTML=refresh+`<div class="files scroll">${list}</div>
-    <div class="bar row"><span class="clip grow" title="${esc(v.pick.path)}">${esc(basename(v.pick.path))}</span>
-      ${v.pick.kind!=='D'?ib('editDiff','file','在编辑器中打开'):''}
-      ${btn('stage',v.pick.group?'取消暂存':'暂存',v.pick.group?'minus':'plus','linebtn')}</div>
-    <div class="lines scroll grow" id="diff"></div>
-    <div class="commit col"><input class="field" aria-label="提交信息" id="commit" placeholder="输入提交信息" maxlength="1000">
-      <button class="primary" data-act="commit" ${groups[1].length?'':'disabled'}>${ic('check')}${groups[1].length?'提交已暂存更改 ('+groups[1].length+')':'请先暂存文件'}</button></div>`;
-  $('commit').value=v.commit;
-  $('commit').oninput=e=>v.commit=e.target.value;
-  showDiff(s);
-}
-async function showDiff(s,soft=false){
-  const v=workspace(s),f=v.pick,panel=$('diff');
-  if(!panel||!f)return;
-  if(!soft)panel.textContent='  正在读取差异…';
-  let diff,detail={};
-  try{
-    // Electron answers {text,version,hunks}; the Swift host answers with plain text and gets no hunk buttons.
-    const data=f.scope?await request(s,'checkpointDiff',{session:s.id,seq:v.scope?.seq,path:f.path}):
-      await request(s,'diff',{path:f.path,staged:f.group,detail:true});
-    if(typeof data==='string')diff=data;else{detail=data;diff=data.text}
-  }catch(error){diff=message(error)}
-  if(!panel.isConnected||v.pick!==f||soft&&v.lastDiff===diff&&v.diffVersion===detail.version)return;
-  v.lastDiff=diff;v.diffVersion=detail.version;
-  let hunk=0;
-  const position=panel.scrollTop;
-  let from=0,to=0;
-  const lines=diff.split('\n');
-  v.lines=[];
-  const showLimit=8000;
-  const html=lines.slice(0,showLimit).map(line=>{
-    let cls='',num='',ref='';
-    const match=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
-    if(match){
-      from=Number(match[1]);to=Number(match[2]);cls='hunk';
-      // Discarding reverts the hunk on disk: unstaged, tracked files only.
-      if(detail.hunks&&!f.scope)ref=btn('hunk:'+hunk,f.group?'取消暂存此块':'暂存此块',f.group?'minus':'plus','hunkBtn')+
-        (f.group||f.kind==='?'?'':btn('discard:'+hunk,'丢弃此块','undo','hunkBtn danger'));
-      hunk++;
+  const seq=v.scope?.seq,key=v.scope?'checkpoint '+s.id+' '+seq:'work';
+  if(v.flow?.key!==key)v.flow=flowNew('diff',key,v.scope?f=>request(s,'checkpointDiff',{session:s.id,seq,path:f.path}):
+    f=>request(s,'diff',{path:f.path,staged:f.group,detail:true}));
+  const flow=v.flow,shape=[wide,!!layout.listOff].join();
+  flowSet(flow,files);
+  const keep=flowShown(flow)&&flow.shape===shape,field=!keep&&document.activeElement?.id==='commit'?document.activeElement:null;
+  if(!keep){
+    const caret=field&&[field.selectionStart,field.selectionEnd];
+    flow.shape=shape;
+    panel.innerHTML='<div id="reviewTop"></div>'+flowShell(flow,v.scope?'':`<div class="commit ${wide&&!layout.listOff?'col':'flat'}">
+      <input class="field" aria-label="提交信息" id="commit" placeholder="输入提交信息" maxlength="1000"><button class="primary" data-act="commit" id="commitGo"></button></div>`);
+    if(!v.scope){
+      $('commit').value=v.commit;
+      $('commit').oninput=e=>v.commit=e.target.value;
+      if(field){$('commit').focus();$('commit').setSelectionRange?.(...caret)}
     }
-    else if((from||to)&&['+','-',' '].includes(line[0])){
-      if(line[0]==='+'){cls='add';num=to++}
-      else if(line[0]==='-'){cls='del';num=from++}
-      else{num=to++;from++}
-      if(s.agent!=='shell'&&live(s.id)){
-        const index=v.lines.push({num,old:cls==='del',path:f.path})-1;
-        ref=ib('comment:'+index,'chat','将行内评论引用到终端','ref primary');
-      }
-    }
-    return `<div class="line ${cls}"><span class="num">${num}</span>${esc(line)}${ref}</div>`;
-  }).join('');
-  panel.innerHTML=diff?'<div style="min-width:max-content">'+html+(lines.length>showLimit?'仅显示前 8000 行':'')+'</div>':'  无可展示的文本差异';
-  panel.scrollTop=position;
-  tint(panel,v,diff,f.path).catch(()=>{});
-}
-// Syntax colours for the diff on screen. The editor bundle tokenizes the new side (context and
-// added lines) and the old side (context and removed lines) separately, so each side reads as
-// continuous code. Without the bundle, or when the diff changed meanwhile, the plain text stays.
-async function tint(panel,v,diff,path){
-  const editor=window.agentTermEditor;
-  if(!editor?.colorize||!panel.querySelectorAll)return;
-  const rows=[...panel.querySelectorAll('.line:not(.hunk)')].map(row=>({row,node:row.childNodes[1]}))
-    .filter(item=>item.row.firstChild?.textContent&&item.node?.nodeType===3&&'+- '.includes(item.node.nodeValue[0]));
-  if(!rows.length)return;
-  const side=skip=>rows.filter(item=>item.node.nodeValue[0]!==skip);
-  const fresh=side('-'),old=side('+'),text=list=>list.map(item=>item.node.nodeValue.slice(1)).join('\n');
-  const [next,past]=await Promise.all([editor.colorize(text(fresh),path),editor.colorize(text(old),path)]);
-  if(!panel.isConnected||v.lastDiff!==diff||next.length!==fresh.length||past.length!==old.length)return;
-  const html=new Map();
-  old.forEach((item,i)=>html.set(item,past[i]));
-  fresh.forEach((item,i)=>html.set(item,next[i]));
-  for(const item of rows){
-    if(item.node.parentNode!==item.row)continue;
-    const span=document.createElement('span');
-    span.className='code';
-    span.innerHTML=esc(item.node.nodeValue[0])+html.get(item);
-    item.row.replaceChild(span,item.node);
   }
+  put($('reviewTop'),top);
+  if(!v.scope){
+    if($('commit').value!==v.commit)$('commit').value=v.commit;
+    put($('commitGo'),ic('check')+(ready?'提交已暂存更改 ('+ready+')':'请先暂存文件'));$('commitGo').disabled=!ready;
+  }
+  if(!keep)flowMount(flow,s);
 }
-async function mutateGit(s,op,hunk){
-  const v=workspace(s);
-  if(v.busy||!v.pick||v.scope)return;
+// `id` names the file by its place in the stream, never by what is selected: several files are on
+// screen at once, and one path can be listed both as unstaged and as staged.
+async function mutateGit(s,op,id,hunk){
+  const v=workspace(s),item=flowItem(v?.flow,id),f=item?.f;
+  if(!v||v.busy||v.scope||op!=='commit'&&!f)return;
   // A hunk is named by position plus the digest of the diff on screen. The main
   // process rebuilds the patch and refuses when that digest no longer matches.
-  const args=op==='commit'?{message:v.commit.trim(),stagedVersion:v.git.stagedVersion}:
-    op==='hunk'?{path:v.pick.path,staged:v.pick.group,hunk,version:v.diffVersion}:
-    op==='discard'?{path:v.pick.path,hunk,version:v.diffVersion,session:s.id}:{path:v.pick.path};
+  const version=item?.data?.version,args=op==='commit'?{message:v.commit.trim(),stagedVersion:v.git.stagedVersion}:
+    op==='hunk'?{path:f.path,staged:f.group,hunk,version}:
+    op==='discard'?{path:f.path,hunk,version,session:s.id}:{path:f.path};
   if(op==='hunk'||op==='discard'){
-    if(!args.version||!Number.isInteger(hunk))return;
-    if(op==='discard'&&(v.pick.group||v.pick.kind==='?'||!confirm('丢弃此差异块？\n\n'+v.pick.path+' 中这一块未暂存的修改将从工作区撤销。\n丢弃前会自动创建检查点，可在检查点时间线中恢复。')))return;
+    if(!version||!Number.isInteger(hunk)||hunk<0||hunk>=item.data.hunks)return;
+    if(op==='discard'&&(f.group||f.kind==='?'||!confirm('丢弃此差异块？\n\n'+f.path+' 中这一块未暂存的修改将从工作区撤销。\n丢弃前会自动创建检查点，可在检查点时间线中恢复。')))return;
   }else if(op==='commit'){
     if(!args.message)return notify('请填写提交信息');
     if(!confirm('提交下列已暂存文件？\n\n'+v.git.files.filter(f=>f.staged).map(f=>f.path).join('\n')+'\n\n'+args.message))return;
-  }else op=v.pick.group?'unstage':'stage';
+  }else op=f.group?'unstage':'stage';
   v.busy=true;
   try{
     const result=await request(s,op,args);
     if(op==='commit'){v.commit='';notify('已提交至本地仓库')}
     if(op==='discard')notify('已丢弃此差异块。丢弃前的状态保存在检查点 #'+result.checkpoint);
-    if(op==='stage')v.pick.group=true;
-    if(op==='unstage')v.pick.group=false;
   }finally{
     v.busy=false;
     refreshGit(s,true);
@@ -1326,7 +1815,7 @@ async function restore(s){
   }finally{
     v.busy=false;
     v.tree=new Map();v.loading=new Set();
-    if(workspace(active())===v){if(v.tab==='review')refreshGit(s,true);else if(v.tab==='file')inspector()}
+    if(workspace(active())===v){if(v.tab==='review')refreshGit(s,true);else if(treeShown(v))inspector()}
   }
 }
 
@@ -1619,6 +2108,50 @@ async function manage(key,arg,button){
   }
   return false;
 }
+// ==== Snippets from plugins (Docs/Plugins.md 3.4) ====
+// A snippet is filled in as a draft and never submitted. `command` is one line; `text` may span
+// lines and then travels as one bracketed paste. Everything here is manifest text: escaped when
+// shown, and stripped of control characters by the terminal when filled in.
+const snipBody=item=>typeof item.text==='string'&&item.text?item.text:String(item.command||'');
+const snipTarget=item=>['agent','any'].includes(item.target)?item.target:'shell';
+const snipParams=item=>(Array.isArray(item.params)?item.params:[]).filter(p=>p&&typeof p.name==='string'&&/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(p.name)).slice(0,8);
+const snipWord=(value,max)=>typeof value==='string'?value.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g,' ').trim().slice(0,max):'';
+// One line under the title: kind, group, then the description or the start of the text.
+function snipDetail(item){
+  const first=snipBody(item).split('\n').find(line=>line.trim())||'';
+  return [snipTarget(item)==='agent'?'提示词片段':'命令片段',snipWord(item.group,30),snipWord(item.description,200)||first.trim().slice(0,200)].filter(Boolean).join(' · ');
+}
+// The session a snippet goes to: the current one, or the other half of a split, if it is the right kind.
+function snipSession(item){
+  const kind=snipTarget(item);
+  return [active(),session(pair)].find(o=>o&&live(o.id)&&running.get(o.id).term&&(kind==='any'||(kind==='shell')===(o.agent==='shell')));
+}
+const snipWrong=item=>({agent:'这条片段是给助手的提示词，只填入助手会话。请先选中一个正在运行的助手会话。',
+  any:'请先选中一个正在运行的会话，再填入片段。'}[snipTarget(item)]||'命令片段只填入 Shell 会话。请先选中一个正在运行的 Shell 会话。');
+function snipAsk(item,index){
+  const params=snipParams(item);
+  form.snippet={key:item.key,index};
+  show('填写参数',`<p class="dim">${esc(item.title)}${snipWord(item.description,200)?'<br><span class="tiny">'+esc(snipWord(item.description,200))+'</span>':''}</p>
+    ${params.map((p,n)=>`<h4>${esc(snipWord(p.label,60)||p.name)}</h4><input class="field" id="snipParam${n}" aria-label="${esc(snipWord(p.label,60)||p.name)}" value="${esc(snipWord(p.default,200))}" maxlength="1000" autocomplete="off" spellcheck="false">`).join('')}
+    <p class="dim tiny">填好后内容只填入输入处，不会替你按回车。</p>
+    ${footer('snippetFill','填入')}`,'snipParam0');
+  $('snipParam0')?.select?.();
+}
+// values: what the user typed for each declared parameter. A value is never read as a placeholder again.
+function snipFill(item,values={}){
+  const target=snipSession(item);
+  if(!target)return notify(snipWrong(item));
+  const body=snipBody(item).replace(/\{\{([A-Za-z][A-Za-z0-9_]{0,31})\}\}/g,(all,name)=>Object.hasOwn(values,name)?values[name]:all)
+    .replace(/\r\n?/g,'\n').replace(/\n+$/,'').slice(0,16000);
+  const term=running.get(target.id).term,lines=body.includes('\n'),helper=target.agent!=='shell';
+  // An assistant that waits for an answer takes single keys: text put there could give the answer.
+  if(helper&&states.get(target.id)?.state==='approval')return notify('「'+target.title+'」正在等待你的审批，片段没有填入。');
+  // Without bracketed paste every line break would be a Return, and in an assistant every character a key.
+  if((lines||helper)&&!term.pastes?.())return notify('「'+target.title+'」的终端没有开启括号粘贴，'+(lines?'多行片段':'片段')+'无法作为一次粘贴填入，已取消。');
+  zoom=false;sizes();
+  if(lines||helper)term.write(body,true);else term.write(body);
+  return notify('已填入「'+target.title+'」，'+(target.agent==='shell'?'检查后按回车执行':'检查后按回车发送'));
+}
 function search(mode){
   searchMode=mode;
   show(mode==='split'?'选择另一个会话':'搜索与命令',
@@ -1633,10 +2166,10 @@ function results(){
     [s.title,s.agent,s.project,s.base,label(s.base)].some(text=>text.toLowerCase().includes(q)));
   const ops=split?[['newPair','新建并排 Shell','terminal']]:
     [['new','新建会话','plus'],['open','打开项目','folderPlus'],['inbox','等待处理的会话','inbox'],['file','浏览文件','folder'],
-     ['review','审阅更改','diff'],...gitCommands(),['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['languageAsk','语言服务（语义高亮）','edit'],['legend','状态说明','info'],['help','使用指南','keyboard']];
+     ['review','审阅更改','diff'],...gitCommands(),['checkpoint','创建检查点','pin'],['timeline','检查点时间线','history'],['trees','管理工作树','box'],['split',pair?'退出分屏':'平铺会话','split'],['languageAsk','语言服务','edit'],['legend','状态说明','info'],['help','使用指南','keyboard']];
   // From plugins: [action, title, icon, detail]. Titles and details are manifest text and are escaped.
   const extras=split?[]:[
-    ...plugged.snippets.map((item,n)=>['snippet:'+n,item.title,'terminal','命令片段 · '+item.command]),
+    ...plugged.snippets.map((item,n)=>['snippet:'+n,item.title,'terminal',snipDetail(item),snipBody(item)]),
     ...plugged.templates.map((item,n)=>['template:'+n,'会话模板：'+item.name,'box','创建 '+item.sessions.length+' 个会话']),
     ...(plugged.themes.length?[['theme:-1','主题：默认','spark',layout.theme?'':'当前主题'],
       ...plugged.themes.map((item,n)=>['theme:'+n,'主题：'+item.name,'spark',item.key===layout.theme?'当前主题':''])]:[])];
@@ -1644,7 +2177,7 @@ function results(){
     `<span class="clip grow">${esc(s.title)}<small>${esc(label(s.base))} · ${esc(agentName(s.agent))}${s.archived?' · 已归档':''}</small></span>
       ${phase(s).html}`,'','item')).join('')+
     ops.filter(([,label])=>label.toLowerCase().includes(q)).map(args=>btn(...args,'item')).join('')+
-    extras.filter(([,title,,detail])=>(title+' '+detail).toLowerCase().includes(q)).map(([act,title,icon,detail])=>
+    extras.filter(([,title,,detail,more=''])=>(title+' '+detail+' '+more).toLowerCase().includes(q)).map(([act,title,icon,detail])=>
       btn(act,`<span class="clip grow">${esc(title)}${detail?'<small>'+esc(detail)+'</small>':''}</span>`,icon,'item')).join('')+pluginResults(q,split)||smallNotice('无匹配结果');
 }
 function help(){
@@ -1695,13 +2228,25 @@ async function dispatch(action,button){
     }
     case 'snippet':{
       const item=plugged.snippets[i];
-      const target=[s,session(pair)].find(o=>o&&o.agent==='shell'&&live(o.id)&&running.get(o.id).term);
       if(!item)return;
-      if(!target)return notify('命令片段只填入 Shell 会话。请先选中一个正在运行的 Shell 会话。');
-      zoom=false;sizes();
-      // Typed at the prompt as a draft. The terminal strips control characters, so nothing submits it.
-      running.get(target.id).term.write(String(item.command).slice(0,500));
-      return notify('已填入「'+target.title+'」的提示符，检查后按回车执行');
+      if(!snipSession(item))return notify(snipWrong(item));
+      if(snipParams(item).length)return snipAsk(item,i);
+      // Filled in as a draft. The terminal strips control characters, so nothing submits it.
+      return snipFill(item);
+    }
+    case 'snippetFill':{
+      const asked=form.snippet,item=asked&&plugged.snippets[asked.index];
+      form.snippet=null;
+      if(!asked)return;
+      if(!item||item.key!==asked.key)return notify('这条片段已不可用。');
+      return snipFill(item,Object.fromEntries(snipParams(item).map((p,n)=>[p.name,snipWord($('snipParam'+n)?.value??p.default,1000)])));
+    }
+    // Install instructions a plugin declared for its assistant or language server. The window only
+    // names the contribution: the main process finds the address and opens it in the browser.
+    case 'agentGuide':case 'serverGuide':{
+      const item=key==='agentGuide'?plugged.agents.find(a=>a.key===session(arg)?.agent):plugged.languageServers[i];
+      if(!item||!guideHost(item))return;
+      return api('pluginGuide',{key:item.key}).then(()=>notify('已在浏览器中打开安装说明'),error=>notify('无法打开安装说明：'+message(error)));
     }
     case 'theme':{
       const item=plugged.themes[i];
@@ -1748,20 +2293,36 @@ async function dispatch(action,button){
       sessions.unshift({id:pair,agent:'shell',title:'Shell · '+basename(s.base),project:s.project,base:s.base});
       store();layout.inspector=false;zoom=false;display();return;
     case 'pair':pair=arg;layout.inspector=false;zoom=false;display();return;
-    case 'file':case 'edit':case 'review':return changeTab(key);
+    case 'file':
+      // The tab both halves share goes back to them as they are; anything else that asks for the files wants the tree.
+      if(s&&wide&&button?.closest?.('#tabs'))return changeTab(filesTab(v)?v.tab:v.file?'edit':'file');
+      changeTab('file');
+      if(s&&wide&&layout.treeOff)treeToggle(v);
+      return;
+    case 'treeToggle':if(s&&wide)treeToggle(v);return;
+    case 'edit':case 'review':return changeTab(key);
     case 'path':{
       const node=v.paths[i];
-      if(!node.dir)return readFile(s,node.path);
-      if(v.dirs.has(node.path))v.dirs.delete(node.path);else v.dirs.add(node.path);
+      if(!node.dir)return readFile(s,node.path,false,0,false,0,!!$('tree').contains?.(document.activeElement));
+      v.cursor=node.path;
+      if(v.dirs.has(node.path)){v.dirs.delete(node.path);v.deep.delete(node.path);v.deep.delete(node.first);if(treeAlt)for(const at of [...v.dirs])if(at.startsWith(node.path+'/'))v.dirs.delete(at)}
+      else{v.dirs.add(node.path);if(treeAlt)treeDeep(v,node)}
       renderTree(s,renderID);return;
     }
-    case 'collapse':v.dirs.clear();renderTree(s,renderID);return;
+    case 'treeDeep':{const node=v.paths[i];if(node?.dir){v.dirs.add(node.path);treeDeep(v,node);renderTree(s,renderID)}return}
+    case 'treeShut':{const node=v.paths[i];if(node?.dir){v.deep.delete(node.path);v.deep.delete(node.first);for(const at of [...v.dirs])if(at===node.path||at.startsWith(node.path+'/'))v.dirs.delete(at);renderTree(s,renderID)}return}
+    case 'treeCopy':{const node=v.paths[i];if(node)await copy(s.project.replace(/[\\/]+$/,'')+'/'+node.path);return}
+    case 'treeCopyRel':{const node=v.paths[i];if(node)await copy(node.path,'相对路径');return}
+    case 'treeReveal':{const node=v.paths[i];if(node)await reveal(s.project.replace(/[\\/]+$/,'')+'/'+node.path).catch(error=>notify(message(error)));return}
+    case 'locate':if(v.file)locate(s,v.file.path);else notify('还没有打开文件。先在文件树或搜索里打开一个文件。');return;
+    case 'chatPath':{const node=v.paths[i];if(node)share(mention(node.path,node.dir),'',s);return}
+    case 'collapse':v.dirs.clear();v.deep?.clear();v.seen?.clear();renderTree(s,renderID);return;
     case 'refresh':
-      if(v.tab==='file'){v.tree=new Map();v.loading=new Set();renderTree(s,renderID)}
+      if(treeShown(v)){v.tree=new Map();v.loading=new Set();renderTree(s,renderID)}
       else refreshGit(s,true);
       return;
     case 'reload':if(v?.file)return readFile(s,v.file.path,true);return;
-    case 'save':if(v?.tab==='edit')return saveFile(s);return;
+    case 'save':if(editorShown(v))return saveFile(s);return;
     case 'tab':if(opened(v)[i]){v.file=opened(v)[i];v.file.focus=true;inspector()}return;
     case 'closeTab':return closeFile(s,i);
     case 'quickOpen':if(!s)return notify('请先选择会话');return quickOpen(s);
@@ -1774,25 +2335,26 @@ async function dispatch(action,button){
     case 'compare':if(v?.file?.stale)return compareDraft(v,v.file,!v.file.compare);return;
     case 'keepDraft':if(v?.file)return keepDraft(v,v.file);return;
     case 'discardDraft':if(v?.file)return readFile(s,v.file.path,true,0,true);return;
-    case 'diff':{
-      v.pick=v.list[i];
-      const y=document.querySelector('.files').scrollTop;
-      review(s);
-      document.querySelector('.files').scrollTop=y;return;
-    }
-    case 'editDiff':return readFile(s,v.pick.path,false,i||diffLine(v));
-    case 'stage':case 'commit':return mutateGit(s,key);
-    case 'hunk':case 'discard':return mutateGit(s,key,i);
+    case 'diff':return flowGo(flowOf(v),flowOf(v)?.items[i],true);
+    case 'flowPrev':case 'flowNext':return flowStep(flowOf(v),key==='flowNext'?1:-1);
+    case 'flowFold':return flowFold(flowOf(v),flowItem(flowOf(v),arg));
+    case 'flowRetry':{const item=flowItem(flowOf(v),arg);if(item){item.data=null;item.drawn=false;flowPump(flowOf(v))}return}
+    case 'flowList':layout.listOff=!layout.listOff;store();if(v?.tab==='git')gitRender(s);else if(v?.tab==='review')review(s);return;
+    case 'editDiff':{const item=flowItem(flowOf(v),arg);return item&&readFile(s,item.f.path,false,diffLine(flowOf(v),item))}
+    case 'commit':return mutateGit(s,key);
+    case 'stage':return mutateGit(s,key,arg);
+    case 'hunk':case 'discard':{const [id,hunk]=String(arg).split('-');return mutateGit(s,key,id,hunk?Number(hunk):NaN)}
     case 'scope':
       if(!s)return notify('请先选择会话');
       v.scope=arg==='work'?null:{seq:arg==='last'?0:i};
-      v.scoped=null;v.lastDiff=null;
+      v.scoped=null;
       if(v.tab!=='review'||!layout.inspector)return changeTab('review');
       if(v.scope)review(s);
       return refreshGit(s,true);
     case 'checkpoint':if(s)return checkpoint(s);return notify('请先选择会话');
     case 'languageAsk':if(s)return languageAsk(s);return notify('请先选择会话');
     case 'languageOn':case 'languageOff':if(s)return languageSet(s,key==='languageOn');return;
+    case 'nextProblem':return window.agentTermEditor?.run('nextProblem');
     case 'languageRetry':{const f=v?.file;if(f?.lang){Object.assign(f.lang,{sent:0,tries:0});f.doc.refresh()}return}
     case 'timeline':if(s)return timeline(s);return notify('请先选择会话');
     case 'restoreAsk':if(s&&Number.isInteger(i))return restoreAsk(s,i);return;
@@ -1813,7 +2375,9 @@ async function dispatch(action,button){
     }
     case 'comment':{
       if(!s||s.agent==='shell'||!live(s.id))return;
-      const {num,old,path}=v.lines[i];
+      const [id,at]=String(arg).split('-'),file=flowItem(flowOf(v),id),row=file?.data?.rows?.[at];
+      if(!row?.num)return;
+      const num=row.num,old=row.cls==='del',path=file.f.path;
       const text=(await ask(path+':'+num+' · 添加评论到当前终端（不回车）',''))?.trim();
       if(!text||current!==s.id||!live(s.id))return;
       const line=('请检查 '+path+':'+num+(old?'（删除前）':'')+'，'+text).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu,' ');
@@ -1844,6 +2408,14 @@ document.addEventListener('contextmenu',e=>{
     return;
   }
   if(e.target.closest('.crumbs')&&active()){e.preventDefault();run('crumbMenu',at);return}
+  const entry=active()&&e.target.closest('#panel .file[data-act^="path:"]'),node=entry&&workspace(active()).paths[Number(entry.dataset.act.split(':')[1])];
+  if(node){
+    e.preventDefault();
+    const n=entry.dataset.act.split(':')[1],open=node.dir&&workspace(active()).dirs.has(node.path);
+    popup(node.path,[...(node.dir?[[entry.dataset.act,open?'收起':'展开','folder'],['treeDeep:'+n,'展开全部子目录','expand'],['treeShut:'+n,'收起全部子目录','chevs']]:[[entry.dataset.act,'打开','file']]),
+      ['chatPath:'+n,'添加至聊天','chat'],null,['treeCopyRel:'+n,'复制相对路径','copy'],['treeCopy:'+n,'复制路径','copy'],['treeReveal:'+n,'在'+finder+'中显示','reveal']],at);
+    return;
+  }
   const anchor=e.target.closest('.srow')?.querySelector('.session[data-act^="select:"]');
   const target=anchor&&session(anchor.dataset.act.split(':')[1]);
   if(!target)return;
@@ -1874,13 +2446,22 @@ document.addEventListener('dragstart',e=>{
   const row=e.target.closest?.('[data-drag]');
   if(!row)return;
   drag=row.dataset.drag;closeMenu();
-  e.dataTransfer.effectAllowed='move';
+  e.dataTransfer.effectAllowed=drag.startsWith('f:')?'copy':'move';
   // Dropping onto a terminal or another app must not paste a path.
   e.dataTransfer.setData('text/plain','');
 });
 const dropSide=(e,row)=>{const box=row.getBoundingClientRect();return e.clientY>box.top+box.height/2};
-function clearDrop(){for(const row of document.querySelectorAll('.dropBefore,.dropAfter'))row.classList.remove('dropBefore','dropAfter')}
+function clearDrop(){for(const row of document.querySelectorAll('.dropBefore,.dropAfter,.dropChat'))row.classList.remove('dropBefore','dropAfter','dropChat')}
+// A file or folder dragged from the tree onto a running assistant becomes a reference in its input.
+function chatDrop(e){
+  if(!drag.startsWith('f:')||!active())return null;
+  const node=workspace(active()).paths[Number(drag.slice(2))];
+  const target=node&&sessions.find(o=>o.agent!=='shell'&&o.project===active().project&&live(o.id)&&running.get(o.id).term&&running.get(o.id).el?.contains(e.target));
+  return target?{node,target}:null;
+}
 document.addEventListener('dragover',e=>{
+  const chat=chatDrop(e);
+  if(chat){clearDrop();e.preventDefault();e.dataTransfer.dropEffect='copy';running.get(chat.target.id).el.classList.add('dropChat');return}
   const row=drag&&e.target.closest?.('[data-drag]');
   clearDrop();
   if(!row||!droppable(drag,row.dataset.drag))return;
@@ -1888,6 +2469,8 @@ document.addEventListener('dragover',e=>{
   row.classList.add(dropSide(e,row)?'dropAfter':'dropBefore');
 });
 document.addEventListener('drop',e=>{
+  const chat=chatDrop(e);
+  if(chat){e.preventDefault();const from=active();drag='';clearDrop();return share(mention(chat.node.path,chat.node.dir),chat.target.id,from)}
   const row=drag&&e.target.closest?.('[data-drag]');
   if(row&&droppable(drag,row.dataset.drag)){e.preventDefault();reorder(drag,row.dataset.drag,dropSide(e,row))}
   drag='';clearDrop();
@@ -1902,6 +2485,7 @@ document.addEventListener('keydown',event=>{
     if(event.key==='Enter'&&event.target.id==='query')$('results').querySelector('button')?.click();
     if(event.key==='Enter'&&['title','branch'].includes(event.target.id))dialog.querySelector('[data-act="create"]')?.click();
     if(event.key==='Enter'&&event.target.id==='treeBranchName')dialog.querySelector('[data-act="treeBranch"]')?.click();
+    if(event.key==='Enter'&&String(event.target.id).startsWith('snipParam'))dialog.querySelector('[data-act="snippetFill"]')?.click();
     return;
   }
   if(event.metaKey&&!event.altKey&&!event.shiftKey){
@@ -1938,7 +2522,7 @@ setInterval(activeRefresh,4500);
 // Same cadence for the visible editor tab: compare the disk version, no watcher.
 function editorRefresh(){
   const s=active(),v=workspace(s);
-  if(!document.hidden&&s&&v?.tab==='edit'&&v.file&&layout.inspector&&!dialog.open)checkFile(s,v.file);
+  if(!document.hidden&&s&&v?.file&&editorShown(v)&&!dialog.open)checkFile(s,v.file);
 }
 window.addEventListener('focus',editorRefresh);
 setInterval(editorRefresh,4500);
@@ -2033,6 +2617,7 @@ function gitRender(s){
   panel.innerHTML=gitHead(g)+`<div class="gitSeg row">${[['branches','分支'],['history','历史'],['sync','同步']].map(([id,t])=>btn('gitView:'+id,t,'',g.view===id?'cur':'')).join('')}</div>`+
     (g.view==='branches'?gitBranchesHtml(g):g.view==='history'?(g.detail?gitDetailHtml(g):gitHistoryHtml(g)):gitSyncHtml(g));
   gitWire(s);
+  if(g.view==='history'&&g.detail?.flow)flowMount(g.detail.flow,s);
   if($('gitScroll'))$('gitScroll').scrollTop=keep;
   if(['gitFilter','gitQuery'].includes(focus)){const field=$(focus);field.focus();field.setSelectionRange?.(field.value.length,field.value.length)}
 }
@@ -2226,12 +2811,15 @@ async function gitLogLoad(s,reset){
   L.token=null;paint();
 }
 async function gitOpen(s,commit){
-  const v=workspace(s),g=gitState(v),d=g.detail={oid:commit.oid,subject:commit.subject,info:null,error:'',pick:0};
+  const v=workspace(s),g=gitState(v),d=g.detail={oid:commit.oid,subject:commit.subject,info:null,error:'',flow:null};
   g.view='history';gitRender(s);
   try{d.info=await request(s,'gitShow',{oid:commit.oid})}catch(error){d.error=message(error)}
   if(g.detail!==d)return;
+  if(d.info?.files.length){
+    d.flow=flowNew('gitDiff',d.oid,f=>request(s,'gitShowDiff',{oid:d.oid,path:f.path}));
+    flowSet(d.flow,d.info.files);
+  }
   gitRender(s);
-  if(d.info?.files.length)gitFileDiff(s,0);
 }
 function gitDetailHtml(g){
   const d=g.detail,c=d.info;
@@ -2242,38 +2830,8 @@ function gitDetailHtml(g){
     <div class="row wrap">${gitRefs(c.refs)}${c.pushed?'<span class="dim tiny">已在远程分支上</span>':'<span class="dim tiny">尚未推送</span>'}</div>
     <div class="tiny dim selectable">${esc(c.author)} &lt;${esc(c.email)}&gt; · ${esc(when)}${c.committer!==c.author?' · 提交者 '+esc(c.committer):''}</div>
     <div class="tiny dim row wrap"><span class="mono selectable">${esc(c.oid)}</span>${c.parents.map((p,n)=>btn('gitParent:'+n,(c.parents.length>1?'父提交 '+(n+1)+' ':'父提交 ')+esc(gitShort(p)),'','gitLink mono')).join('')}</div></div>
-    <div class="groupLabel">${c.parents.length>1?'相对第一个父提交的改动':'改动的文件'} · ${c.total}${c.total>c.files.length?'（仅列出前 '+c.files.length+' 个）':''}</div>
-    <div class="files scroll" id="gitFiles">${c.files.map((f,i)=>`<button class="file ${d.pick===i?'selected':''}" data-act="gitFile:${i}" title="${esc(f.path)}">
-      ${ic('file')}<span class="clip grow">${esc(f.path)}</span><span class="mono tiny">${f.add==null?'<span class="dim">二进制</span>':'<span class="green">+'+f.add+'</span> <span class="red">-'+f.del+'</span>'}</span>
-      <span class="mono ${f.kind==='D'?'red':f.kind==='M'?'dim':'green'}">${esc(f.kind)}</span></button>`).join('')||smallNotice('此提交没有改动文件')}</div>
-    <div class="lines scroll grow" id="gitDiff"></div>`;
-}
-function gitDiffHtml(text){
-  const lines=text.split('\n');
-  if(lines.at(-1)==='')lines.pop();
-  if(!lines.some(line=>line.startsWith('@@ ')))return '  无可展示的文本差异（二进制文件，或只有文件模式变化）';
-  let from=0,to=0;
-  return '<div style="min-width:max-content">'+lines.slice(0,8000).map(line=>{
-    let cls='',num='';
-    const match=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
-    if(match){from=Number(match[1]);to=Number(match[2]);cls='hunk'}
-    else if((from||to)&&['+','-',' '].includes(line[0])){
-      if(line[0]==='+'){cls='add';num=to++}else if(line[0]==='-'){cls='del';num=from++}else{num=to++;from++}
-    }
-    return `<div class="line ${cls}"><span class="num">${num}</span>${esc(line)}</div>`;
-  }).join('')+(lines.length>8000?'仅显示前 8000 行':'')+'</div>';
-}
-async function gitFileDiff(s,i){
-  const v=workspace(s),g=gitState(v),d=g.detail,file=d?.info?.files[i];
-  if(!file)return;
-  const y=$('gitFiles')?.scrollTop||0;
-  d.pick=i;gitRender(s);
-  if($('gitFiles'))$('gitFiles').scrollTop=y;
-  $('gitDiff').textContent='  正在读取差异…';
-  let html;
-  try{html=gitDiffHtml((await request(s,'gitShowDiff',{oid:d.oid,path:file.path})).text)}
-  catch(error){html='  '+esc(message(error))}
-  if(g.detail===d&&d.pick===i&&gitShown(s,v))$('gitDiff').innerHTML=html;
+    <div class="groupLabel">${c.parents.length>1?'相对第一个父提交的改动':'改动的文件'} · ${c.total}${c.total>c.files.length?'（仅列出前 '+c.files.length+' 个）':''}</div>`+
+    (d.flow?flowShell(d.flow):smallNotice('此提交没有改动文件'));
 }
 function gitCopy(text,label){
   const field=document.createElement('textarea');
@@ -2577,7 +3135,6 @@ async function gitDispatch(key,arg,s,v){
     case 'gitOpen':return g.log.commits[i]&&gitOpen(s,g.log.commits[i]);
     case 'gitParent':return g.detail?.info?.parents[i]&&gitOpen(s,{oid:g.detail.info.parents[i]});
     case 'gitBack':g.detail=null;gitRender(s);if(!g.log.commits.length&&!g.log.token)gitLogLoad(s,true);return;
-    case 'gitFile':return gitFileDiff(s,i);
     case 'gitCopy':{const oid=it?.oid||g.detail?.oid;return oid&&gitCopy(oid,gitShort(oid))}
     case 'gitActs':return gitActs(s);
     case 'gitRevert':case 'gitPick':return it?.oid&&gitSequence(s,key==='gitPick'?'gitCherryPick':'gitRevert');
@@ -2666,13 +3223,15 @@ function plugContributes(contributes,panels){
   return rows.length?`<ul class="plugList">${rows.join('')}</ul>`:'<p class="dim tiny">没有声明贡献。</p>';
 }
 const plugEffects={
-  'sessions:read':'能看到会话的标题、助手、状态和项目显示名，不含终端内容。',
+  'sessions:read':'能看到会话的标题、助手、状态、项目显示名、当前分支、是否工作树、项目内的所在目录和各状态的起始时间，不含终端内容和完整路径。',
   'terminal:read':'能看到终端里的全部输出，其中可能有密钥。',
   'terminal:write':'能向会话输入文字，等同于你亲自键入，可以执行任意命令。',
   'workspace:read':'能读取会话所属项目目录里的文件。',
   'workspace:write':'能修改和新建会话所属项目目录里的文件。',
   'git:read':'能查看项目的 Git 状态和差异，只读。',
-  notifications:'能发送系统通知，每分钟最多 6 条。'};
+  'terminal:fill':'能把文字填进会话的提示符，但不会替你按回车：内容停在那里，由你检查后决定是否提交。',
+  navigate:'可以切换到某个会话、在编辑器里打开项目内的文件，并且只在你刚点过它的面板或命令之后。切到没有运行的会话会启动它。',
+  notifications:'能发送系统通知，每分钟最多 6 条；点击通知可以回到它指明的会话。'};
 const plugHost=permission=>String(permission).startsWith('network:')?String(permission).slice(8):'';
 const plugEffect=permission=>plugEffects[permission]||(plugHost(permission)?
   '能通过 HTTPS 访问 '+plugClip(plugHost(permission),100)+'，可以把它读到的内容发送到那里。':'AgentTerm 不认识这项权限，无法说明后果。');
@@ -2737,6 +3296,7 @@ function pluginInspector(v){
   frame.setAttribute('referrerpolicy','no-referrer');
   frame.setAttribute('title',plugClip(p.title||p.id,60));
   frame.className='plugFrame grow';
+  frame.addEventListener('load',()=>plugTheme(true));
   frame.setAttribute('src',p.url);
   panel.append(frame);
   plug.frame={el:frame,key:p.key,plugin:p.plugin,id:p.id,url:p.url};
@@ -3239,8 +3799,43 @@ window.addEventListener('message',event=>{
   const frame=plug.frame;
   if(!frame||!frame.el.isConnected||!event.source||event.source!==frame.el.contentWindow)return;
   if(!(plugWeigh(event.data)<=PLUG_MESSAGE))return;
-  api('pluginPanelPost',{id:frame.plugin,panel:frame.id,data:event.data}).catch(()=>{});
+  // Whether the user had just acted inside the frame is the browser's own record of the sender, which a
+  // page cannot set. The main process only lets a plugin navigate after such a message.
+  api('pluginPanelPost',{id:frame.plugin,panel:frame.id,data:event.data,...(event.userActivation?.isActive===true?{gesture:true}:{})}).catch(()=>{});
 });
+// A panel is told the ten interface colours when it loads and when they change, so that it can follow
+// the theme. They are read back from the page and only colour values are passed on.
+function plugColors(){
+  if(typeof getComputedStyle!=='function')return null;
+  const css=getComputedStyle(document.documentElement),colors={};
+  for(const [name,property] of Object.entries(themeVars)){
+    const value=hexColor(String(css.getPropertyValue(property)).trim());
+    if(value)colors[name]=value;
+  }
+  return colors;
+}
+function plugTheme(force=false){
+  const frame=plug.frame,colors=frame?.el.isConnected?plugColors():null;
+  if(!colors)return;
+  const text=JSON.stringify(colors);
+  if(!force&&frame.theme===text)return;
+  frame.theme=text;
+  try{frame.el.contentWindow?.postMessage({agentterm:'theme',colors},'*')}catch{}
+}
+// The theme is applied as style properties of the root element, and so are the panel widths: hence the comparison above.
+if(typeof MutationObserver==='function')new MutationObserver(()=>plugTheme()).observe(document.documentElement,{attributes:true,attributeFilter:['style']});
+// A plugin with the navigate permission asks to show a session, or a file of its project. The main
+// process has checked the permission, the user's gesture and the shape of the path. The file is read
+// by the same operation as any other, and a failure is told to the user, never to the plugin.
+window.agentTermPluginNavigate=async target=>{
+  if(!ready||dialog.open||!target||typeof target.session!=='string')return;
+  const s=session(target.session),at=value=>Number.isSafeInteger(value)&&value>0?value:0;
+  if(!s)return;
+  if(current!==s.id)select(s.id);
+  if(typeof target.path!=='string'||!target.path)return;
+  try{await readFile(s,target.path,false,at(target.line),false,at(target.column))}
+  catch(error){notify('插件想打开的文件无法打开：'+plugClip(target.path,80)+'（'+(/ENOENT/.test(message(error))?'文件不存在':plugClip(message(error),120))+'）')}
+};
 function plugDeliver(packet){
   const frame=plug.frame;
   if(!frame||!packet||packet.id!==frame.plugin||packet.panel!==frame.id||!frame.el.isConnected)return;
@@ -3268,6 +3863,8 @@ async function init(){
   if(saved.layout){
     for(const key of ['left','right'])if(Number.isFinite(saved.layout[key]))layout[key]=saved.layout[key];
     for(const key of ['sidebar','inspector'])if(typeof saved.layout[key]==='boolean')layout[key]=saved.layout[key];
+    for(const key of Object.keys(panes))if(Number.isFinite(saved.layout[key]))layout[key]=saved.layout[key];
+    for(const key of ['treeOff','listOff'])if(saved.layout[key]===true)layout[key]=true;
   }
   // Kept even while its plugin is off, so the choice returns with the plugin.
   if(typeof saved.layout?.theme==='string')layout.theme=saved.layout.theme;

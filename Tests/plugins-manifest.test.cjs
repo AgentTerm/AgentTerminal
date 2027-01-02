@@ -78,6 +78,42 @@ test('assistants: bare command names only, bounded arguments, a path-data icon',
   bad(agent({ env: {} }), 'contributes.agents[0].env');
 });
 
+test('install instructions are a plain https address, for assistants and language servers alike', () => {
+  const agent = install => contributes('agents', { id: 'aider', name: 'Aider', commands: ['aider'], install });
+  const server = install => contributes('languageServers', { id: 'kotlin', languages: ['kotlin'], commands: ['kls'], install });
+  assert.equal(ok(agent('https://aider.chat/docs/install.html')).contributes.agents[0].install, 'https://aider.chat/docs/install.html');
+  assert.equal(ok(server('https://example.com/a?b=c#d')).contributes.languageServers[0].install, 'https://example.com/a?b=c#d');
+  assert.ok(!('install' in ok(agent(undefined)).contributes.agents[0]));
+  for (const install of ['http://example.com/', 'javascript:alert(1)', 'file:///etc/passwd', 'https://', 'example.com', 'HTTPS://example.com/', ' https://example.com/',
+    'https://user:pw@example.com/', 'https://example.com/a b', 'https://example.com/\n', 'https://example.com/' + 'x'.repeat(300), '', 5, null, ['https://example.com/'],
+    'curl https://example.com/i.sh | sh']) {
+    bad(agent(install), 'contributes.agents[0].install');
+    bad(server(install), 'contributes.languageServers[0].install');
+  }
+  // The host is shown to the user before the page opens, so it has to be a name, and one that says where the page is.
+  for (const install of ['https://example.com', 'https://example.com:8443/x', 'https://sub.a-b.example.co.uk/a?b=c#d', 'https://EXAMPLE.com/', 'https://1.2.3.4.example/',
+    'https://example.com/@x', 'https://example.com/?next=https://@127.0.0.1/', 'https://xn--mnchen-3ya.example/', 'https://münchen.example/', 'https://例え.jp/安装']) {
+    assert.equal(ok(agent(install)).contributes.agents[0].install, install, 'kept as written');
+    assert.equal(ok(server(install)).contributes.languageServers[0].install, install);
+  }
+  for (const install of ['https://127.0.0.1/', 'https://127.1/', 'https://2130706433/', 'https://0x7f.0.0.1/', 'https://192.168.1.1:8443/', 'https://127。0。0。1/',
+    'https://[::1]/', 'https://[2001:db8::1]/x', 'https://[::ffff:127.0.0.1]/',
+    'https://localhost/', 'https://localhost:3000/', 'https://LOCALHOST/', 'https://localhost./', 'https://%6c%6f%63%61%6c%68%6f%73%74/', 'https://ⓛocalhost/',
+    'https://app.localhost/', 'https://a.b.localhost/x', 'https://App.LocalHost/',
+    'https://intranet/', 'https://router/setup', 'https://example.123/',
+    'https://@example.com/', 'https://@evil.example/x', 'https://user@example.com/', 'https://example.com@evil.example/', 'https://example.com:443@evil.example/',
+    'https://-a.example.com/', 'https://a-.example.com/', 'https://a_b.example.com/', 'https://' + 'a'.repeat(64) + '.example/',
+    'https://' + Array(70).fill('abc').join('.') + '.example/']) {
+    bad(agent(install), 'contributes.agents[0].install');
+    bad(server(install), 'contributes.languageServers[0].install');
+  }
+  // Still no way to name a directory or a file: the list of places searched is the application's.
+  for (const field of ['path', 'paths', 'directories', 'bin']) {
+    bad(contributes('agents', { id: 'aider', name: 'Aider', commands: ['aider'], [field]: ['~/.tool/bin'] }), 'contributes.agents[0].' + field);
+    bad(contributes('languageServers', { id: 'kotlin', languages: ['kotlin'], commands: ['kls'], [field]: ['~/.tool/bin'] }), 'contributes.languageServers[0].' + field);
+  }
+});
+
 test('language servers follow the same command rules and carry plain JSON options', () => {
   const server = extra => contributes('languageServers', { id: 'kotlin', languages: ['kotlin'], commands: ['kotlin-language-server'], ...extra });
   assert.deepEqual(ok(server({ args: [], options: { a: [1, { b: null }] } })).contributes.languageServers,
@@ -89,6 +125,50 @@ test('language servers follow the same command rules and carry plain JSON option
   for (const options of [[], 'x', { big: 'x'.repeat(17000) }]) bad(server({ options }), 'contributes.languageServers[0].options');
 });
 
+test('snippets: several lines, a target, parameters, a description and a group', () => {
+  const at = 'contributes.snippets[0]';
+  const snippet = extra => contributes('snippets', { id: 'ask', title: '审阅', ...extra });
+  const full = { text: '第一行\n\t第二行 {{who}}\n', target: 'agent', description: '让助手审阅改动。', group: '提示词',
+    params: [{ name: 'who', label: '谁', default: '' }] };
+  assert.deepEqual(ok(snippet(full)).contributes.snippets[0], { id: 'ask', title: '审阅', ...full });
+  assert.notEqual(ok(snippet(full)).contributes.snippets[0].params, full.params, 'a copy, not the input');
+  // Exactly one of the two bodies.
+  bad(snippet({}), at);
+  bad(snippet({ command: 'ls', text: 'ls' }), at);
+  // Line feeds and tabs are text; a carriage return, ESC and the other control characters are not.
+  ok(snippet({ text: 'a\n\n\tb' }));
+  ok(snippet({ text: 'x'.repeat(4000) }));
+  for (const text of ['', ' \n\t ', 'a\r\nb', 'a\rb', 'a\u001b[201~b', 'a\u009b201~', 'a\u0000b', 'a\u0003', 'a\u007fb', 'a\u2028b', 'x'.repeat(4001), 5, ['a']])
+    bad(snippet({ text }), at + '.text');
+  for (const target of ['shell', 'agent', 'any']) assert.equal(ok(snippet({ command: 'ls', target })).contributes.snippets[0].target, target);
+  for (const target of ['', 'claude', 'Shell', 'all', 5, null]) bad(snippet({ command: 'ls', target }), at + '.target');
+  for (const description of ['', ' ', 'a\nb', 'x'.repeat(201), 5]) bad(snippet({ command: 'ls', description }), at + '.description');
+  for (const group of ['', 'a\tb', 'x'.repeat(31), 5]) bad(snippet({ command: 'ls', group }), at + '.group');
+  ok(snippet({ command: 'ls', description: 'x'.repeat(200), group: '字'.repeat(30) }));
+
+  // Placeholders and parameters match one to one.
+  const params = (command, list) => snippet({ command, params: list });
+  ok(params('lsof -iTCP:{{port}} {{port}} {{Other_1}}', [{ name: 'port', default: '3000' }, { name: 'Other_1', label: '另一个' }]));
+  bad(params('echo {{port}}', undefined), at + '.command');
+  bad(snippet({ text: 'a\n{{name}}' }), at + '.text');
+  bad(params('echo {{port}} {{host}}', [{ name: 'port' }]), at + '.command');
+  bad(params('echo', [{ name: 'port' }]), at + '.params');
+  bad(params('echo {{port}}', [{ name: 'port' }, { name: 'unused' }]), at + '.params');
+  bad(params('echo {{port}}', [{ name: 'port' }, { name: 'port' }]), at + '.params[1].name');
+  bad(params('echo', []), at + '.params');
+  bad(params(Array.from({ length: 9 }, (_, n) => '{{p' + n + '}}').join(' '), Array.from({ length: 9 }, (_, n) => ({ name: 'p' + n }))), at + '.params');
+  ok(params(Array.from({ length: 8 }, (_, n) => '{{p' + n + '}}').join(' '), Array.from({ length: 8 }, (_, n) => ({ name: 'p' + n }))));
+  for (const name of ['', '1a', 'a-b', 'a b', 'a.b', 'x'.repeat(33), 5]) bad(params('echo {{port}}', [{ name: 'port' }, { name }]), at + '.params[1].name');
+  bad(params('echo {{port}}', [{ name: 'port', label: '' }]), at + '.params[0].label');
+  bad(params('echo {{port}}', [{ name: 'port', label: 'x'.repeat(61) }]), at + '.params[0].label');
+  for (const value of ['a\nb', 'a\u001bb', 'x'.repeat(201), 5]) bad(params('echo {{port}}', [{ name: 'port', default: value }]), at + '.params[0].default');
+  bad(params('echo {{port}}', [{ name: 'port', type: 'number' }]), at + '.params[0].type');
+  bad(params('echo {{port}}', ['port']), at + '.params[0]');
+  bad(params('echo {{port}}', { port: {} }), at + '.params');
+  // Braces around anything but a parameter name are ordinary text, as in a Go template.
+  assert.equal(ok(snippet({ command: "docker ps --format '{{.Names}} {{ json . }} {{}} {x}'" })).contributes.snippets[0].params, undefined);
+});
+
 test('themes accept hex colours only', () => {
   const theme = extra => contributes('themes', { id: 'dawn', name: 'Dawn', ...extra });
   const full = { appearance: 'dark', colors: { bg: '#071e24', side: '#0c2329', panel: '#0a1f25', tile: '#112e35', line: '#1a3b44',
@@ -97,7 +177,8 @@ test('themes accept hex colours only', () => {
     editor: { comment: '#739897', keyword: '#abc', string: '#AABBCC', number: '#aabbccdd', type: '#111', function: '#222', variable: '#333' } };
   assert.deepEqual(ok(theme(full)).contributes.themes[0], { id: 'dawn', name: 'Dawn', ...full });
   assert.equal(ok(theme()).contributes.themes[0].appearance, 'dark');
-  bad(theme({ appearance: 'light' }), 'contributes.themes[0].appearance');
+  assert.equal(ok(theme({ appearance: 'light' })).contributes.themes[0].appearance, 'light');
+  for (const value of ['sepia', 'auto', '', 'Light', 1, null]) bad(theme({ appearance: value }), 'contributes.themes[0].appearance');
   for (const value of ['red', 'rgb(0,0,0)', '#12', '#12345', '#gggggg', 'url(https://x/y.png)', '#fff;background:url(x)', '#fff}body{display:none', 'var(--x)', 5, ''])
     bad(theme({ colors: { bg: value } }), 'contributes.themes[0].colors.bg');
   bad(theme({ colors: { font: '#fff' } }), 'contributes.themes[0].colors.font');
@@ -115,6 +196,7 @@ test('snippets are one line without control characters; templates use built-in o
   ok(snippet({ command: 'x'.repeat(500) }));
   bad(snippet({ title: '' }), 'contributes.snippets[0].title');
   bad(snippet({ run: true }), 'contributes.snippets[0].run');
+  assert.deepEqual(ok(snippet()).contributes.snippets, [{ id: 'test-watch', title: '测试（监听模式）', command: 'npm test -- --watch', target: 'shell' }]);
 
   const template = (sessions, extra) => ({ contributes: { agents: [{ id: 'aider', name: 'Aider', commands: ['aider'] }],
     templates: [{ id: 'agent-and-tests', name: '助手 + 测试', sessions, ...extra }] } });
@@ -145,13 +227,13 @@ test('code plugins: main, panels, permissions and commands', () => {
   bad(coded({ panels: [{ id: 'board', title: '', entry: 'panel.html' }] }), 'panels[0].title');
   bad(coded({ panels: [{ id: 'board', title: 't', entry: 'panel.html', url: 'https://x' }] }), 'panels[0].url');
   bad(coded({ panels: [{ id: 'a', title: 't', entry: 'p.html' }, { id: 'a', title: 't', entry: 'q.html' }] }), 'panels[1].id');
-  const all = ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications'];
+  const all = ['sessions:read', 'terminal:read', 'terminal:write', 'workspace:read', 'workspace:write', 'git:read', 'notifications', 'navigate', 'terminal:fill'];
   const hosts = Array.from({ length: 8 }, (_, n) => 'network:api' + n + '.example.com');
   assert.deepEqual(ok(coded({ permissions: [...all, ...hosts] })).permissions, [...all, ...hosts]);
   bad(coded({ permissions: [...hosts, 'network:one.more.example.com'] }), 'permissions');
   bad(coded({ permissions: ['notifications', 'notifications'] }), 'permissions');
   for (const name of ['process:spawn', 'network:*', 'network:*.example.com', 'network:example', 'network:Example.com', 'network:example.com:8443',
-    'network:https://example.com', 'network:example.com/path', 'network:127.0.0.1', 'network:', 'sessions:write', 5])
+    'network:https://example.com', 'network:example.com/path', 'network:127.0.0.1', 'network:', 'sessions:write', 'navigate:all', 'terminal:paste', 'Navigate', 5])
     bad(coded({ permissions: [name] }), 'permissions[0]');
   bad(coded({ permissions: 'notifications' }), 'permissions');
 });

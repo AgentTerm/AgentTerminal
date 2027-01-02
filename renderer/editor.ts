@@ -78,26 +78,44 @@ export interface EditorDocument {
   serve(source: TokenSource | null): void;
   /** Ask the token source again, e.g. after the server finished indexing. */
   refresh(): void;
+  /** Hover and go to definition for this document, each only when the server offers it. Null detaches them. */
+  assist(assist: Assist | null): void;
+  /** Diagnostics from the language server, replacing the ones before. Positions count from zero in UTF-16 units, as in LSP. */
+  problems(items: Problem[]): void;
+  /** Markers on this document from every source, the built-in JSON and TypeScript checks included. */
+  counts(): { errors: number; warnings: number; infos: number; hints: number };
   dispose(): void;
 }
 /** Semantic tokens in the LSP wire format with the server's own legend, or null when there are none. */
 export type TokenSource = ()=>Promise<{ types: string[]; modifiers: string[]; data: number[] } | null>;
+type Span = { line: number; character: number; endLine: number; endCharacter: number };
+export type Problem = Span & { severity: number; message: string; source: string; code: string; tags: number[] };
+export type HoverPart = { kind: 'markdown' | 'plaintext' | 'code'; value: string; language?: string };
+export interface Assist {
+  hover?(line: number, character: number): Promise<{ parts: HoverPart[]; range: Span | null } | null>;
+  /** Finds the definition and goes there; opening another file is the caller's business. */
+  define?(line: number, character: number): void;
+}
 export interface AgentTermEditor {
   oncursor?: ()=>void;
+  /** The user asked to add the shown file to a chat: the selected lines (1-based), or 0, 0 for the whole file. */
+  onmention?: (from: number, to: number)=>void;
   create(path: string, text: string): EditorDocument;
-  show(host: HTMLElement, doc: EditorDocument, line?: number): void;
+  show(host: HTMLElement, doc: EditorDocument, line?: number, column?: number): void;
+  /** Moves the cursor of the document on screen. */
+  reveal(line: number, column: number): void;
   compare(host: HTMLElement, doc: EditorDocument, original: string): void;
   preview(host: HTMLElement, kind: 'markdown' | 'svg', text: string): void;
   focus(): void;
   hasFocus(): boolean;
-  run(action: 'find' | 'replace' | 'undo' | 'redo' | 'selectAll' | 'gotoLine'): void;
+  run(action: 'find' | 'replace' | 'undo' | 'redo' | 'selectAll' | 'gotoLine' | 'nextProblem'): void;
   colorize(text: string, path: string): Promise<string[]>;
   /** Colours from a plugin theme, or null for the built-in look. Values that are not hex colours are ignored. */
   theme(theme: PluginTheme | null): void;
-  /** Languages that plugin language servers provide semantic tokens for. */
+  /** Languages that plugin language servers serve. */
   serveLanguages(languages: string[]): void;
 }
-export type PluginTheme = { colors?: Record<string,string>; terminal?: Record<string,unknown>; editor?: Record<string,string> };
+export type PluginTheme = { appearance?: string; colors?: Record<string,string>; terminal?: Record<string,unknown>; editor?: Record<string,string> };
 declare global {
   interface Window {
     agentTermEditor?: AgentTermEditor; MonacoEnvironment?: monaco.Environment;
@@ -269,14 +287,79 @@ const servedTokens: monaco.languages.DocumentSemanticTokensProvider = {
   releaseDocumentSemanticTokens() {}
 };
 monaco.languages.registerDocumentSemanticTokensProvider(served, servedTokens);
+
+// Hover text from the same servers. What a server sends comes out of whatever the project and its
+// dependencies contain, so it is shown as untrusted Markdown: no HTML, no command links. Remote
+// images are already stopped by the page's content security policy, and no link opens anything.
+const assists = new WeakMap<monaco.editor.ITextModel, Assist>();
+const untrusted = (value: string): monaco.IMarkdownString=>({ value, isTrusted: false, supportHtml: false, supportThemeIcons: false });
+function hoverText(part: HoverPart) {
+  if (part.kind === 'markdown') return untrusted(part.value);
+  if (part.kind === 'plaintext') return untrusted(part.value.replace(/[\\`*_{}[\]()#+\-.!~<>|&]/g, '\\$&').replace(/\r?\n/g, '  \n'));
+  // A fence longer than any run of backticks inside cannot be closed by the content.
+  const fence = '`'.repeat(Math.max(3, ...(part.value.match(/`+/g) ?? []).map(run=>run.length + 1)));
+  return untrusted(fence + (part.language ?? '') + '\n' + part.value + '\n' + fence);
+}
+const servedHover: monaco.languages.HoverProvider = {
+  async provideHover(model, position, token) {
+    const assist = assists.get(model);
+    if (!assist?.hover) return null;
+    const version = model.getVersionId();
+    const reply = await assist.hover(position.lineNumber - 1, position.column - 1).catch(()=>null);
+    if (!reply?.parts.length || token.isCancellationRequested || model.isDisposed() || model.getVersionId() !== version) return null;
+    const range = reply.range;
+    return { contents: reply.parts.map(hoverText), range: range ? model.validateRange(
+      new monaco.Range(range.line + 1, range.character + 1, range.endLine + 1, range.endCharacter + 1)) : undefined };
+  }
+};
+monaco.languages.registerHoverProvider(served, servedHover);
+monaco.editor.registerLinkOpener({ open: ()=>true });
+// Go to definition is an editor action rather than Monaco's own: that one wants a model for every
+// target, while here another file is opened by app.js through the project's normal file reading.
+const defineKeys: (()=>void)[] = [];
+// "Add to chat" in the context menu: the application turns the file and the selected lines into a
+// reference in an assistant's input. A selection that ends at the start of a line stops on the line before.
+function addMention(target: monaco.editor.IStandaloneCodeEditor) {
+  target.addAction({ id: 'agentterm.mention', label: '添加至聊天', contextMenuGroupId: 'navigation', contextMenuOrder: 0,
+    run: ()=>{
+      const at = target.getSelection();
+      if (!at || at.isEmpty()) return api.onmention?.(0, 0);
+      const last = at.endColumn === 1 && at.endLineNumber > at.startLineNumber ? at.endLineNumber - 1 : at.endLineNumber;
+      api.onmention?.(at.startLineNumber, last);
+    } });
+}
+function addDefine(target: monaco.editor.IStandaloneCodeEditor) {
+  const offered = target.createContextKey<boolean>('agenttermDefine', false);
+  const sync = ()=>{ const model = target.getModel(); offered.set(!!model && !!assists.get(model)?.define); };
+  const go = (at: monaco.IPosition | null)=>{
+    const model = target.getModel();
+    if (model && at) assists.get(model)?.define?.(at.lineNumber - 1, at.column - 1);
+  };
+  defineKeys.push(sync);
+  target.onDidChangeModel(sync);
+  target.addAction({ id: 'agentterm.define', label: '转到定义', keybindings: [monaco.KeyCode.F12], precondition: 'agenttermDefine',
+    contextMenuGroupId: 'navigation', contextMenuOrder: 1, run: ()=>go(target.getPosition()) });
+  // ⌘ click (Ctrl click elsewhere). Multiple cursors use Alt, so the gesture is free.
+  const mac = /Mac/i.test(navigator.platform);
+  target.onMouseUp(event=>{
+    if (event.target.type !== monaco.editor.MouseTargetType.CONTENT_TEXT || !event.event.leftButton) return;
+    if ((mac ? event.event.metaKey : event.event.ctrlKey) && !event.event.altKey && target.getSelection()?.isEmpty()) go(event.target.position);
+  });
+}
+// Diagnostics become markers under one owner, so replacing or clearing them leaves other checks alone.
+const markerOwner = 'agentterm-lsp';
+const severities = [monaco.MarkerSeverity.Error, monaco.MarkerSeverity.Error, monaco.MarkerSeverity.Warning,
+  monaco.MarkerSeverity.Info, monaco.MarkerSeverity.Hint];
+monaco.editor.onDidChangeMarkers(changed=>{ if (shown && changed.some(uri=>uri.toString() === shown!.model.uri.toString())) cursorMoved(); });
 // Plugins can add servers for more languages. Registration is never undone: without a token
-// source the provider answers null and the grammar colours stay.
+// source or an assist the providers answer null and the grammar colours stay.
 function serveLanguages(languages: string[]) {
   const known = new Set(monaco.languages.getLanguages().map(language=>language.id));
   const fresh = [...new Set(languages)].filter(id=>typeof id === 'string' && known.has(id) && !served.includes(id));
   if (!fresh.length) return;
   served.push(...fresh);
   monaco.languages.registerDocumentSemanticTokensProvider(fresh, servedTokens);
+  monaco.languages.registerHoverProvider(fresh, servedHover);
 }
 
 const themeBase: monaco.editor.IStandaloneThemeData = {
@@ -322,6 +405,47 @@ const themeBase: monaco.editor.IStandaloneThemeData = {
   }
 };
 monaco.editor.defineTheme('agentterm', themeBase);
+// What a light plugin theme starts from. The same tokens as above, every one at 4.5:1 or more on white.
+const lightBase: monaco.editor.IStandaloneThemeData = {
+  base: 'vs', inherit: true,
+  rules: [
+    { token: 'comment', foreground: '6e7781' }, { token: 'keyword', foreground: 'cf222e' },
+    { token: 'string', foreground: '0a3069' }, { token: 'number', foreground: '0550ae' },
+    { token: 'tag', foreground: '116329' }, { token: 'attribute.name', foreground: '0550ae' },
+    { token: 'delimiter', foreground: '57606a' }, { token: 'regexp', foreground: '116329' },
+    { token: 'type', foreground: '953800' }, { token: 'class', foreground: '953800' },
+    { token: 'interface', foreground: '953800', fontStyle: 'italic' }, { token: 'enum', foreground: '953800' },
+    { token: 'enumMember', foreground: '0550ae' }, { token: 'namespace', foreground: '953800' },
+    { token: 'typeParameter', foreground: '953800', fontStyle: 'italic' },
+    { token: 'parameter', foreground: '24292f', fontStyle: 'italic' },
+    { token: 'variable', foreground: '24292f' }, { token: 'variable.readonly', foreground: '0550ae' },
+    { token: 'property', foreground: '0550ae' }, { token: 'property.readonly', foreground: '0550ae' },
+    { token: 'function', foreground: '8250df' }, { token: 'method', foreground: '8250df' },
+    { token: 'function.async', foreground: '8250df', fontStyle: 'underline' },
+    { token: 'method.static', foreground: '8250df', fontStyle: 'bold' }, { token: 'property.static', foreground: '0550ae', fontStyle: 'bold' },
+    { token: 'struct', foreground: '953800' }, { token: 'macro', foreground: '8250df' },
+    { token: 'event', foreground: '0550ae' }, { token: 'decorator', foreground: '8250df' }
+  ],
+  colors: {
+    'editor.background': '#ffffff', 'editor.foreground': '#1f2328',
+    'editorLineNumber.foreground': '#8c959f', 'editorLineNumber.activeForeground': '#1f2328',
+    'editorCursor.foreground': '#0969da', 'editor.selectionBackground': '#0969da33',
+    'editor.inactiveSelectionBackground': '#0969da1a', 'editor.lineHighlightBackground': '#eaeef280',
+    'editor.lineHighlightBorder': '#00000000', 'editorGutter.background': '#ffffff',
+    'editorWidget.background': '#f6f8fa', 'editorWidget.border': '#d0d7de',
+    'editorSuggestWidget.background': '#f6f8fa', 'editorHoverWidget.background': '#f6f8fa',
+    'input.background': '#ffffff', 'input.border': '#d0d7de', 'focusBorder': '#0969da',
+    'editor.findMatchBackground': '#bf8700aa', 'editor.findMatchHighlightBackground': '#fae17d80',
+    'editorIndentGuide.background1': '#eaeef2', 'editorIndentGuide.activeBackground1': '#d0d7de',
+    'scrollbarSlider.background': '#8c959f33', 'scrollbarSlider.hoverBackground': '#8c959f66',
+    'scrollbarSlider.activeBackground': '#8c959f99', 'editorOverviewRuler.border': '#00000000',
+    'diffEditor.insertedTextBackground': '#1a7f3740', 'diffEditor.removedTextBackground': '#cf222e38',
+    'diffEditor.insertedLineBackground': '#1a7f371f', 'diffEditor.removedLineBackground': '#cf222e1a',
+    'menu.background': '#f6f8fa', 'menu.foreground': '#1f2328', 'menu.selectionBackground': '#0969da26',
+    'menu.selectionForeground': '#1f2328', 'menu.border': '#d0d7de',
+    'editorBracketMatch.border': '#0969da', 'editorBracketMatch.background': '#0969da1c'
+  }
+};
 // A plugin theme is the built-in one with some colours replaced. Only hex colours are accepted,
 // written out in full because token rules take six or eight digits without the hash.
 function hex(value: unknown) {
@@ -338,7 +462,8 @@ function applyTheme(theme: PluginTheme | null) {
   // Editors created later name their theme in the options, which would switch it back.
   options.theme = theme ? 'agentterm-plugin' : 'agentterm';
   if (!theme) return monaco.editor.setTheme('agentterm');
-  const colors = { ...themeBase.colors };
+  const light = theme.appearance === 'light', base = light ? lightBase : themeBase;
+  const colors = { ...base.colors };
   const paint = (value: unknown, ...names: string[])=>{ const color = hex(value); if (color) for (const name of names) colors[name] = color; };
   paint(theme.terminal?.background ?? theme.colors?.bg, 'editor.background', 'editorGutter.background');
   paint(theme.terminal?.foreground ?? theme.colors?.ink, 'editor.foreground');
@@ -351,20 +476,35 @@ function applyTheme(theme: PluginTheme | null) {
   paint(theme.colors?.accent, 'focusBorder', 'editorBracketMatch.border');
   // Translucent ones: the theme's colour with the built-in theme's opacity.
   const tint = (value: unknown, alpha: string, ...names: string[])=>{ const color = hex(value); if (color) paint(color.slice(0, 7) + alpha, ...names); };
-  tint(theme.colors?.line, 'cc', 'editor.selectionBackground', 'menu.selectionBackground');
-  tint(theme.colors?.line, '77', 'editor.inactiveSelectionBackground');
-  tint(theme.colors?.line, '99', 'scrollbarSlider.background');
-  tint(theme.colors?.muted, '99', 'scrollbarSlider.hoverBackground', 'scrollbarSlider.activeBackground');
-  tint(theme.colors?.accent, '55', 'editor.findMatchBackground');
-  tint(theme.colors?.accent, '26', 'editor.findMatchHighlightBackground');
+  if (light) {
+    // On a light surface the border colour is too pale to mark a selection, so the accent does it;
+    // the find highlight stays amber so that it cannot be taken for the selection.
+    tint(theme.colors?.accent, '33', 'editor.selectionBackground');
+    tint(theme.colors?.accent, '26', 'menu.selectionBackground');
+    tint(theme.colors?.accent, '1a', 'editor.inactiveSelectionBackground');
+    tint(theme.colors?.muted, '40', 'scrollbarSlider.background');
+    tint(theme.colors?.muted, '73', 'scrollbarSlider.hoverBackground');
+    tint(theme.colors?.muted, 'a6', 'scrollbarSlider.activeBackground');
+    tint(theme.colors?.line, '80', 'editor.lineHighlightBackground');
+    paint(theme.colors?.line, 'editorIndentGuide.activeBackground1');
+    tint(theme.colors?.line, '80', 'editorIndentGuide.background1');
+    paint(theme.colors?.ink, 'menu.selectionForeground');
+  } else {
+    tint(theme.colors?.line, 'cc', 'editor.selectionBackground', 'menu.selectionBackground');
+    tint(theme.colors?.line, '77', 'editor.inactiveSelectionBackground');
+    tint(theme.colors?.line, '99', 'scrollbarSlider.background');
+    tint(theme.colors?.muted, '99', 'scrollbarSlider.hoverBackground', 'scrollbarSlider.activeBackground');
+    tint(theme.colors?.accent, '55', 'editor.findMatchBackground');
+    tint(theme.colors?.accent, '26', 'editor.findMatchHighlightBackground');
+  }
   tint(theme.colors?.accent, '1c', 'editorBracketMatch.background');
   // A theme names seven colours; every other token follows the nearest of them (a class is a type,
   // a parameter is a variable) and keeps its own italic or bold.
-  const rules = themeBase.rules.map(rule=>{
+  const rules = base.rules.map(rule=>{
     const color = hex(theme.editor?.[family[rule.token.split('.')[0]]]);
     return color ? { ...rule, foreground: color.slice(1) } : rule;
   });
-  monaco.editor.defineTheme('agentterm-plugin', { base: 'vs-dark', inherit: true, rules, colors });
+  monaco.editor.defineTheme('agentterm-plugin', { base: base.base, inherit: true, rules, colors });
   monaco.editor.setTheme('agentterm-plugin');
 }
 
@@ -435,6 +575,24 @@ class Doc implements EditorDocument {
     servedChange.fire();
   }
   refresh() { if (sources.has(this.model)) servedChange.fire(); }
+  assist(assist: Assist | null) {
+    if (assist) assists.set(this.model, assist); else assists.delete(this.model);
+    for (const sync of defineKeys) sync();
+  }
+  problems(items: Problem[]) {
+    if (this.model.isDisposed()) return;
+    monaco.editor.setModelMarkers(this.model, markerOwner, items.map(item=>({
+      severity: severities[item.severity] ?? monaco.MarkerSeverity.Error, message: item.message,
+      source: item.source || undefined, code: item.code || undefined, tags: item.tags,
+      startLineNumber: item.line + 1, startColumn: item.character + 1, endLineNumber: item.endLine + 1, endColumn: item.endCharacter + 1 })));
+  }
+  counts() {
+    const found = { errors: 0, warnings: 0, infos: 0, hints: 0 };
+    for (const marker of monaco.editor.getModelMarkers({ resource: this.model.uri }))
+      found[marker.severity === monaco.MarkerSeverity.Error ? 'errors' : marker.severity === monaco.MarkerSeverity.Warning ? 'warnings'
+        : marker.severity === monaco.MarkerSeverity.Info ? 'infos' : 'hints']++;
+    return found;
+  }
   dispose() {
     if (shown === this) { leaveCompare(); editor?.setModel(null); shown = null; }
     this.model.dispose();
@@ -457,9 +615,15 @@ function place(host: HTMLElement) {
     container.className = 'monacoHost';
     single = container.appendChild(document.createElement('div'));
     double = container.appendChild(document.createElement('div'));
+    // The context menu is drawn in a shadow root beside the editor, not inside it, where the theme's
+    // colour variables are not defined: it came out without a background, in black. Monaco defines
+    // them on this class too, and custom properties are inherited into a shadow tree from its host.
+    single.className = double.className = 'monaco-component';
     double.hidden = true;
     editor = monaco.editor.create(single, { ...options, model: null });
     editor.onDidChangeCursorPosition(cursorMoved);
+    addDefine(editor);
+    addMention(editor);
   }
   // Moving the node keeps the editor instance, its models and undo stacks
   // while the surrounding panel is re-rendered by app.js.
@@ -476,12 +640,12 @@ function swap(doc: Doc) {
 const api: AgentTermEditor = {
   colorize,
   create: (path, text)=>new Doc(path, text),
-  show(host, doc, line) {
+  show(host, doc, line, column) {
     place(host);
     leaveCompare();
     swap(doc as Doc);
     if (line) {
-      const at = { lineNumber: Math.min(Math.max(1, line), (doc as Doc).model.getLineCount()), column: 1 };
+      const at = (doc as Doc).model.validatePosition({ lineNumber: line, column: column || 1 });
       editor!.setPosition(at);
       editor!.revealLineInCenter(at.lineNumber);
     }
@@ -496,6 +660,8 @@ const api: AgentTermEditor = {
         renderSideBySide: true, useInlineViewWhenSpaceIsLimited: true, renderSideBySideInlineBreakpoint: 620,
         renderOverviewRuler: false, hideUnchangedRegions: { enabled: true } });
       diff.getModifiedEditor().onDidChangeCursorPosition(cursorMoved);
+      addDefine(diff.getModifiedEditor());
+      addMention(diff.getModifiedEditor());
     }
     const model = (doc as Doc).model;
     if (diff.getModel()?.modified !== model || original?.getValue() !== text) {
@@ -543,6 +709,14 @@ const api: AgentTermEditor = {
     }
     host.replaceChildren(view);
   },
+  reveal(line, column) {
+    const target = activeEditor(), model = target?.getModel();
+    if (!target || !model) return;
+    const at = model.validatePosition({ lineNumber: line, column });
+    target.setPosition(at);
+    target.revealPositionInCenterIfOutsideViewport(at);
+    target.focus();
+  },
   focus() { activeEditor()?.focus(); },
   hasFocus() { return !!container?.isConnected && container.contains(document.activeElement); },
   run(action) {
@@ -550,7 +724,8 @@ const api: AgentTermEditor = {
     if (!target) return;
     target.focus();
     target.trigger('menu', { find: 'actions.find', replace: 'editor.action.startFindReplaceAction',
-      undo: 'undo', redo: 'redo', selectAll: 'editor.action.selectAll', gotoLine: 'editor.action.gotoLine' }[action], null);
+      undo: 'undo', redo: 'redo', selectAll: 'editor.action.selectAll', gotoLine: 'editor.action.gotoLine',
+      nextProblem: 'editor.action.marker.next' }[action], null);
   },
   theme: applyTheme,
   serveLanguages
