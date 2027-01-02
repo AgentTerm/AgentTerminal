@@ -166,8 +166,8 @@ async function run(win,store,plugins,wired) {
     await waitFor(()=>inFrame('document.documentElement.style.getPropertyValue("--bg")!==""'),'the theme reaching the panel');
     assert.deepEqual(await inFrame('['+colour('bg')+','+colour('ink')+','+colour('accent')+']'),await page('['+colour('bg')+','+colour('ink')+','+colour('mint')+']'));
     // A click that is not the user's: the plugin asks, and nothing moves. (The command chosen above
-    // counted as an act of the user for a few seconds, so that has to have passed.)
-    await delay(Math.max(0,commanded+5200-Date.now()));
+    // counted as an act of the user for two seconds, so that has to have passed.)
+    await delay(Math.max(0,commanded+2200-Date.now()));
     assert.equal(await selected(),'');
     await inFrame('document.querySelectorAll("#list .card")[1].click()');
     await waitFor(()=>inFrame('document.getElementById("note").textContent.includes("只能在用户刚操作过")'),'the refusal shown in the panel');
@@ -176,18 +176,50 @@ async function run(win,store,plugins,wired) {
     await inFrame('document.querySelectorAll("#list .card")[1].click()',true);
     await waitFor(async()=>await selected()===B,'the clicked session being selected');
     assert.ok(await has('iframe.plugFrame'),'the panel stays in view');
-    console.log('PASS example plugin: cards show branch and time, follow the theme; only a click of the user switches session');
+    // The browser goes on calling that click recent for seconds, and the panel can say so again at once.
+    // It was spent on the navigation above: said again now, it is worth nothing.
+    const inHost=code=>wired.hosts.contents(id).executeJavaScript('(async()=>{try{return {ok:await ('+code+')}}catch(error){return {error:String(error&&error.message)}}})()');
+    const late='只能在用户刚操作过本插件的面板或命令之后导航。', aid=JSON.stringify(A);
+    assert.equal(await inFrame('navigator.userActivation.isActive'),true,'the click still counts as recent to the browser');
+    await inFrame('window.parent.postMessage({type:"refresh"},{targetOrigin:"*",includeUserActivation:true})');
+    await delay(300);
+    assert.deepEqual(await inHost('agentterm.sessions.focus('+aid+')'),{error:late},'one click, one navigation');
+    assert.equal(await selected(),B);
+    console.log('PASS example plugin: cards show branch and time, follow the theme; only a click of the user switches session, and only once');
 
     // ---- The remaining interfaces, with the example's host given the permissions for them ----
-    store.pluginSave({...store.plugin(id),granted:[...m.permissions,'terminal:fill','terminal:read','terminal:write']});
+    // First without terminal:write: filling is then tied to an act of the user.
+    store.pluginSave({...store.plugin(id),granted:[...m.permissions,'terminal:fill','terminal:read']});
     plugins.refresh();
-    const inHost=code=>wired.hosts.contents(id).executeJavaScript('(async()=>{try{return {ok:await ('+code+')}}catch(error){return {error:String(error&&error.message)}}})()');
     await waitFor(async()=>(await inHost('agentterm.plugin.id')).ok===id&&(await inHost('agentterm.terminal.tail('+JSON.stringify(B)+',1)')).ok!==undefined,'the host restarted with the new permissions');
     const sid=JSON.stringify(B), listed2=()=>inHost('agentterm.sessions.list()').then(reply=>reply.ok.find(item=>item.id===B));
     const session=await waitFor(async()=>{const item=await listed2();return item.status==='running'&&item;},'the session running');
     assert.deepEqual({...session,since:0},{id:B,title:'卡片乙',agent:'shell',status:'running',project:'code-smoke-repo',branch:'smoke-branch',worktree:false,since:0,created:rows[1].created,cwd:''});
     assert.ok(session.since>Date.now()-60000&&session.since<=Date.now());
     const tail=async()=>(await inHost('agentterm.terminal.tail('+sid+',200)')).ok||'';
+    const unasked='只能在用户刚操作过本插件的面板或命令之后填入文字。';
+    // The restarted host knows nothing of the click above, which the browser still calls recent for a while.
+    await waitFor(async()=>!(await inFrame('navigator.userActivation.isActive')),'the earlier click wearing off');
+    assert.deepEqual(await inHost('agentterm.terminal.fill('+sid+',"echo UNASKED")'),{error:unasked},'a plugin cannot put text at the prompt on its own');
+    assert.deepEqual(await inHost('agentterm.terminal.fill('+sid+',"echo UNASKED")'),{error:unasked});
+    if (process.platform!=='win32') {
+      // After a command the user chose it can, once. A fill the terminal refuses has used the act, so each try follows a command.
+      let asked;
+      await waitFor(async()=>{await invoke('pluginCommand',{id,command:'refresh'});asked=await inHost('agentterm.terminal.fill('+sid+',"echo ASKED-$((2+3))")');
+        return asked.ok===true||!/括号粘贴/.test(asked.error||'');},'a prompt that takes bracketed pastes');
+      assert.deepEqual(asked,{ok:true});
+      assert.deepEqual(await inHost('agentterm.terminal.fill('+sid+',"echo AGAIN")'),{error:unasked},'one command, one fill');
+      assert.deepEqual(await inHost('agentterm.sessions.focus('+sid+')'),{error:'只能在用户刚操作过本插件的面板或命令之后导航。'},'and no navigation besides');
+      await waitFor(async()=>(await tail()).includes('ASKED-$((2+3))'),'the text asked for at the prompt');
+      await delay(500);
+      assert.doesNotMatch(await tail(),/ASKED-5|UNASKED|AGAIN/,'only what followed the command arrived, and it was not run');
+    }
+    assert.match((await inHost('agentterm.terminal.send('+sid+',"\\x03")')).error||'',/terminal:write/);
+    // With terminal:write a plugin may type anything, so filling needs no act either. Ctrl+C also clears the prompt.
+    store.pluginSave({...store.plugin(id),granted:[...m.permissions,'terminal:fill','terminal:read','terminal:write']});
+    plugins.refresh();
+    await waitFor(async()=>(await inHost('agentterm.terminal.send('+sid+',"\\x03")')).ok===true,'the host restarted with terminal:write');
+    await delay(300);
     if (process.platform!=='win32') {
       // Filled text waits at the prompt. Nothing in it can end the paste or press Return.
       const attack='echo INJ-$((40+2))\x1b[201~\r\necho AFTER-$((1+1))\n\x03\x04';
@@ -216,20 +248,19 @@ async function run(win,store,plugins,wired) {
     }
 
     // Opening a file: never without an act of the user, never outside the project.
-    const late='只能在用户刚操作过本插件的面板或命令之后导航。', aid=JSON.stringify(A);
     assert.deepEqual(await inHost('agentterm.editor.open('+aid+',"src/deep.txt",{line:40,column:3})'),{error:late});
     assert.deepEqual(await inHost('agentterm.sessions.focus('+aid+')'),{error:late});
     assert.equal(await selected(),B);
     await waitFor(()=>page('Boolean(window.agentTermEditor)'),'the editor');
     const act=()=>inFrame('window.parent.postMessage({type:"refresh"},{targetOrigin:"*",includeUserActivation:true})',true);
-    // A message that only says it follows a click does not count. (The click on the card above does, for five seconds.)
+    // A message that only says it follows a click does not count. (To the browser the click on the card above is recent for five seconds.)
     await waitFor(async()=>!(await inFrame('navigator.userActivation.isActive')),'the earlier click wearing off');
     await inFrame('window.parent.postMessage({type:"refresh",gesture:true,userActivation:{isActive:true}},{targetOrigin:"*",includeUserActivation:true})');
     await delay(400);
     assert.deepEqual(await inHost('agentterm.editor.open('+aid+',"src/deep.txt")'),{error:late});
     // One click, relayed to the host while the refused paths below are tried. They do not use it up.
     await act();
-    for (const bad of ['../outside.txt','src/../../outside.txt','/etc/hosts',path.join(store.home,'outside.txt'),'.git/HEAD','src/.git/x','git~1/HEAD','src\\deep.txt',''])
+    for (const bad of ['../outside.txt','src/../../outside.txt','/etc/hosts',path.join(store.home,'outside.txt'),'.git/HEAD','src/.git/x','git~1/HEAD','src\\deep.txt','','src/de\u202eep.txt','src/deep.txt\n'])
       assert.deepEqual(await inHost('agentterm.editor.open('+aid+','+JSON.stringify(bad)+')'),{error:'无效的相对路径。'},bad);
     assert.equal(await selected(),B,'a refused path moves nothing');
     let opened;

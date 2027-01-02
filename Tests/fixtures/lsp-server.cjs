@@ -91,6 +91,12 @@ function handle(message) {
         case 'h_string': return send({ id, result: { contents: 'just a *string*' } });
         case 'h_code': return send({ id, result: { contents: { language: 'c', value: 'int x;' } } });
         case 'h_list': return send({ id, result: { contents: ['first', { language: 'c"><script>', value: 'int y;' }, '', 42], range: { start: { line: -1 } } } });
+        // Sizes around what the application takes as Markdown (6000) and takes at all (20000).
+        case 'h_fits': return send({ id, result: { contents: { kind: 'markdown', value: '*'.repeat(6000) } } });
+        case 'h_over': return send({ id, result: { contents: '*'.repeat(6001) } });
+        case 'h_huge': return send({ id, result: { contents: { kind: 'markdown', value: '[a](b)'.repeat(10000) } } });
+        case 'h_many': return send({ id, result: { contents: ['a'.repeat(4000), 'b'.repeat(2000), '**c**', { language: 'c', value: 'd'.repeat(3000) }, 'e',
+          { kind: 'plaintext', value: 'f'.repeat(20000) }, 'g'] } });
         default: return send({ id, result: { contents: { kind: 'markdown', value: at.text + '@' + at.range.start.line + ':' + at.range.start.character }, range: at.range } });
       }
     }

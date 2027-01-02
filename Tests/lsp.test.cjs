@@ -304,6 +304,26 @@ test('hover returns every shape of contents as plain parts', { skip }, async t =
   assert.deepEqual(b.received().filter(m => m.method === 'textDocument/hover').at(-1).params, { textDocument: { uri: b.uri }, position: { line: 2, character: 6 } });
 });
 
+// The window parses Markdown, and a parser can be made to take long over a long text.
+test('hover takes little as Markdown and not much at all', { skip }, async t => {
+  const b = bench(t);
+  const text = 'h_fits h_over h_huge h_many h_markup';
+  await b.sync(text);
+  const parts = async word => (await b.point('hover', text, word)).parts;
+  assert.deepEqual(await parts('h_fits'), [{ kind: 'markdown', value: '*'.repeat(6000) }], 'up to the limit it is Markdown as before');
+  assert.deepEqual(await parts('h_over'), [{ kind: 'code', value: '*'.repeat(6001), language: '' }], 'one character more: shown as written, whole');
+  const huge = await parts('h_huge');
+  assert.deepEqual(huge.map(part => [part.kind, part.language, part.value.length]), [['code', '', 20000]]);
+  assert.equal(huge[0].value, '[a](b)'.repeat(10000).slice(0, 20000));
+  // Counted across the parts of one answer: the part that crosses the line and every Markdown part after it.
+  // Other kinds do not count against Markdown, only against the whole.
+  assert.deepEqual((await parts('h_many')).map(part => [part.kind, part.language, part.value.length]),
+    [['markdown', undefined, 4000], ['markdown', undefined, 2000], ['code', '', 5], ['code', 'c', 3000], ['code', '', 1], ['plaintext', undefined, 10994]]);
+  // Nothing carries over to the next answer.
+  assert.equal((await parts('h_markup'))[0].kind, 'markdown');
+  assert.equal((await parts('h_fits'))[0].kind, 'markdown');
+});
+
 test('hover and definition never start a server, wait for the current text, and only the newest is kept', { skip }, async t => {
   const b = bench(t);
   const text = 'h_slow h_plain d_loc';

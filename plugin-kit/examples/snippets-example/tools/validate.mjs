@@ -116,8 +116,12 @@ export function validateManifest(manifest) {
   // A page the user may open in the browser: shown and opened, never fetched or run by the application.
   const https = (value, field) => {
     let ok = isText(value) && value.startsWith('https://') && value.length <= 300 && !CONTROL.test(value) && !/\s/.test(value);
-    if (ok) try { const url = new URL(value); ok = url.protocol === 'https:' && !url.username && !url.password; } catch { ok = false; }
-    if (!ok) fail(field, 'must be an https:// URL of at most 300 characters');
+    if (ok) try {
+      const url = new URL(value);
+      ok = url.protocol === 'https:' && !url.username && !url.password && !/^https:\/\/[^/?#]*@/.test(value) && !value.includes('\\') && !url.hostname.endsWith('.localhost') &&
+        /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(url.hostname);
+    } catch { ok = false; }
+    if (!ok) fail(field, 'must be an https:// URL with a host name (not an IP address or localhost) of at most 300 characters');
   };
   const line = (value, field, max, min = 1) => {   // one line of text without control characters
     if (!isText(value)) return fail(field, 'must be a string');

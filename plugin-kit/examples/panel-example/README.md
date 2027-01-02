@@ -17,7 +17,7 @@ The panel has no `agentterm` object. It and the host exchange plain data, forwar
 4. The host also sends the list whenever `agentterm.sessions.onChange` fires.
 5. The application itself sends `{ agentterm: "theme", colors: {...} }` when the panel loads and when the theme changes.
 
-The panel posts with `{ targetOrigin: "*", includeUserActivation: true }`. That is how the application knows a message follows a click in the panel: it lets a plugin navigate once, within 5 seconds of such a message, and refuses otherwise.
+The panel posts with `{ targetOrigin: "*", includeUserActivation: true }`. That is how the application knows a message follows a click in the panel: it lets a plugin navigate once, within 2 seconds of such a message, and refuses otherwise. After that one navigation, messages from the panel do not count for 2 seconds: the browser goes on calling a click recent for about five seconds, and one click is meant to be one navigation.
 
 ## Permissions
 

@@ -25,7 +25,8 @@ const manifest={manifestVersion:1,id,name:'冒烟夹具',version:'1.0.0',descrip
       {id:'paper',name:'Paper',appearance:'light',colors:{bg:'#fdf6e3',ink:'#073642'}}],
     snippets:[{id:'sum',title:'夹具片段',command:'echo SNIP-$((6*7))'},
       {id:'many',title:'多行片段',group:'夹具',target:'any',text:' && echo MULTI-$((2*4))\necho SECOND-$((3*3))\n'},
-      {id:'ask',title:'带参数的片段',description:'问一个数',command:' && echo PARAM-$(({{n}}+1))',params:[{name:'n',label:'数字',default:'1'}]}]}};
+      {id:'ask',title:'带参数的片段',description:'问一个数',command:' && echo PARAM-$(({{n}}+1))',params:[{name:'n',label:'数字',default:'1'}]},
+      {id:'one',title:'单行片段',target:'any',text:'ONE-LINE-FOR-ANY'}]}};
 
 async function run(win,store,sessions,plugins) {
   if (process.platform==='win32') { console.log('SKIP plugin contributions in the window (POSIX shell fixture)'); return; }
@@ -58,8 +59,8 @@ async function run(win,store,sessions,plugins) {
     const listed=await invoke('pluginList');
     assert.deepEqual(listed.plugins.map(item=>[item.id,item.name,item.version,item.enabled,item.tier,item.code,item.problem]),[[id,'冒烟夹具','1.0.0',true,'listed',false,undefined]]);
     assert.deepEqual(listed.contributions.agents,[{key:agent,plugin:id,id:'echo',name:'夹具助手',icon:'M4 4h16v16H4z'},
-      {key:id+':ghost',plugin:id,id:'ghost',name:'缺席助手',install:true}]);
-    assert.ok(!JSON.stringify(listed.contributions).includes('example.com'),'the window is not told the address of the install instructions');
+      {key:id+':ghost',plugin:id,id:'ghost',name:'缺席助手',install:'example.com'}]);
+    assert.doesNotMatch(JSON.stringify(listed.contributions),/https:|ghost\/install/,'the window is told the host of the install instructions, not their address');
     assert.ok(!JSON.stringify(listed.contributions.agents).includes('sleep'),'the window is not told what the assistant runs');
     // Operations other modules provide pass the preload allowlist and reach the main process.
     for (const op of ['pluginIndex','pluginPrepare','pluginCommit','pluginCancel','pluginUpdates','pluginCommand','pluginPanelPost','pluginOnline','pluginGuide'])
@@ -117,6 +118,16 @@ async function run(win,store,sessions,plugins) {
     await waitFor(()=>nativeTheme.themeSource==='dark','the native appearance to return');
     console.log('PASS a light plugin theme turns the page, the terminal and the native parts light, and a dark one turns them back');
 
+    // The assistant here is a program that never asked for bracketed pastes: every character would be a key
+    // to it, so not even one line of a snippet is put there.
+    await click('#toolbar [data-act="search"]');
+    await waitFor(()=>has('#results [data-act="snippet:3"]'),'the one-line snippet in the search panel');
+    await click('#results [data-act="snippet:3"]');
+    await waitFor(async()=>/没有开启括号粘贴，片段无法作为一次粘贴填入，已取消/.test(await text('#toast')),'the refusal to type into an assistant');
+    await delay(300);
+    assert.ok(!(await text('.pane:not([hidden]) .xterm-rows')).includes('ONE-LINE'),'nothing reached the assistant');
+    console.log('PASS a snippet is not typed into an assistant that takes no bracketed paste');
+
     // Snippet: typed at the prompt of a shell session, not run.
     await click('.pane:not([hidden]) .heading [data-act^="new:"]');
     await waitFor(()=>has('#dialog[open] [data-act="agent:3"]'),'new-session dialog');
@@ -163,6 +174,7 @@ async function run(win,store,sessions,plugins) {
     await click('#dialog [data-act="agent:6"]');
     await click('#dialog [data-act="create"]');
     await waitFor(()=>has('.pane:not([hidden]) .heading [data-act^="agentGuide:"]'),'the install instructions offered in the heading');
+    assert.equal((await text('.pane:not([hidden]) .heading [data-act^="agentGuide:"]')).trim(),'安装说明 · example.com','the button says where the page is');
     assert.match(await text('.pane:not([hidden]) .term'),/未找到 agentterm-no-such-cli 或 agentterm-nor-this-one CLI/);
     await click('.pane:not([hidden]) .heading [data-act^="agentGuide:"]');
     await waitFor(()=>(global.pluginOpened||[]).includes('https://example.com/ghost/install'),'the install instructions opening in the browser');

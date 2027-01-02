@@ -16,8 +16,9 @@ const LIMITS = {
   file: 16 * MiB, storage: MiB, message: 256 * KiB, notifications: 6, minute: 60000,
   calls: 600, callsWindow: 10000, keys: 1024, key: 128, watches: 16, input: 131072,
   text: 2 * MiB, tail: 1000, output: MiB, diff: 4 * MiB, entries: 20000, hosts: 8,
-  // A navigation is good for `gesture` ms after the user acted on the plugin, and never more often than this.
-  gesture: 5000, navigations: 5, navigationsWindow: 10000, fill: 16384
+  // An act of the user is good for one navigation or one fill within `gesture` ms. The browser keeps
+  // calling a click recent for about five seconds, so after one is spent the next `rest` ms count for nothing.
+  gesture: 2000, rest: 2000, navigations: 5, navigationsWindow: 10000, fill: 4000
 };
 const ID = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -236,7 +237,7 @@ class Api {
     return { plugin, emit, usage: null, queue: Promise.resolve(), commands: new Set(), outputs: new Map(),
       sessions: null, refreshing: false, stale: false,
       notes: new Limiter(LIMITS.notifications, LIMITS.minute, this.now),
-      gesture: -Infinity, moves: new Limiter(LIMITS.navigations, LIMITS.navigationsWindow, this.now),
+      gesture: -Infinity, spent: -Infinity, moves: new Limiter(LIMITS.navigations, LIMITS.navigationsWindow, this.now),
       calls: new Limiter(LIMITS.calls, LIMITS.callsWindow, this.now) };
   }
   allowed(id, permission) {
@@ -248,13 +249,20 @@ class Api {
     if (!this.allowed(state.plugin.id, permission)) refuse('插件没有 ' + permission + ' 权限');
   }
   // The user just acted on this plugin: clicked in its panel or chose one of its commands.
-  gesture(state) { state.gesture = this.now(); }
-  // One navigation for each such act, and only shortly after it: a plugin in the background
-  // cannot move the user around, and one click cannot be spent twice.
+  // `sure`: a command chosen in the main window, which is one act by itself. A panel's word rests on
+  // the browser's notion of a recent click, which outlives the click.
+  gesture(state, sure = false) { const now = this.now(); if (sure || now - state.spent >= LIMITS.rest) state.gesture = now; }
+  // One navigation or fill for each such act, and only shortly after it: a plugin in the background
+  // can neither move the user around nor put text under their hands.
+  act(state, message) {
+    const now = this.now();
+    if (now - state.gesture > LIMITS.gesture) refuse(message);
+    state.gesture = -Infinity; state.spent = now;
+  }
   navigation(state) {
     if (this.now() - state.gesture > LIMITS.gesture) refuse('只能在用户刚操作过本插件的面板或命令之后导航。');
     if (!state.moves.take()) refuse('导航过于频繁。');
-    state.gesture = -Infinity;
+    this.act(state, '只能在用户刚操作过本插件的面板或命令之后导航。');
   }
   backend(group, name) {
     const target = name ? this.backends[group]?.[name] : this.backends[group];
@@ -306,6 +314,8 @@ class Api {
         // Checked in full before the gesture is spent. The answer never says whether the file exists.
         this.require(state, 'navigate');
         const session = sessionId(a), file = relative(b);
+        // The path is shown to the user when it cannot be opened.
+        if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(file)) refuse('无效的相对路径。');
         if (c !== undefined && c !== null && (typeof c !== 'object' || Array.isArray(c))) refuse('参数错误。');
         this.navigation(state);
         await this.backend('navigate', 'open')(id, session, file, position(c?.line), position(c?.column));
@@ -353,8 +363,12 @@ class Api {
         return true;
       case 'terminal.fill': {
         // The weaker permission is enough; a plugin that may type anything may also do this.
-        if (!this.allowed(id, 'terminal:write')) this.require(state, 'terminal:fill');
-        await this.backend('terminal', 'fill')(sessionId(a), filling(b));
+        // With only the weaker one, the text arrives when the user asked for it and not while they type.
+        const weak = !this.allowed(id, 'terminal:write');
+        if (weak) this.require(state, 'terminal:fill');
+        const session = sessionId(a), words = filling(b);
+        if (weak) this.act(state, '只能在用户刚操作过本插件的面板或命令之后填入文字。');
+        await this.backend('terminal', 'fill')(session, words);
         return true;
       }
       case 'workspace.list': {
@@ -522,7 +536,7 @@ class Hosts {
   invoke(id, commandId) {
     const record = this.records.get(lower(id));
     if (!record?.state || typeof commandId !== 'string' || !record.state.commands.has(commandId)) throw Error('插件没有注册此命令。');
-    this.api.gesture(record.state);
+    this.api.gesture(record.state, true);
     this.send(record, { type: 'command', command: commandId });
     return true;
   }

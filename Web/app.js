@@ -394,7 +394,7 @@ function heading(s){
     ${item.cwd&&liveNow?`<span class="cwd clip" title="当前目录：${esc(item.cwd)}">${esc(place(s,item.cwd))}</span>`:''}
     <span class="tag state s-${state.key}" title="${esc(tip(state))}">${ic(state.icon)}${state.label}</span>
     ${liveNow?'':ib('restart:'+s.id,'refresh','重新启动会话')}
-    ${!liveNow&&item.missing&&plugged.agents.some(a=>a.key===s.agent&&a.install===true)?btn('agentGuide:'+s.id,'查看安装说明','info','linebtn'):''}
+    ${!liveNow&&item.missing&&guideHost(plugged.agents.find(a=>a.key===s.agent))?btn('agentGuide:'+s.id,'安装说明 · '+guideHost(plugged.agents.find(a=>a.key===s.agent)),'info','linebtn'):''}
     ${ib('new:'+projects.indexOf(s.base),'plus','新建会话')}
     ${ib('sessionMenu:'+s.id,'more','会话菜单')}
     ${ib('close:'+s.id,'close','关闭并移除会话')}`;
@@ -864,7 +864,9 @@ function settle(f,lang){
 const langOffers=lang=>[lang.features?.tokens&&'语义高亮','诊断',lang.features?.hover&&'悬停',lang.features?.definition&&'跳转定义'].filter(Boolean).join('、');
 const langNames={clangd:'clangd','sourcekit-lsp':'SourceKit-LSP',gopls:'gopls','rust-analyzer':'rust-analyzer',python:'basedpyright / Pyright'};
 // A plugin's server may come with install instructions; built-in ones are named after well-known tools.
-const langGuide=id=>{const n=plugged.languageServers.findIndex(item=>item.key===id&&item.install===true);return n<0?'':btn('serverGuide:'+n,'安装说明','info','linebtn')};
+// The host is shown on the button: the page opens in the browser and the user should see where.
+function guideHost(item){return typeof item?.install==='string'&&/^[a-z0-9.-]{1,253}$/.test(item.install)?item.install:''}
+const langGuide=id=>{const n=plugged.languageServers.findIndex(item=>item.key===id&&guideHost(item));return n<0?'':btn('serverGuide:'+n,'安装说明 · '+guideHost(plugged.languageServers[n]),'info','linebtn')};
 const langBtn=(act,text,cls,title)=>`<button class="linebtn ${cls}" data-act="${act}" title="${title}">${text}</button>`;
 function langChip(f){
   const lang=f.lang,name=esc(langNames[lang?.server]||lang?.server||'');
@@ -1719,11 +1721,13 @@ function snipFill(item,values={}){
   if(!target)return notify(snipWrong(item));
   const body=snipBody(item).replace(/\{\{([A-Za-z][A-Za-z0-9_]{0,31})\}\}/g,(all,name)=>Object.hasOwn(values,name)?values[name]:all)
     .replace(/\r\n?/g,'\n').replace(/\n+$/,'').slice(0,16000);
-  const term=running.get(target.id).term,lines=body.includes('\n');
-  // Without bracketed paste every line break would be a Return. Refuse rather than run line by line.
-  if(lines&&!term.pastes?.())return notify('「'+target.title+'」的终端没有开启括号粘贴，多行片段无法作为一次粘贴填入，已取消。');
+  const term=running.get(target.id).term,lines=body.includes('\n'),helper=target.agent!=='shell';
+  // An assistant that waits for an answer takes single keys: text put there could give the answer.
+  if(helper&&states.get(target.id)?.state==='approval')return notify('「'+target.title+'」正在等待你的审批，片段没有填入。');
+  // Without bracketed paste every line break would be a Return, and in an assistant every character a key.
+  if((lines||helper)&&!term.pastes?.())return notify('「'+target.title+'」的终端没有开启括号粘贴，'+(lines?'多行片段':'片段')+'无法作为一次粘贴填入，已取消。');
   zoom=false;sizes();
-  if(lines)term.write(body,true);else term.write(body);
+  if(lines||helper)term.write(body,true);else term.write(body);
   return notify('已填入「'+target.title+'」，'+(target.agent==='shell'?'检查后按回车执行':'检查后按回车发送'));
 }
 function search(mode){
@@ -1819,7 +1823,7 @@ async function dispatch(action,button){
     // names the contribution: the main process finds the address and opens it in the browser.
     case 'agentGuide':case 'serverGuide':{
       const item=key==='agentGuide'?plugged.agents.find(a=>a.key===session(arg)?.agent):plugged.languageServers[i];
-      if(!item||item.install!==true)return;
+      if(!item||!guideHost(item))return;
       return api('pluginGuide',{key:item.key}).then(()=>notify('已在浏览器中打开安装说明'),error=>notify('无法打开安装说明：'+message(error)));
     }
     case 'theme':{

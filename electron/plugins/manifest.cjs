@@ -87,7 +87,10 @@ function checker(errors) {
     https(value, at) {
       let url;
       try { url = typeof value === 'string' && value.length <= 300 && !CONTROL.test(value) && !/\s/.test(value) ? new URL(value) : null; } catch { url = null; }
-      if (!url || url.protocol !== 'https:' || !value.startsWith('https://') || url.username || url.password) return fail(at, '必须是 https:// 地址，最多 300 个字符');
+      // A named host on the public side: the user is shown the name before the page opens.
+      if (!url || url.protocol !== 'https:' || !value.startsWith('https://') || url.username || url.password || /^https:\/\/[^/?#]*@/.test(value) || value.includes('\\') ||
+          !/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(url.hostname) || url.hostname.endsWith('.localhost'))
+        return fail(at, '必须是 https:// 地址（域名，不能是 IP 或 localhost），最多 300 个字符');
       return value;
     }
   };

@@ -271,10 +271,12 @@ test('a running server of a plugin is stopped once the plugin no longer offers i
   assert.deepEqual(await ask(), { state: 'none' });
 });
 
-test('newer snippet fields reach the window; install instructions stay behind, named only by key', t => {
+test('newer snippet fields reach the window; install instructions stay behind: the window gets their host name and a key', t => {
   const b = bench(t);
   install(b, manifest({ contributes: {
-    agents: [{ id: 'aider', name: 'Aider', commands: ['aider'], install: 'https://aider.chat/docs/install.html' }, { id: 'plain', name: 'Plain', commands: ['plain'] }],
+    agents: [{ id: 'aider', name: 'Aider', commands: ['aider'], install: 'https://aider.chat/docs/install.html' }, { id: 'plain', name: 'Plain', commands: ['plain'] },
+      { id: 'far', name: 'Far', commands: ['far'], install: 'https://Docs.Example.COM:8443/a?b=https://other.example/#c' },
+      { id: 'idn', name: 'Idn', commands: ['idn'], install: 'https://münchen.example/安装' }],
     languageServers: [{ id: 'kotlin', languages: ['kotlin'], commands: ['kls'], install: 'https://example.com/kls#install' }],
     snippets: [{ id: 'watch', title: '监听测试', command: 'npm test -- --watch' },
       { id: 'port', title: '端口', command: 'lsof -iTCP:{{port}}', target: 'shell', group: '系统', description: '谁在监听', params: [{ name: 'port', label: '端口', default: '3000' }] },
@@ -287,9 +289,12 @@ test('newer snippet fields reach the window; install instructions stay behind, n
       params: [{ name: 'port', label: '端口', default: '3000' }] },
     { key: 'Octo/Demo:ask', plugin: 'Octo/Demo', id: 'ask', title: '审阅', text: '第一行\n第二行', target: 'agent' },
     { key: 'Octo/Demo:both', plugin: 'Octo/Demo', id: 'both', title: '都行', command: 'x', target: 'any' }]);
-  assert.deepEqual(c.agents.map(item => item.install), [true, undefined]);
-  assert.deepEqual(c.languageServers, [{ key: 'Octo/Demo:kotlin', plugin: 'Octo/Demo', id: 'kotlin', languages: ['kotlin'], install: true }]);
-  assert.equal(JSON.stringify(c).includes('https://'), false, 'the window is never handed an address to open');
+  // The host as the browser will resolve it: lower case, without port, path or query, a name in other scripts in its ASCII form.
+  assert.deepEqual(c.agents.map(item => item.install), ['aider.chat', undefined, 'docs.example.com', 'xn--mnchen-3ya.example']);
+  assert.deepEqual(c.languageServers, [{ key: 'Octo/Demo:kotlin', plugin: 'Octo/Demo', id: 'kotlin', languages: ['kotlin'], install: 'example.com' }]);
+  assert.doesNotMatch(JSON.stringify(c), /https:|\/\/|8443|other\.example|安装|ü/, 'the window is never handed an address to open');
+  assert.equal(b.plugins.guide('Octo/Demo:far'), 'https://Docs.Example.COM:8443/a?b=https://other.example/#c', 'what is opened is the address as declared');
+  assert.equal(b.plugins.guide('Octo/Demo:idn'), 'https://münchen.example/安装');
   assert.equal(b.plugins.guide('octo/demo:aider'), 'https://aider.chat/docs/install.html');
   assert.equal(b.plugins.guide('Octo/Demo:kotlin'), 'https://example.com/kls#install');
   for (const name of ['Octo/Demo:plain', 'Octo/Demo:watch', 'Octo/Demo:missing', 'other/one:aider', 'Octo/Demo', '', null, 5, 'https://evil.example/'])

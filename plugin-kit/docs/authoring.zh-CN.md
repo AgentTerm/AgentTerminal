@@ -65,7 +65,7 @@
 
 `commands` 是 1–4 个可执行文件名，按顺序在 `PATH` 里查找。不接受路径：和内置助手一样，插件助手启动的是用户自己安装的 CLI。`args` 是最多 16 个固定参数，每个不超过 200 字符。`icon` 选填，是单个 SVG path 的 `d` 属性，24 网格，不超过 4000 字符。
 
-`install` 选填，是安装说明页的 `https://` 地址，不超过 300 字符。`commands` 里的名字一个都找不到时，会话里出现「查看安装说明」，点击后用浏览器打开这个页面。AgentTerm 只显示和打开这个地址，不下载、不执行任何东西。
+`install` 选填，是安装说明页的 `https://` 地址，不超过 300 字符。主机必须是域名：各种写法的 IP 地址、`localhost`、以 `.localhost` 结尾的名字、`intranet` 这类单段主机名，以及主机前的用户名（包括空的，即 `https://@主机`）都会被拒绝。其他文字的域名按它的 punycode 形式（`xn--…`）判定。`commands` 里的名字一个都找不到时，会话里出现「安装说明 · <主机名>」，点击后用浏览器打开这个页面；主机名写在按钮上，是为了让用户在打开之前看到页面在哪里。AgentTerm 只显示和打开这个地址，不下载、不执行任何东西。
 
 除了用户的 `PATH`，AgentTerm 还会查找常见的个人安装目录（Homebrew、npm、pnpm、Volta、Bun、nvm、Go、Cargo、.NET 工具、Deno、mise 与 asdf 的 shims 等），所以从访达启动应用时也能找到 CLI。插件不能往这份清单里加目录。
 
@@ -124,7 +124,7 @@
   "text": "请审阅这个仓库里未提交的改动。\n先读 git diff，只列出确定的问题。\n先不要修改文件。" }
 ```
 
-- `text` 用来写多行内容，代替 `command`：不超过 4000 字符，可以有换行（`\n`）和制表符，不能有其他控制字符，也不能有 `\r`。`command` 和 `text` 只写其中一个。多行片段作为一次括号粘贴（bracketed paste）填入，Shell 不会逐行执行，末尾的换行会去掉。终端里的程序没有开启括号粘贴时，AgentTerm 拒绝填入多行片段并给出提示。
+- `text` 用来写多行内容，代替 `command`：不超过 4000 字符，可以有换行（`\n`）和制表符，不能有其他控制字符，也不能有 `\r`。`command` 和 `text` 只写其中一个。多行片段作为一次括号粘贴（bracketed paste）填入，Shell 不会逐行执行，末尾的换行会去掉。终端里的程序没有开启括号粘贴时，AgentTerm 拒绝填入多行片段并给出提示。填入助手会话时，单行片段也作为一次括号粘贴送入，没有这个模式就拒绝，因为助手把每个字符当作一次按键。助手正在等待答复（待审批，或它发出了通知）时也不填入：哪怕一个字符也可能成为回答。有通知之后，用户在该会话里按一次回车，片段就又可以填入。
 - `target` 指明片段填入哪种会话：`shell`（默认）是 Shell 提示符，`agent` 是助手的输入框（用作提示词），`any` 两者皆可。AgentTerm 先看当前会话，再看分屏里的另一个；都不相符时会告诉用户。
 - `params` 声明最多 8 个参数，每个有 `name`（字母、数字和 `_`，字母开头），以及选填的 `label` 和 `default`。片段里的 `{{name}}` 会被用户在小表单里填的值替换（回车确认，Esc 取消），值里的控制字符会去掉。每个占位符都要声明，每个参数都要用到。花括号里是别的内容（如 `{{.Names}}`）时只是普通文字。
 - `description`（一行，不超过 200 字符）和 `group`（不超过 30 字符的短标签）显示在标题下方并参与搜索，片段多了也找得到。
@@ -174,7 +174,7 @@
 | `sessions:read` | `agentterm.sessions.list()`、`agentterm.sessions.onChange(cb)` | 每个会话：`id`、`title`、`agent`、`status`、`project`（显示名）、`branch`（当前 Git 分支，未知时为 `""`）、`worktree`（布尔值）、`since`（进入当前状态的毫秒时间）、`created`（毫秒）、`cwd`（终端所在目录相对项目的路径，在项目根或未知时为 `""`）。不含终端内容和完整路径 |
 | `terminal:read` | `agentterm.terminal.onOutput(sessionId, cb)`、`agentterm.terminal.tail(sessionId, lines)` | 能看到终端里的全部输出，可能含密钥。确认框里单独高亮 |
 | `terminal:write` | `agentterm.terminal.send(sessionId, text)`，以及 `terminal.fill` | 向会话输入文字，等同于用户键入，可执行任意命令。高亮 |
-| `terminal:fill` | `agentterm.terminal.fill(sessionId, text)` | 把文字以粘贴方式填进提示符，绝不提交，由用户检查后自己按回车。比 `terminal:write` 弱 |
+| `terminal:fill` | `agentterm.terminal.fill(sessionId, text)` | 把文字以粘贴方式填进提示符，绝不提交，由用户检查后自己按回车。只在用户刚操作过本插件之后生效。比 `terminal:write` 弱 |
 | `navigate` | `agentterm.sessions.focus(sessionId)`、`agentterm.editor.open(sessionId, path, { line, column })` | 切换到某个会话，或在编辑器里打开其项目内的文件。只在用户刚操作过本插件之后生效 |
 | `workspace:read` | `agentterm.workspace.list(sessionId, dir)`、`agentterm.workspace.read(sessionId, path)` | 仅限该会话所属项目目录之内 |
 | `workspace:write` | `agentterm.workspace.write(sessionId, path, text)` | 同上。高亮 |
@@ -184,9 +184,15 @@
 
 权限在安装确认框里一次授予。之后的版本新增权限时，更新时需要重新确认。没有对应权限的调用会被拒绝。
 
-**导航。** `sessions.focus` 和 `editor.open` 只在用户刚操作过本插件之后的 5 秒内生效一次：面板在点击或按键之后用 `includeUserActivation: true` 发来的消息，或用户在搜索面板里选了插件的命令。另外每 10 秒最多 5 次。不满足时调用被拒绝，所以后台运行的插件无法自己切换界面。导航不会把窗口带到前台，有对话框打开时被忽略。`path` 是项目内的相对路径，规则与 `workspace.read` 相同（不能是绝对路径，不能含 `..`、反斜杠或 `.git`）；`line`、`column` 从 1 开始。`editor.open` 在请求被接受时返回 `true`，与文件是否存在无关：打不开时只提示用户。
+**导航。** `sessions.focus` 和 `editor.open` 只在用户刚操作过本插件之后的 2 秒内生效一次：面板在点击或按键之后用 `includeUserActivation: true` 发来的消息，或用户在搜索面板里选了插件的命令。另外每 10 秒最多 5 次。不满足时调用被拒绝，所以后台运行的插件无法自己切换界面。
 
-**填入。** `terminal.fill` 接受 1–16384 个字符。AgentTerm 把制表符和换行以外的控制字符全部换成空格，去掉末尾的换行，再作为一次括号粘贴送入终端，所以它按不了回车，也发不出转义序列。会话没有运行、正在等待审批，或终端里的程序没有开启括号粘贴（此时换行会提交）时，调用被拒绝。窗口还没有显示过的会话按未开启处理。
+用户的一次操作换来一次动作：一次导航，或者（对只有 `terminal:fill` 的插件）一次 `terminal.fill`，不是各一次。请在收到消息或命令的处理函数里立刻去做。凭据用掉之后的 2 秒内，面板再报告的用户操作不算数。原因是浏览器在一次点击之后约 5 秒内都认为「刚操作过」，这期间面板发出的每条消息都会再说一遍，而 AgentTerm 分辨不出两条消息是否出自同一次点击。所以不停发消息的面板从一次点击里最多能换来三次动作（大约在点击后第 0、2、4 秒）。不要依赖这一点：按一次点击一次动作来设计。在搜索面板里选中的命令不受这 2 秒间隔的限制，恰好换来一次动作。
+
+导航不会把窗口带到前台，有对话框打开时被忽略。`path` 是项目内的相对路径，规则与 `workspace.read` 相同（不能是绝对路径，不能含 `..`、反斜杠或 `.git`），并且不能含控制字符和改变文字方向的控制字符，因为文件打不开时这个路径会显示给用户；`line`、`column` 从 1 开始。`editor.open` 在请求被接受时返回 `true`，与文件是否存在无关：打不开时只提示用户。
+
+**填入。** `terminal.fill` 接受 1–4000 个字符。AgentTerm 把制表符和换行以外的控制字符全部换成空格，去掉末尾的换行，再作为一次括号粘贴送入终端，所以它按不了回车，也发不出转义序列。会话没有运行、正在等待审批（状态为 `approval`：一个按键就可能是回答），或终端里的程序没有开启括号粘贴（此时换行会提交）时，调用被拒绝。窗口还没有显示过的会话按未开启处理。
+
+只有 `terminal:fill`、没有 `terminal:write` 的插件，只能在用户刚操作过它之后填入，规则与导航相同，并与导航共用同一份凭据；否则调用被拒绝，错误信息为「只能在用户刚操作过本插件的面板或命令之后填入文字。」。这样文字在用户要它的时候出现，而不是在用户正打字的时候。参数不合法的调用不消耗凭据；参数合法但因上面的原因被拒绝的调用会消耗。有 `terminal:write` 的插件本来就能键入任何内容，所以它的 `terminal.fill` 不需要用户操作。
 
 只申请用得到的权限，并在 README 里写清每项权限的用途。[面板示例](../examples/panel-example/)是一个完整的可执行插件，约 100 行。
 

@@ -7,6 +7,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { LIMITS } = require('../electron/plugins/host.cjs');
 const { wire, observe, head, below } = require('../electron/plugins/wire.cjs');
 
 const A = '11111111-2222-3333-4444-555555555555', B = '22222222-2222-3333-4444-555555555555', GONE = '33333333-2222-3333-4444-555555555555';
@@ -23,6 +25,8 @@ function world(t) {
   fs.writeFileSync(path.join(repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
   fs.writeFileSync(path.join(repo, '.git', 'worktrees', 'tree', 'HEAD'), 'ref: refs/heads/feature/x\n');
   fs.writeFileSync(path.join(tree, '.git'), 'gitdir: ' + path.join(repo, '.git', 'worktrees', 'tree') + '\n');
+  // As `git worktree add` leaves it: the repository names the worktree's .git file in return.
+  fs.writeFileSync(path.join(repo, '.git', 'worktrees', 'tree', 'gitdir'), path.join(tree, '.git') + '\n');
   const rows = [
     { id: A, base: repo, project: repo, agent: 'shell', title: 'Shell', created: 1600000000000 },
     { id: B, base: repo, project: tree, agent: 'claude', title: 'Agent', created: 0 }
@@ -103,6 +107,119 @@ test('the branch is read from HEAD without running Git', async t => {
   assert.equal(await head(path.join(w.home, 'missing', 'dir')), '');
 });
 
+// A plugin that may read sessions is told their branch. A project directory is whatever was cloned
+// or unpacked there, so nothing in it may point the read at another repository or hold it up.
+test('a worktree is believed only when the repository names it in return', async t => {
+  const w = world(t), inner = path.join(w.repo, '.git', 'worktrees', 'tree'), file = path.join(w.tree, '.git');
+  assert.equal(await head(w.tree), 'feature/x');
+  fs.mkdirSync(path.join(w.tree, 'src'));
+  assert.equal(await head(path.join(w.tree, 'src')), 'feature/x', 'from a directory inside the worktree');
+  // Another repository on the disk, named by a .git file that it knows nothing about.
+  const other = path.join(w.home, 'other'), planted = path.join(w.home, 'planted');
+  fs.mkdirSync(path.join(other, '.git'), { recursive: true });
+  fs.writeFileSync(path.join(other, '.git', 'HEAD'), 'ref: refs/heads/secret-customer\n');
+  fs.mkdirSync(planted);
+  for (const target of [path.join(other, '.git'), inner, path.relative(planted, path.join(other, '.git')), path.relative(planted, inner)]) {
+    fs.writeFileSync(path.join(planted, '.git'), 'gitdir: ' + target + '\n');
+    assert.equal(await head(planted), '', target);
+  }
+  assert.equal(await head(other), 'secret-customer', 'the repository itself still answers for itself');
+  // The way back is missing, empty, names another place, or is not a regular file.
+  const back = path.join(inner, 'gitdir');
+  for (const text of ['', '\n', path.join(planted, '.git') + '\n', w.tree + '\n', 'nowhere/.git\n']) {
+    fs.writeFileSync(back, text);
+    assert.equal(await head(w.tree), '', JSON.stringify(text));
+  }
+  fs.rmSync(back);
+  assert.equal(await head(w.tree), '', 'no way back');
+  fs.mkdirSync(back);
+  assert.equal(await head(w.tree), '', 'a directory in its place');
+  fs.rmdirSync(back);
+  // Git may write either path relative: the .git file to its own directory, the way back to the one it is in.
+  fs.writeFileSync(back, path.relative(inner, file) + '\n');
+  fs.writeFileSync(file, 'gitdir: ' + path.relative(w.tree, inner) + '\n');
+  assert.equal(await head(w.tree), 'feature/x', 'relative paths');
+  fs.writeFileSync(back, file + '\r\n');
+  assert.equal(await head(w.tree), 'feature/x');
+});
+
+test('a worktree made by Git itself is read', { skip: (() => { try { execFileSync('git', ['--version'], { stdio: 'ignore' }); return false; } catch { return 'git is not installed'; } })() }, async t => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agentterm-wire-git-')));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_SYSTEM: os.devNull, GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, env, stdio: 'pipe' });
+  const repo = path.join(home, 'repo'), tree = path.join(home, 'tree');
+  fs.mkdirSync(repo);
+  git(repo, 'init', '-q');
+  git(repo, 'checkout', '-q', '-b', 'main');
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'init');
+  git(repo, 'worktree', 'add', '-q', '-b', 'feature/real', tree);
+  assert.equal(await head(repo), 'main');
+  assert.equal(await head(tree), 'feature/real');
+  fs.mkdirSync(path.join(tree, 'deep', 'er'), { recursive: true });
+  assert.equal(await head(path.join(tree, 'deep', 'er')), 'feature/real');
+  git(tree, 'checkout', '-q', '--detach');
+  assert.equal(await head(tree), '', 'detached');
+  // The same files, copied to where Git did not put them, say nothing.
+  const copy = path.join(home, 'copy');
+  fs.mkdirSync(copy);
+  fs.copyFileSync(path.join(tree, '.git'), path.join(copy, '.git'));
+  git(tree, 'checkout', '-q', 'feature/real');
+  assert.equal(await head(tree), 'feature/real');
+  assert.equal(await head(copy), '', 'the repository names the real worktree, not the copy');
+});
+
+test('HEAD and the worktree pointer are read only as regular files, never through a link', { skip: process.platform === 'win32' && 'needs symbolic links' }, async t => {
+  const w = world(t), file = path.join(w.repo, '.git', 'HEAD'), elsewhere = path.join(w.home, 'elsewhere');
+  fs.writeFileSync(elsewhere, 'ref: refs/heads/linked\n');
+  fs.rmSync(file);
+  fs.symlinkSync(elsewhere, file);
+  assert.equal(await head(w.repo), '', 'a linked HEAD');
+  fs.rmSync(file);
+  fs.mkdirSync(file);
+  assert.equal(await head(w.repo), '', 'a directory named HEAD');
+  fs.rmdirSync(file);
+  fs.writeFileSync(file, 'ref: refs/heads/main\n');
+  assert.equal(await head(w.repo), 'main');
+  // The worktree's HEAD, its pointer and the way back, each replaced by a link to the same words.
+  const inner = path.join(w.repo, '.git', 'worktrees', 'tree');
+  for (const target of [path.join(inner, 'HEAD'), path.join(inner, 'gitdir'), path.join(w.tree, '.git')]) {
+    const kept = target + '.kept';
+    fs.renameSync(target, kept);
+    fs.symlinkSync(kept, target);
+    assert.equal(await head(w.tree), '', path.basename(target) + ' as a link');
+    fs.rmSync(target);
+    fs.renameSync(kept, target);
+    assert.equal(await head(w.tree), 'feature/x');
+  }
+});
+
+test('a pipe where HEAD should be holds nothing up', { skip: process.platform === 'win32' && 'no mkfifo' }, async t => {
+  const w = world(t), inner = path.join(w.repo, '.git', 'worktrees', 'tree');
+  const fifo = file => { fs.rmSync(file, { force: true }); execFileSync('mkfifo', [file]); };
+  // Nothing ever writes to these: a blocking open would never return and the test would time out.
+  const quick = async (dir, label) => {
+    const result = await Promise.race([head(dir), new Promise(done => setTimeout(done, 3000, 'hung').unref())]);
+    assert.equal(result, '', label);
+  };
+  fifo(path.join(w.repo, '.git', 'HEAD'));
+  await quick(w.repo, 'HEAD');
+  await quick(path.join(w.repo, 'src', 'lib'), 'HEAD, from below');
+  for (const name of ['HEAD', 'gitdir']) {
+    const file = path.join(inner, name), text = fs.readFileSync(file);
+    fifo(file);
+    await quick(w.tree, 'worktree ' + name);
+    fs.rmSync(file);
+    fs.writeFileSync(file, text);
+  }
+  assert.equal(await head(w.tree), 'feature/x');
+  fifo(path.join(w.tree, '.git'));
+  await quick(w.tree, 'the .git file');
+  // The listing plugins get goes the same way.
+  const [a, b] = await Promise.race([w.backends.sessions.list(), new Promise(done => setTimeout(done, 3000, []).unref())]);
+  assert.deepEqual([a?.branch, b?.branch], ['', '']);
+});
+
 test('a directory is only ever given as a path below the project', () => {
   const root = path.join(path.sep, 'work', 'repo');
   assert.equal(below(root, path.join(root, 'src', 'lib')), 'src/lib');
@@ -171,8 +288,16 @@ test('fill: only as a bracketed paste, only where the program asked for one', as
   w.sessions.links.set(A, { token: 'tok' });
   await refused(A, 'x', /括号粘贴/);
   w.wired.output(A, { data: base64('$ \x1b[?2004h') });
+  // A question takes single keys, so anything put there could answer it.
   w.watcher.states.set(A, { state: 'approval', since: 1 });
-  await refused(A, '1', /等待审批/);
+  await refused(A, '1', /正在等待你的审批，不能填入文字/);
+  await refused(A, 'a longer text\nof two lines', /正在等待你的审批/);
+  // A notice may only mean that a turn ended, and the text arrives as a paste: it is let through.
+  for (const state of ['working', 'input', 'attention', '']) {
+    w.watcher.states.set(A, { state, since: 1 });
+    assert.equal(await fill(A, 'x'), true, state);
+  }
+  w.inputs.length = 0;
   w.watcher.states.set(A, { state: 'input', since: 1 });
   assert.equal(await fill(A, 'echo one\necho two'), true);
   assert.equal(w.typed(), '\x1b[200~echo one\recho two\x1b[201~');
@@ -206,7 +331,7 @@ test('fill: only as a bracketed paste, only where the program asked for one', as
   w.inputs.length = 0;
   w.sessions.links.set(A, { token: 'tok' });
   w.wired.output(A, { data: base64('\x1b[?2004h') });
-  await fill(A, '中'.repeat(16384));
+  await fill(A, '中'.repeat(LIMITS.fill));
   assert.equal(w.inputs.length, 1);
   w.sessions.links.delete(A);
   await assert.rejects(async () => send(A, 'x'), /没有在运行/);

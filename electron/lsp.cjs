@@ -28,7 +28,8 @@ const SERVERS = [
   { id: 'python', languages: ['python'], commands: ['basedpyright-langserver', 'pyright-langserver'], args: ['--stdio'] }
 ];
 const MESSAGE = 64 * 1024 * 1024, TEXT = 2 * 1024 * 1024, TOKENS = 2_500_000, LEGEND = 256;
-const PROBLEMS = 500, HOVER = 100_000, TARGETS = 20;
+// Markdown is parsed in the window in quadratic time at worst, so little of it is taken as such.
+const PROBLEMS = 500, HOVER = 20_000, MARKDOWN = 6000, TARGETS = 20;
 const CAPABILITIES = {
   general: { positionEncodings: ['utf-16'] },
   textDocument: {
@@ -99,10 +100,12 @@ function problems(list) {
 // Hover contents are MarkupContent, a MarkedString or a list of those. A bare string is Markdown.
 function hover(result) {
   const parts = [];
-  let room = HOVER;
+  let room = HOVER, marked = MARKDOWN;
   const add = (kind, value, language) => {
     if (typeof value !== 'string' || !value.trim() || room <= 0) return;
     value = value.slice(0, room); room -= value.length;
+    // Longer than a hover is ever read: shown as written instead of parsed.
+    if (kind === 'markdown' && (marked -= value.length) < 0) kind = 'code', language = '';
     parts.push(language === undefined ? { kind, value } : { kind, value, language });
   };
   const contents = result?.contents;

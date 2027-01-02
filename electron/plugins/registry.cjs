@@ -69,9 +69,9 @@ class Plugins extends EventEmitter {
     const out = Object.fromEntries(KINDS.map(kind => [kind, []]));
     for (const { manifest: m } of this.active()) {
       const c = m.contributes || {}, named = item => ({ key: m.id + ':' + item.id, plugin: m.id, id: item.id });
-      // `install` only says that instructions exist: the address stays here and is opened by guide().
-      for (const item of c.agents || []) out.agents.push({ ...named(item), name: item.name, ...(item.icon ? { icon: item.icon } : {}), ...(item.install ? { install: true } : {}) });
-      for (const item of c.languageServers || []) out.languageServers.push({ ...named(item), languages: item.languages, ...(item.install ? { install: true } : {}) });
+      // `install` carries the host name only, in its ASCII form, for the user to read: the address stays here and is opened by guide().
+      for (const item of c.agents || []) out.agents.push({ ...named(item), name: item.name, ...(item.icon ? { icon: item.icon } : {}), ...(item.install ? { install: new URL(item.install).hostname } : {}) });
+      for (const item of c.languageServers || []) out.languageServers.push({ ...named(item), languages: item.languages, ...(item.install ? { install: new URL(item.install).hostname } : {}) });
       for (const { id, ...rest } of c.themes || []) out.themes.push({ ...named({ id }), ...rest });
       // A plain shell snippet keeps its old shape; the newer fields appear only when they are used.
       for (const { id, target, ...rest } of c.snippets || []) out.snippets.push({ ...named({ id }), ...rest, ...(target && target !== 'shell' ? { target } : {}) });

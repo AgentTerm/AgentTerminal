@@ -39,11 +39,16 @@ function observe(track, text) {
 }
 // The branch a directory is on, read from the repository's HEAD file. No Git process runs for it.
 async function head(dir) {
+  // Regular files only, and never through a link: a pipe planted here would hold the read forever.
   const start = async file => {
-    const handle = await fsp.open(file, 'r');
-    try { const { bytesRead, buffer } = await handle.read(Buffer.alloc(1024), 0, 1024, 0); return buffer.toString('utf8', 0, bytesRead); }
-    finally { await handle.close(); }
+    if (!(await fsp.lstat(file)).isFile()) return '';
+    const handle = await fsp.open(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+    try {
+      if (!(await handle.stat()).isFile()) return '';
+      const { bytesRead, buffer } = await handle.read(Buffer.alloc(1024), 0, 1024, 0); return buffer.toString('utf8', 0, bytesRead);
+    } finally { await handle.close(); }
   };
+  const same = async (a, b) => { try { return await fsp.realpath(a) === await fsp.realpath(b); } catch { return false; } };
   try {
     for (let at = dir, depth = 0; depth < 40; depth++) {
       const git = path.join(at, '.git'), stat = await fsp.lstat(git).catch(() => null);
@@ -51,6 +56,9 @@ async function head(dir) {
         // A worktree has a file here that names its own directory inside the repository.
         const link = stat.isFile() ? /^gitdir: (.+?)\r?\n?$/.exec(await start(git)) : null;
         if (!link && !stat.isDirectory()) return '';
+        // Git writes the way back into a worktree's directory. Without it the file could name any
+        // repository on the disk and have its branch read out.
+        if (link && !await same(path.resolve(path.resolve(at, link[1]), (await start(path.join(path.resolve(at, link[1]), 'gitdir'))).trim()), git)) return '';
         const ref = /^ref: refs\/heads\/([^\s\u0000-\u001f\u007f]{1,400})\r?\n?$/.exec(await start(path.join(link ? path.resolve(at, link[1]) : git, 'HEAD')));
         return ref ? ref[1] : '';
       }
@@ -120,7 +128,7 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
     polling.unref?.();
   }
   // Typed into the session. The worker takes input as base64, in packets of limited size; a packet
-  // never ends inside a character, and a filled text (at most 16384 characters) is always one packet.
+  // never ends inside a character, and a filled text (at most 4000 characters) is always one packet.
   async function type(id, text) {
     const bytes = Buffer.from(text, 'utf8');
     for (let at = 0, end; at < bytes.length; at = end) {
@@ -179,7 +187,7 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
         project(id);
         if (!sessions.links.has(id)) throw Error('会话没有在运行。');
         // An approval prompt takes single keys, so anything put there could answer it.
-        if (watcher.states.get(id)?.state === 'approval') throw Error('会话正在等待审批，不能填入文字。');
+        if (watcher.states.get(id)?.state === 'approval') throw Error('会话正在等待你的审批，不能填入文字。');
         // Where the program has not asked for bracketed pastes the characters would act as keys.
         if (!tracks.get(id)?.paste) throw Error('这个会话的终端没有开启括号粘贴模式，无法只填入不提交。');
         return type(id, '\x1b[200~' + text.replace(/\n/g, '\r') + '\x1b[201~');
@@ -373,7 +381,9 @@ function wire({ electron, home, store, plugins, sessions, watcher, queued, resol
       // Opens the install instructions of a plugin's assistant or language server. The window names
       // the contribution; the address comes from the validated manifest and is only ever opened.
       case 'pluginGuide': {
-        const url = plugins.guide(args.key);
+        // As the parser read it, so the browser is handed the same host the user was shown.
+        let url = '';
+        try { url = new URL(plugins.guide(args.key)).href; } catch {}
         if (!/^https:\/\//.test(url)) throw Error('这个插件没有提供安装说明。');
         if (quiet) (global.pluginOpened ||= []).push(url); else await electron.shell.openExternal(url);
         return true;

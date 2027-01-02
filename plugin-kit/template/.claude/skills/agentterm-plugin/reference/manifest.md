@@ -36,7 +36,7 @@ Every contribution and panel has an `id` matching `^[a-z0-9][a-z0-9-]{0,39}$`. C
 | `commands` | yes | 1–4 executable names, tried in order on `PATH`. Each matches `^[A-Za-z0-9._-]{1,64}$`. No paths |
 | `args` | no | 0–16 strings, each at most 200 characters |
 | `icon` | no | The `d` attribute of one SVG path on a 24 grid. Path command letters, numbers, spaces, commas, dots and signs only. At most 4000 characters |
-| `install` | no | `https://` address of the CLI's install instructions, at most 300 characters. Offered when none of the `commands` is found and opened in the browser. Nothing is downloaded or run |
+| `install` | no | `https://` address of the CLI's install instructions, at most 300 characters. The host must be a domain name: no IP address, no `localhost` or `*.localhost`, no single-label host, no user name before the host. Offered as 「安装说明 · <host>」 when none of the `commands` is found and opened in the browser. Nothing is downloaded or run |
 
 The id cannot be `claude`, `codex`, `gemini`, `grok` or `shell`. A plugin assistant shows three states only: online, notification (terminal bell), exited.
 
@@ -100,7 +100,7 @@ The server speaks LSP over standard input and output. AgentTerm uses it for sema
 | `group` | no | A label of at most 30 characters. Shown under the title and searched |
 | `params` | no | 1–8 objects: `name` (`^[A-Za-z][A-Za-z0-9_]{0,31}$`), optional `label` (at most 60 characters) and `default` (at most 200, one line) |
 
-The snippet is filled in at the prompt of the current session. Return is never pressed; the user runs or sends it. A multi-line `text` arrives as one bracketed paste and is refused when the program in the terminal has not switched bracketed paste on. `{{name}}` in `command` or `text` is replaced by what the user types into a form; every placeholder must be declared in `params` and every parameter used. Braces around anything other than a parameter name are ordinary text. These fields need an AgentTerm version that knows them: raise `engines.agentterm`.
+The snippet is filled in at the prompt of the current session. Return is never pressed; the user runs or sends it. A multi-line `text` arrives as one bracketed paste and is refused when the program in the terminal has not switched bracketed paste on. In an assistant's session this holds for a single line too, and nothing is filled in while the assistant waits for the user's answer. `{{name}}` in `command` or `text` is replaced by what the user types into a form; every placeholder must be declared in `params` and every parameter used. Braces around anything other than a parameter name are ordinary text. These fields need an AgentTerm version that knows them: raise `engines.agentterm`.
 
 ## `contributes.templates`
 

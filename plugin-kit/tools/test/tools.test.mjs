@@ -129,6 +129,24 @@ test('install instructions', () => {
     rejects(agent(install), 'contributes.agents[0].install', String(install).slice(0, 40));
     rejects(server(install), 'contributes.languageServers[0].install', String(install).slice(0, 40));
   }
+  // The same lists as Tests/plugins-manifest.test.cjs in the application: both validators must agree.
+  // The host is shown to the user before the page opens, so it has to be a name, and one that says where the page is.
+  for (const install of ['https://example.com', 'https://example.com:8443/x', 'https://sub.a-b.example.co.uk/a?b=c#d', 'https://EXAMPLE.com/', 'https://1.2.3.4.example/',
+    'https://example.com/@x', 'https://example.com/?next=https://@127.0.0.1/', 'https://xn--mnchen-3ya.example/', 'https://münchen.example/', 'https://例え.jp/安装']) {
+    accepts(agent(install), install);
+    accepts(server(install), install);
+  }
+  for (const install of ['https://127.0.0.1/', 'https://127.1/', 'https://2130706433/', 'https://0x7f.0.0.1/', 'https://192.168.1.1:8443/', 'https://127。0。0。1/',
+    'https://[::1]/', 'https://[2001:db8::1]/x', 'https://[::ffff:127.0.0.1]/',
+    'https://localhost/', 'https://localhost:3000/', 'https://LOCALHOST/', 'https://localhost./', 'https://%6c%6f%63%61%6c%68%6f%73%74/', 'https://ⓛocalhost/',
+    'https://app.localhost/', 'https://a.b.localhost/x', 'https://App.LocalHost/',
+    'https://intranet/', 'https://router/setup', 'https://example.123/',
+    'https://@example.com/', 'https://@evil.example/x', 'https://user@example.com/', 'https://example.com@evil.example/', 'https://example.com:443@evil.example/',
+    'https://-a.example.com/', 'https://a-.example.com/', 'https://a_b.example.com/', 'https://' + 'a'.repeat(64) + '.example/',
+    'https://' + Array(70).fill('abc').join('.') + '.example/']) {
+    rejects(agent(install), 'contributes.agents[0].install', install);
+    rejects(server(install), 'contributes.languageServers[0].install', install);
+  }
 });
 
 test('language servers', () => {

@@ -33,7 +33,7 @@ function world(grants = []) {
   };
   const api = new Api({ granted: () => grants, backends, panel: (...args) => { posts.push(args); }, now: () => clock });
   const state = api.state({ id: 'octo/demo', panels: ['board'], commands: ['sync'] }, event => events.push(event));
-  return { api, state, calls, saved, events, posts, backends, grants, tick: ms => { clock += ms; }, gesture: () => api.gesture(state),
+  return { api, state, calls, saved, events, posts, backends, grants, tick: ms => { clock += ms; }, gesture: sure => api.gesture(state, sure),
     call: (method, ...args) => api.call(state, method, args) };
 }
 const ONE = { id: SID, title: 'One', agent: 'shell', status: 'online', project: 'demo', branch: '', worktree: false, since: 0, created: 0, cwd: '' };
@@ -367,10 +367,12 @@ test('navigation: needs the permission, a fresh act of the user, and spends it',
   // One act, one navigation.
   assert.deepEqual(await w.call('sessions.focus', SID), late);
   assert.deepEqual(await w.call('editor.open', SID, 'a.js'), late);
+  w.tick(LIMITS.rest);
   w.gesture();
   w.tick(LIMITS.gesture);
   assert.deepEqual(await w.call('editor.open', SID, 'src/a.js', { line: 3, column: 9, other: 1 }), { ok: true, value: true });
   assert.deepEqual(w.calls.at(-1), ['open', 'octo/demo', SID, 'src/a.js', 3, 9]);
+  w.tick(LIMITS.rest);
   w.gesture();
   w.tick(LIMITS.gesture + 1);
   assert.deepEqual(await w.call('sessions.focus', SID), late, 'the act is too long ago');
@@ -389,7 +391,9 @@ test('navigation: needs the permission, a fresh act of the user, and spends it',
   const bad = [
     ...['', 'x', SID + '0', null, undefined, 5, {}, [SID]].flatMap(id => [['sessions.focus', id], ['editor.open', id, 'a.js']]),
     ...['/etc/passwd', '../x', 'a/../../x', 'a//b', './a', 'a\\b', 'C:/x', 'a\0b', '.git/config', 'a/.GIT/x', 'git~1/config', 'a/GIT~2/x', 'a/', '',
-      5, null, {}, ['a'], 'a/'.repeat(2100) + 'b'].map(file => ['editor.open', SID, file]),
+      5, null, {}, ['a'], 'a/'.repeat(2100) + 'b',
+      // Shown to the user when it cannot be opened: nothing that moves the cursor or reorders the line.
+      'a\nb', 'a\tb', 'a\x1b[2Jb', 'a\x7fb', 'a\u0085b', 'a\u009bb', 'a\u2028b', 'a\u2029b', 'a\u202eb', 'a\u202ab', 'a\u2066b', 'a\u2069b'].map(file => ['editor.open', SID, file]),
     ...['x', 5, [1], true].map(at => ['editor.open', SID, 'a.js', at])
   ];
   for (const [method, ...args] of bad) {
@@ -399,6 +403,9 @@ test('navigation: needs the permission, a fresh act of the user, and spends it',
   }
   assert.deepEqual(w.calls, []);
   assert.equal((await w.call('sessions.focus', SID)).ok, true, 'the act was still there');
+  w.tick(LIMITS.navigationsWindow);
+  w.gesture();
+  assert.equal((await w.call('editor.open', SID, 'src/中文 名.js')).ok, true, 'other characters are a name like any other');
 
   // A failure of the window says nothing about the file.
   w.backends.navigate.open = () => { throw Object.assign(Error("ENOENT: '/Users/me/x'"), { code: 'ENOENT' }); };
@@ -413,26 +420,110 @@ test('navigation: needs the permission, a fresh act of the user, and spends it',
   assert.deepEqual(await none.call('editor.open', SID, 'a.js'), denied('navigate'));
 });
 
-test('navigation: a limit holds even when every message claims an act of the user', async () => {
+test('navigation: one click in a panel is one navigation, however long the browser calls it recent', async () => {
   const w = world(['navigate']);
-  for (let index = 0; index < LIMITS.navigations; index++) { w.gesture(); assert.equal((await w.call('sessions.focus', SID)).ok, true); }
+  const late = { ok: false, error: '只能在用户刚操作过本插件的面板或命令之后导航。' };
+  const go = async () => (await w.call('sessions.focus', SID)).ok;
   w.gesture();
+  assert.equal(await go(), true);
+  // The panel goes on reporting the same click: for `rest` ms after it was spent that counts for nothing.
+  for (const wait of [0, 1, LIMITS.rest - 2]) {
+    w.tick(wait);
+    w.gesture();
+    assert.deepEqual(await w.call('sessions.focus', SID), late, 'still resting');
+    assert.deepEqual(await w.call('editor.open', SID, 'a.js'), late);
+  }
+  assert.equal(w.calls.length, 1);
+  // Reports made while resting are not kept for later either.
+  w.tick(1);
+  assert.equal(await go(), false, 'nothing was saved up');
+  w.gesture();
+  assert.equal(await go(), true, 'after the rest a report counts again');
+  assert.equal(await go(), false);
+  // The rest runs from the moment the act was spent, not from the click.
+  w.tick(LIMITS.rest);
+  w.gesture();
+  w.tick(LIMITS.gesture);
+  assert.equal(await go(), true);
+  w.tick(LIMITS.rest - 1);
+  w.gesture();
+  assert.equal(await go(), false);
+  w.tick(1);
+  w.gesture();
+  assert.equal(await go(), true);
+  // An unspent act is not made longer by the rest: it lapses after `gesture` ms as before.
+  w.tick(LIMITS.rest);
+  w.gesture();
+  w.tick(LIMITS.gesture + 1);
+  assert.equal(await go(), false);
+  // A refused call spends nothing and starts no rest.
+  w.gesture();
+  assert.equal(await go(), true);
+  assert.equal(w.calls.length, 5);
+});
+
+// What Docs/Plugins.md 5.3 promises, with the browser as it is: it calls a click recent for about five
+// seconds, and a panel may post a message, and its host ask, as often as it likes in that time.
+test('navigation: the most a panel gets out of one click is three, two seconds apart', async () => {
+  const w = world(['navigate', 'terminal:fill']), done = [];
+  for (let at = 0; at <= 12000; at += 50, w.tick(50)) {
+    if (at < 5000) w.gesture();
+    if ((await w.call(done.length % 2 ? 'terminal.fill' : 'sessions.focus', SID, 'x')).ok) done.push(at);
+  }
+  assert.deepEqual(done, [0, 2000, 4000]);
+  // Holding the last one back does not make a fourth: it is gone two seconds after the browser forgot the click.
+  const slow = world(['navigate']), late = [];
+  for (let at = 0; at <= 12000; at += 50, slow.tick(50)) {
+    if (at < 5000) slow.gesture();
+    if (at >= 4950 + LIMITS.gesture - 50 && (await slow.call('sessions.focus', SID)).ok) late.push(at);
+  }
+  assert.deepEqual(late, [4950 + LIMITS.gesture - 50]);
+  assert.equal((await slow.call('sessions.focus', SID)).ok, false);
+});
+
+test('navigation: a command chosen in the main window is an act by itself, rest or not', async () => {
+  const w = world(['navigate']);
+  w.gesture();
+  assert.equal((await w.call('sessions.focus', SID)).ok, true);
+  w.gesture();
+  assert.equal((await w.call('sessions.focus', SID)).ok, false, 'the panel is resting');
+  w.gesture(true);
+  assert.equal((await w.call('sessions.focus', SID)).ok, true, 'the command is not');
+  // One command, one navigation all the same.
+  assert.equal((await w.call('sessions.focus', SID)).ok, false);
+  w.gesture(true);
+  w.gesture(true);
+  assert.equal((await w.call('editor.open', SID, 'a.js')).ok, true);
+  assert.equal((await w.call('editor.open', SID, 'a.js')).ok, false, 'two commands in a row are not two saved acts');
+  // Spending a command's act makes the panel rest as well.
+  w.gesture();
+  assert.equal((await w.call('sessions.focus', SID)).ok, false);
+  assert.equal(w.calls.length, 3);
+});
+
+test('navigation: a limit holds even when every message claims an act of the user', async () => {
+  // Panel clicks cannot come this fast any more; commands can.
+  const w = world(['navigate']);
+  for (let index = 0; index < LIMITS.navigations; index++) { w.gesture(true); assert.equal((await w.call('sessions.focus', SID)).ok, true); }
+  w.gesture(true);
   assert.deepEqual(await w.call('sessions.focus', SID), { ok: false, error: '导航过于频繁。' });
-  w.gesture();
+  w.gesture(true);
   assert.deepEqual(await w.call('editor.open', SID, 'a.js'), { ok: false, error: '导航过于频繁。' });
+  w.tick(LIMITS.gesture);
+  assert.deepEqual(await w.call('sessions.focus', SID), { ok: false, error: '导航过于频繁。' }, 'the refused calls left the act unspent');
   w.tick(LIMITS.navigationsWindow);
-  w.gesture();
+  w.gesture(true);
   assert.equal((await w.call('sessions.focus', SID)).ok, true);
   assert.equal(w.calls.length, LIMITS.navigations + 1);
 });
 
 test('fill: text only, never a key and never a submission', async () => {
-  const w = world(['terminal:fill']);
+  // terminal:write needs no act of the user, which keeps the checks on the text apart from those on the moment.
+  const w = world(['terminal:write']);
   assert.deepEqual(await w.call('terminal.fill', SID.toUpperCase(), 'npm test'), { ok: true, value: true });
   assert.deepEqual(w.calls.at(-1), ['fill', SID, 'npm test']);
-  // The weaker permission does not type, and the stronger one may fill.
-  assert.deepEqual(await w.call('terminal.send', SID, 'ls\n'), denied('terminal:write'));
-  assert.equal((await world(['terminal:write']).call('terminal.fill', SID, 'x')).ok, true);
+  // The weaker permission does not type.
+  assert.deepEqual(await world(['terminal:fill']).call('terminal.send', SID, 'ls\n'), denied('terminal:write'));
   assert.deepEqual(await world(['terminal:read', 'navigate']).call('terminal.fill', SID, 'x'), denied('terminal:fill'));
 
   const filled = async input => { const reply = await w.call('terminal.fill', SID, input); assert.equal(reply.ok, true, JSON.stringify(input)); return w.calls.at(-1)[2]; };
@@ -451,6 +542,92 @@ test('fill: text only, never a key and never a submission', async () => {
     assert.equal((await w.call('terminal.fill', SID, input)).ok, false, String(JSON.stringify(input)).slice(0, 40));
   for (const id of ['', 'x', null, SID + '0']) assert.equal((await w.call('terminal.fill', id, 'x')).ok, false);
   assert.deepEqual(w.calls, []);
+  assert.equal(LIMITS.fill, 4000);
+  assert.equal((await w.call('terminal.fill', SID, 'x'.repeat(4001))).ok, false, 'one character too many');
+  assert.equal(await filled('x'.repeat(4000)), 'x'.repeat(4000));
+});
+
+test('fill: with only terminal:fill the text arrives when the user asked for it', async () => {
+  const w = world(['terminal:fill']);
+  const late = { ok: false, error: '只能在用户刚操作过本插件的面板或命令之后填入文字。' };
+  const fill = (text = 'npm test', id = SID) => w.call('terminal.fill', id, text);
+  // A plugin on its own puts nothing under the user's hands.
+  assert.deepEqual(await fill(), late);
+  assert.deepEqual(w.calls, []);
+  w.gesture();
+  assert.deepEqual(await fill(), { ok: true, value: true });
+  assert.deepEqual(w.calls, [['fill', SID, 'npm test']]);
+  // One act, one fill; and the same click reported again counts for nothing while it rests.
+  assert.deepEqual(await fill(), late);
+  w.gesture();
+  assert.deepEqual(await fill(), late);
+  w.tick(LIMITS.rest - 1);
+  w.gesture();
+  assert.deepEqual(await fill(), late);
+  w.tick(1);
+  w.gesture();
+  w.tick(LIMITS.gesture);
+  assert.equal((await fill()).ok, true);
+  w.tick(LIMITS.rest);
+  w.gesture();
+  w.tick(LIMITS.gesture + 1);
+  assert.deepEqual(await fill(), late, 'the act is too long ago');
+  // A command is an act at any time.
+  w.gesture(true);
+  assert.equal((await fill()).ok, true);
+  w.gesture(true);
+  assert.equal((await fill()).ok, true);
+  assert.deepEqual(await fill(), late);
+  assert.equal(w.calls.length, 4);
+
+  // Arguments that are refused do not spend the act.
+  w.calls.length = 0;
+  w.tick(LIMITS.rest);
+  w.gesture();
+  for (const [text, id] of [['', SID], ['\n', SID], [5, SID], ['x'.repeat(LIMITS.fill + 1), SID], ['x', 'nope'], ['x', null]]) {
+    const reply = await fill(text, id);
+    assert.equal(reply.ok, false);
+    assert.notDeepEqual(reply, late);
+  }
+  assert.deepEqual(w.calls, []);
+  assert.equal((await fill()).ok, true, 'the act was still there');
+  // A fill the application refuses has spent it: the plugin cannot try session after session on one click.
+  w.tick(LIMITS.rest);
+  w.gesture();
+  w.backends.terminal.fill = () => { throw Error('会话正在等待你的答复，不能填入文字。'); };
+  assert.deepEqual(await fill(), { ok: false, error: '会话正在等待你的答复，不能填入文字。' });
+  assert.deepEqual(await fill(), late);
+});
+
+test('fill: terminal:write needs no act of the user and spends none', async () => {
+  for (const grants of [['terminal:write'], ['terminal:write', 'terminal:fill', 'navigate']]) {
+    const w = world(grants);
+    for (let index = 0; index < 3; index++) assert.deepEqual(await w.call('terminal.fill', SID, 'x'), { ok: true, value: true }, grants.join());
+    assert.equal(w.calls.length, 3);
+    if (!grants.includes('navigate')) continue;
+    w.gesture();
+    assert.equal((await w.call('terminal.fill', SID, 'x')).ok, true);
+    assert.equal((await w.call('sessions.focus', SID)).ok, true, 'the act is left for the navigation');
+  }
+});
+
+test('one act of the user is one navigation or one fill, not one of each', async () => {
+  const w = world(['navigate', 'terminal:fill']);
+  const moved = { ok: false, error: '只能在用户刚操作过本插件的面板或命令之后导航。' };
+  const filled = { ok: false, error: '只能在用户刚操作过本插件的面板或命令之后填入文字。' };
+  w.gesture();
+  assert.equal((await w.call('sessions.focus', SID)).ok, true);
+  assert.deepEqual(await w.call('terminal.fill', SID, 'x'), filled, 'the navigation spent it');
+  w.gesture();
+  assert.deepEqual(await w.call('terminal.fill', SID, 'x'), filled, 'and the fill cannot claim the same click again');
+  w.tick(LIMITS.rest);
+  w.gesture();
+  assert.equal((await w.call('terminal.fill', SID, 'x')).ok, true);
+  assert.deepEqual(await w.call('editor.open', SID, 'a.js'), moved, 'the fill spent it');
+  w.gesture();
+  assert.deepEqual(await w.call('sessions.focus', SID), moved);
+  assert.deepEqual(w.calls.map(call => call[0]), ['focus', 'fill']);
+  assert.deepEqual([LIMITS.gesture, LIMITS.rest], [2000, 2000]);
 });
 
 test('a notification names a session only for a plugin that may know sessions', async () => {
